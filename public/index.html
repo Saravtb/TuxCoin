@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TuxCoin</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<section id="tela-login">
+  <h1>TuxCoin</h1>
+  <p>Entre com sua conta para acessar seu banco digital.</p>
+  <input type="email" id="login-email" placeholder="email@tuxcoin.test" />
+  <input type="password" id="login-senha" placeholder="senha" />
+  <button id="btn-login">Entrar</button>
+  <p class="erro" id="login-erro"></p>
+  <p class="dica-login">Clientes de teste: sara@tuxcoin.test, giovanni@tuxcoin.test, yasmin@tuxcoin.test, luiz@tuxcoin.test, laura@tuxcoin.test — senha: tuxcoin123</p>
+</section>
+
+<div id="app" class="hidden">
+  <header>
+    <span class="logo">TuxCoin</span>
+    <span class="header-direita">
+      <img id="avatar-atual" class="avatar-mini hidden" alt="Seu avatar" />
+      <span id="nome-cliente"></span>
+      <button id="btn-sair">Sair</button>
+    </span>
+  </header>
+
+  <main>
+    <div class="card-saldo">
+      <div>Saldo disponivel</div>
+      <div class="valor" id="saldo-atual">R$ 0,00</div>
+    </div>
+
+    <h2>Meu perfil</h2>
+    <div class="card-perfil">
+      <img id="avatar-preview" class="avatar-grande" alt="Avatar" />
+      <div>
+        <label for="input-avatar" class="botao-secundario">Trocar foto de perfil</label>
+        <input type="file" id="input-avatar" accept="image/png,image/jpeg,image/webp" class="hidden" />
+        <p class="dica-login">JPG, PNG ou WEBP, ate 3MB.</p>
+        <p class="msg" id="avatar-msg"></p>
+      </div>
+    </div>
+
+    <h2>Transferir entre clientes</h2>
+    <div class="form-transferencia">
+      <input type="email" id="transf-email" placeholder="email do destinatario" />
+      <input type="number" id="transf-valor" placeholder="valor (R$)" min="0" step="0.01" />
+      <button id="btn-transferir">Transferir</button>
+    </div>
+    <p class="msg" id="transf-msg"></p>
+
+    <h2>Extrato</h2>
+    <table>
+      <thead>
+        <tr><th>Data</th><th>Tipo</th><th>Descricao</th><th>Valor</th><th>Saldo apos</th><th>Comprovante</th></tr>
+      </thead>
+      <tbody id="corpo-extrato"></tbody>
+    </table>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+</body>
+</html>

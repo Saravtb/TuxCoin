@@ -1,0 +1,74 @@
+// Upload de avatar - implementa as regras de seguranca combinadas com a
+// equipe (docs/divisao-equipe.md):
+//   1. Nunca confiar em extensao/Content-Type que o cliente mandou
+//   2. Lista branca restrita de formatos (jpg/png/webp), nunca SVG
+//   3. Limite de tamanho de arquivo
+//   4. Renomear o arquivo no servidor (nunca usar o nome do cliente)
+//   5. Reencodar a imagem (remove EXIF e neutraliza "polyglot files")
+//   6. Rate limiting no endpoint
+//   7. Autorizacao (feita na rota: so o dono pode enviar o proprio avatar)
+const multer = require('multer');
+const rateLimit = require('express-rate-limit');
+const sharp = require('sharp');
+const { v4: uuidv4 } = require('uuid');
+
+// "file-type" so distribui como ESM a partir da v17. Como o resto do
+// projeto e CommonJS, carregamos com import() dinamico (suportado nativamente
+// pelo Node mesmo dentro de um arquivo .js CommonJS) em vez de prender o
+// projeto numa versao antiga so por causa do formato do modulo.
+let fileTypeFromBufferPromise;
+function carregarFileType() {
+  if (!fileTypeFromBufferPromise) {
+    fileTypeFromBufferPromise = import('file-type').then((mod) => mod.fileTypeFromBuffer);
+  }
+  return fileTypeFromBufferPromise;
+}
+
+const TAMANHO_MAXIMO_BYTES = 3 * 1024 * 1024; // 3 MB
+const FORMATOS_PERMITIDOS = new Set(['jpg', 'png', 'webp']);
+
+// multer.memoryStorage: o arquivo fica em memoria (buffer), nunca e escrito
+// em disco com o nome original do cliente - so decidimos o nome final
+// depois de validar o conteudo.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: TAMANHO_MAXIMO_BYTES },
+});
+
+// No maximo 10 uploads de avatar por cliente a cada 15 minutos.
+const limitarUploadsAvatar = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.cliente ? String(req.cliente.id) : req.ip),
+  message: { erro: 'Muitas tentativas de upload. Tente novamente mais tarde.' },
+});
+
+// Valida o CONTEUDO real do arquivo (magic bytes), ignorando qualquer
+// extensao ou Content-Type que o navegador/cliente tenha enviado, e
+// reencoda a imagem para remover metadados e neutralizar arquivos
+// "polyglot" (que seriam validos em mais de um formato ao mesmo tempo).
+async function validarEReencodarImagem(buffer) {
+  const fileTypeFromBuffer = await carregarFileType();
+  const tipoDetectado = await fileTypeFromBuffer(buffer);
+  if (!tipoDetectado || !FORMATOS_PERMITIDOS.has(tipoDetectado.ext)) {
+    const erro = new Error('Formato de imagem nao suportado. Envie JPG, PNG ou WEBP.');
+    erro.status = 400;
+    throw erro;
+  }
+
+  // Reencodar via sharp descarta qualquer coisa que nao seja pixel de
+  // imagem (metadados EXIF, payload escondido, script embutido etc.) e
+  // redimensiona para um tamanho maximo razoavel de avatar.
+  const bufferLimpo = await sharp(buffer)
+    .rotate() // aplica a orientacao EXIF antes de descarta-la
+    .resize(512, 512, { fit: 'cover' })
+    .webp({ quality: 85 })
+    .toBuffer();
+
+  const nomeArquivo = `${uuidv4()}.webp`;
+  return { buffer: bufferLimpo, nomeArquivo, contentType: 'image/webp' };
+}
+
+module.exports = { upload, limitarUploadsAvatar, validarEReencodarImagem };

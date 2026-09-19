@@ -1,0 +1,20 @@
+# Dependencias (cada um roda "npm install" apos clonar)
+node_modules/
+
+# Segredos locais - NUNCA versionar. Cada um cria o proprio .env a partir
+# do .env.example e preenche com os valores da propria conta/ambiente.
+.env
+.env.local
+.env.*.local
+
+# Build/zip de deploy manual (gerado localmente antes de subir pro Kudu)
+*.zip
+
+# Editor/SO
+.DS_Store
+.vscode/
+.idea/
+
+# Logs locais
+npm-debug.log*
+*.log

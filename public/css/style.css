@@ -1,0 +1,130 @@
+:root {
+  --verde: #0f5132;
+  --verde-claro: #198754;
+  --fundo: #f4f6f5;
+  --texto: #1c1c1c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+}
+header {
+  background: var(--verde);
+  color: #fff;
+  padding: 16px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header .logo { font-weight: bold; font-size: 20px; }
+header .header-direita { display: flex; align-items: center; gap: 10px; }
+header button {
+  background: transparent;
+  border: 1px solid #fff;
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.avatar-mini {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #fff;
+}
+main { max-width: 960px; margin: 0 auto; padding: 24px; }
+.hidden { display: none !important; }
+
+/* Login */
+#tela-login {
+  max-width: 380px;
+  margin: 60px auto;
+  background: #fff;
+  padding: 32px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.08);
+}
+#tela-login h1 { margin-top: 0; color: var(--verde); }
+#tela-login input {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+#tela-login button {
+  width: 100%;
+  padding: 10px;
+  background: var(--verde);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+}
+.erro { color: #b02a37; font-size: 14px; min-height: 18px; }
+.dica-login { font-size: 12px; color: #666; margin-top: 8px; }
+
+/* Saldo */
+.card-saldo {
+  background: var(--verde);
+  color: #fff;
+  padding: 24px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+.card-saldo .valor { font-size: 32px; font-weight: bold; }
+
+h2 { color: var(--verde); }
+
+/* Perfil / avatar */
+.card-perfil {
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 32px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.avatar-grande {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #e5e5e5;
+}
+.botao-secundario {
+  display: inline-block;
+  padding: 8px 14px;
+  background: var(--verde-claro);
+  color: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+/* Transferencia */
+.form-transferencia {
+  background: #fff;
+  padding: 16px;
+  border-radius: 10px;
+  margin-bottom: 32px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.form-transferencia input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; flex: 1; min-width: 150px; }
+.form-transferencia button { padding: 8px 16px; background: var(--verde); color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+
+/* Extrato */
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
+th { background: #eef3f0; }
+.msg { font-size: 14px; margin: 8px 0; min-height: 18px; }
+.msg.ok { color: #146c43; }
+.msg.erro { color: #b02a37; }
