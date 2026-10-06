@@ -51,7 +51,9 @@ export default function TransferirPage() {
   const [transacoes, setTransacoes]     = useState<Transacao[]>([]);
 
   useEffect(() => {
-    api.getTransacoes().then(setTransacoes).catch(() => {});
+    api.getTransacoes({ tipo: "transferencia_enviada", limite: 50 })
+      .then((p) => setTransacoes(p.itens))
+      .catch(() => {});
   }, []);
 
   const contatos = extrairContatos(transacoes);

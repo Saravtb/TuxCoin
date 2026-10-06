@@ -1,13 +1,12 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
-import { Home, ArrowLeftRight, List, BarChart2, Settings, LogOut } from "lucide-react";
+import { Home, ArrowLeftRight, List, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { label: "Início",         icon: Home,          route: "/dashboard" },
   { label: "Extrato",        icon: ArrowLeftRight, route: "/transferencias" },
   { label: "Transferir",     icon: List,           route: "/transacoes" },
-  { label: "Relatórios",     icon: BarChart2,      route: "/relatorios" },
   { label: "Configurações",  icon: Settings,       route: "/configuracoes" },
 ];
 

@@ -3,10 +3,11 @@ const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { assinarToken } = require('../auth');
 const { registrarAuditoria } = require('../auditoria');
+const { limitarLogin } = require('../rateLimit');
 
 const router = express.Router();
 
-router.post('/login', async (req, res) => {
+router.post('/login', limitarLogin, async (req, res) => {
   const { email, senha } = req.body || {};
   if (!email || !senha) {
     return res.status(400).json({ erro: 'Informe email e senha.' });

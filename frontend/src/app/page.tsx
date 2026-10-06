@@ -81,11 +81,10 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex items-center mb-6">
             <label className="flex items-center gap-1.5 text-xs text-[#555] cursor-pointer">
               <input type="checkbox" /> Lembrar de mim
             </label>
-            <a href="#" className="text-xs text-[#f5c518] hover:underline">Esqueceu a senha?</a>
           </div>
 
           <Button onClick={login} disabled={loading} size="lg" className="w-full">
@@ -93,11 +92,6 @@ export default function LoginPage() {
           </Button>
 
           {erro && <p className="text-red-500 text-xs mt-3">{erro}</p>}
-
-          <p className="text-center text-xs text-[#666] mt-5">
-            Não tem uma conta?{" "}
-            <a href="#" className="text-[#f5c518] font-semibold hover:underline">Cadastre-se</a>
-          </p>
         </div>
       </div>
     </div>

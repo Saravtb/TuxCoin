@@ -35,6 +35,7 @@ export interface Cliente {
   email: string;
   saldo_centavos: number;
   avatar_url_temporaria?: string;
+  criado_em: string;
 }
 
 export interface Transacao {
@@ -46,6 +47,26 @@ export interface Transacao {
   comprovante_url?: string;
   criado_em: string;
   email_destino?: string;
+}
+
+export interface FiltroTransacoes {
+  pagina?: number;
+  limite?: number;
+  tipo?: "deposito" | "transferencia_enviada" | "transferencia_recebida" | "transferencias";
+  desde?: string;
+}
+
+export interface PaginaTransacoes {
+  itens: Transacao[];
+  pagina: number;
+  limite: number;
+  total: number;
+}
+
+export interface ResumoTransacoes {
+  quantidade: number;
+  enviado_centavos: number;
+  recebido_centavos: number;
 }
 
 export const api = {
@@ -60,7 +81,17 @@ export const api = {
   buscarCliente: (email: string) =>
     request<{ nome: string; email: string }>(`/clientes/buscar?email=${encodeURIComponent(email)}`),
 
-  getTransacoes: () => request<Transacao[]>("/transacoes"),
+  getTransacoes: (filtro: FiltroTransacoes = {}) => {
+    const qs = new URLSearchParams();
+    for (const [chave, valor] of Object.entries(filtro)) {
+      if (valor !== undefined) qs.set(chave, String(valor));
+    }
+    const sufixo = qs.toString();
+    return request<PaginaTransacoes>(`/transacoes${sufixo ? `?${sufixo}` : ""}`);
+  },
+
+  getResumo: (desde?: string) =>
+    request<ResumoTransacoes>(`/transacoes/resumo${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`),
 
   transferir: (emailDestino: string, valorCentavos: number) =>
     request<{ comprovante_url_temporaria?: string }>("/transacoes/transferir", {

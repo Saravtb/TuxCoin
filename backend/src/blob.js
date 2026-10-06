@@ -96,9 +96,16 @@ async function baixarArquivo(nomeContainer, nomeArquivo) {
   };
 }
 
+// Usado pelo health check (src/routes/health.js): uma chamada leve que so
+// da certo se a Storage Account estiver alcancavel e a credencial valer.
+async function verificarConexao() {
+  await clienteContainer(CONTAINERS.COMPROVANTES).exists();
+}
+
 module.exports = {
   CONTAINERS,
   garantirContainers,
+  verificarConexao,
   subirArquivo,
   anexarLog,
   baixarArquivo,

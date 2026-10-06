@@ -14,8 +14,10 @@ const PERIODOS = [
   { label: "Todos",   dias: 0 },
 ];
 
-const TIPOS = [
-  { label: "Todos",     value: "todos" },
+type FiltroTipo = "transferencias" | "transferencia_enviada" | "transferencia_recebida";
+
+const TIPOS: { label: string; value: FiltroTipo }[] = [
+  { label: "Todos",     value: "transferencias" },
   { label: "Enviadas",  value: "transferencia_enviada" },
   { label: "Recebidas", value: "transferencia_recebida" },
 ];
@@ -57,18 +59,35 @@ function SegmentedControl({ options, value, onChange }: {
 }
 
 export default function TransferenciasPage() {
-  const [transacoes, setTransacoes] = useState<Transacao[]>([]);
+  const [exibidas, setExibidas] = useState<Transacao[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalEnviado, setTotalEnviado] = useState(0);
+  const [totalRecebido, setTotalRecebido] = useState(0);
   const [periodo, setPeriodo] = useState<number>(30);
-  const [tipo, setTipo] = useState("todos");
+  const [tipo, setTipo] = useState<FiltroTipo>("transferencias");
   const [pagina, setPagina] = useState(1);
 
+  // Filtro e paginacao sao feitos pela API; os totais vem de /resumo porque
+  // dependem so do periodo, nao do tipo nem da pagina.
   useEffect(() => {
-    api.getTransacoes()
-      .then((txs) => setTransacoes(txs.filter(
-        (t) => t.tipo === "transferencia_enviada" || t.tipo === "transferencia_recebida"
-      )))
+    let cancelado = false;
+    const desde = periodo > 0
+      ? new Date(Date.now() - periodo * 24 * 60 * 60 * 1000).toISOString()
+      : undefined;
+    Promise.all([
+      api.getTransacoes({ tipo, desde, pagina, limite: POR_PAGINA }),
+      api.getResumo(desde),
+    ])
+      .then(([p, resumo]) => {
+        if (cancelado) return;
+        setExibidas(p.itens);
+        setTotal(p.total);
+        setTotalEnviado(resumo.enviado_centavos);
+        setTotalRecebido(resumo.recebido_centavos);
+      })
       .catch(() => {});
-  }, []);
+    return () => { cancelado = true; };
+  }, [periodo, tipo, pagina]);
 
   async function baixarComprovante(id: number) {
     try {
@@ -79,30 +98,8 @@ export default function TransferenciasPage() {
     }
   }
 
-  const agora = new Date();
-  const filtradas = transacoes.filter((t) => {
-    if (tipo !== "todos" && t.tipo !== tipo) return false;
-    if (periodo > 0) {
-      const limite = new Date(agora);
-      limite.setDate(limite.getDate() - periodo);
-      if (new Date(t.criado_em) < limite) return false;
-    }
-    return true;
-  });
-
-  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const paginaAtual  = Math.min(pagina, totalPaginas);
-  const exibidas     = filtradas.slice((paginaAtual - 1) * POR_PAGINA, paginaAtual * POR_PAGINA);
-
-  const filtradaPorPeriodo = transacoes.filter((t) => {
-    if (periodo === 0) return true;
-    const limite = new Date(agora);
-    limite.setDate(limite.getDate() - periodo);
-    return new Date(t.criado_em) >= limite;
-  });
-  const totalEnviado  = filtradaPorPeriodo.filter((t) => t.tipo === "transferencia_enviada").reduce((s, t) => s + t.valor_centavos, 0);
-  const totalRecebido = filtradaPorPeriodo.filter((t) => t.tipo === "transferencia_recebida").reduce((s, t) => s + t.valor_centavos, 0);
-
 
   const pageNumbers = Array.from({ length: totalPaginas }, (_, i) => i + 1)
     .filter((n) => n === 1 || n === totalPaginas || Math.abs(n - paginaAtual) <= 1)
@@ -154,7 +151,7 @@ export default function TransferenciasPage() {
           <SegmentedControl
             options={TIPOS}
             value={tipo}
-            onChange={(v) => { setTipo(v as string); setPagina(1); }}
+            onChange={(v) => { setTipo(v as FiltroTipo); setPagina(1); }}
           />
           <SegmentedControl
             options={PERIODOS.map((p) => ({ label: p.label, value: p.dias }))}
@@ -237,7 +234,7 @@ export default function TransferenciasPage() {
         {totalPaginas > 1 && (
           <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#f2f2f2] bg-[#fafafa]">
             <p className="text-xs text-[#999]">
-              {filtradas.length} resultado{filtradas.length !== 1 ? "s" : ""} · página {paginaAtual} de {totalPaginas}
+              {total} resultado{total !== 1 ? "s" : ""} · página {paginaAtual} de {totalPaginas}
             </p>
             <div className="flex items-center gap-1">
               <button
