@@ -1,0 +1,47 @@
+name: Deploy no Azure App Service
+
+# Publica a main no App Service tuxcoin-app. Monta o mesmo pacote do deploy
+# manual: backend/ na raiz + front (export estatico do Next) em public/.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Um deploy por vez; um push novo espera o anterior terminar.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build do front
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Monta o pacote
+        run: |
+          mkdir pacote
+          cp -r backend/. pacote/
+          cp -r frontend/out pacote/public
+          cd pacote
+          npm ci --omit=dev
+
+      - name: Deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: tuxcoin-app
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: pacote
