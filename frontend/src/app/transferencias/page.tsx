@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, ArrowLeftRight } from "lucide-react";
+import { ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, ArrowLeftRight, FileText } from "lucide-react";
 import { api, type Transacao } from "@/lib/api";
 import { formatarReais } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -69,6 +69,15 @@ export default function TransferenciasPage() {
       )))
       .catch(() => {});
   }, []);
+
+  async function baixarComprovante(id: number) {
+    try {
+      const { url } = await api.getComprovante(id);
+      window.open(url, "_blank");
+    } catch {
+      alert("Comprovante não disponível.");
+    }
+  }
 
   const agora = new Date();
   const filtradas = transacoes.filter((t) => {
@@ -163,12 +172,13 @@ export default function TransferenciasPage() {
                 <th className="text-left px-5 py-3 text-xs text-[#aaa] font-semibold">Descrição</th>
                 <th className="text-left px-5 py-3 text-xs text-[#aaa] font-semibold">Data</th>
                 <th className="text-right px-5 py-3 text-xs text-[#aaa] font-semibold">Valor</th>
+                <th className="text-center px-5 py-3 text-xs text-[#aaa] font-semibold">Comprovante</th>
               </tr>
             </thead>
             <tbody>
               {exibidas.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-16 text-center">
+                  <td colSpan={6} className="py-16 text-center">
                     <div className="flex flex-col items-center gap-2 text-[#bbb]">
                       <ArrowLeftRight size={32} strokeWidth={1.5} />
                       <p className="text-sm">Nenhuma transferência encontrada</p>
@@ -203,6 +213,19 @@ export default function TransferenciasPage() {
                     t.tipo === "transferencia_enviada" ? "text-red-500" : "text-green-600"
                   }`}>
                     {t.tipo === "transferencia_enviada" ? "−" : "+"}{formatarReais(t.valor_centavos)}
+                  </td>
+                  <td className="px-5 py-4 text-center">
+                    {t.comprovante_url ? (
+                      <button
+                        onClick={() => baixarComprovante(t.id)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5c518] hover:text-yellow-600 transition-colors"
+                      >
+                        <FileText size={13} />
+                        PDF
+                      </button>
+                    ) : (
+                      <span className="text-[#ddd]">—</span>
+                    )}
                   </td>
                 </tr>
               ))}

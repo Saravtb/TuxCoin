@@ -45,6 +45,7 @@ export interface Transacao {
   descricao?: string;
   comprovante_url?: string;
   criado_em: string;
+  email_destino?: string;
 }
 
 export const api = {
@@ -55,6 +56,9 @@ export const api = {
     }),
 
   getMe: () => request<Cliente>("/clientes/me"),
+
+  buscarCliente: (email: string) =>
+    request<{ nome: string; email: string }>(`/clientes/buscar?email=${encodeURIComponent(email)}`),
 
   getTransacoes: () => request<Transacao[]>("/transacoes"),
 

@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { label: "Início",         icon: Home,          route: "/dashboard" },
-  { label: "Transferências", icon: ArrowLeftRight, route: "/transferencias" },
-  { label: "Transações",     icon: List,           route: "/transacoes" },
+  { label: "Extrato",        icon: ArrowLeftRight, route: "/transferencias" },
+  { label: "Transferir",     icon: List,           route: "/transacoes" },
   { label: "Relatórios",     icon: BarChart2,      route: "/relatorios" },
   { label: "Configurações",  icon: Settings,       route: "/configuracoes" },
 ];

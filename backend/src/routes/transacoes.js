@@ -23,10 +23,12 @@ function paraInteiro(valor) {
 router.get('/', exigirAutenticacao, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, tipo, valor_centavos, saldo_apos_centavos, descricao, comprovante_url, criado_em
-       FROM transacoes
-       WHERE cliente_id = $1
-       ORDER BY criado_em DESC`,
+      `SELECT t.id, t.tipo, t.valor_centavos, t.saldo_apos_centavos, t.descricao, t.comprovante_url, t.criado_em,
+              c.email AS email_destino
+       FROM transacoes t
+       LEFT JOIN clientes c ON c.id = t.cliente_destino_id
+       WHERE t.cliente_id = $1
+       ORDER BY t.criado_em DESC`,
       [req.cliente.id]
     );
     res.json(rows);
