@@ -54,6 +54,8 @@ function sair() {
 async function carregarCliente() {
   const cliente = await chamarApi('/clientes/me');
   $('#nome-cliente').textContent = cliente.nome;
+  const sidebar = $('#nome-cliente-sidebar');
+  if (sidebar) sidebar.textContent = cliente.nome;
   $('#saldo-atual').textContent = formatarReais(cliente.saldo_centavos);
 
   const urlAvatar = cliente.avatar_url_temporaria || AVATAR_PADRAO;
@@ -126,6 +128,16 @@ async function carregarExtrato() {
   const transacoes = await chamarApi('/transacoes');
   const corpo = $('#corpo-extrato');
   corpo.innerHTML = '';
+
+  const hoje = new Date().toDateString();
+  const transacoesHoje = transacoes.filter(t => new Date(t.criado_em).toDateString() === hoje).length;
+  const totalTransferido = transacoes
+    .filter(t => t.tipo === 'transferencia_enviada')
+    .reduce((acc, t) => acc + t.valor_centavos, 0);
+  const elHoje = $('#transacoes-hoje');
+  const elTotal = $('#total-transferido');
+  if (elHoje) elHoje.textContent = transacoesHoje;
+  if (elTotal) elTotal.textContent = formatarReais(totalTransferido);
   transacoes.forEach((t) => {
     const linha = document.createElement('tr');
     const data = new Date(t.criado_em).toLocaleString('pt-BR');
