@@ -36,6 +36,11 @@ export default function LoginPage() {
           <div className="w-[500px] h-[500px] rounded-full bg-[radial-gradient(circle,rgba(245,197,24,0.12)_0%,transparent_70%)]" />
         </div>
         <div className="text-center z-10">
+          <img
+            src="/logo-login.png"
+            alt="Logo do TuxCoin"
+            className="w-44 h-auto mx-auto mb-6"
+          />
           <h1 className="text-5xl font-extrabold text-white tracking-tight mb-4">
             Tux<span className="text-[#f5c518]">Coin</span>
           </h1>

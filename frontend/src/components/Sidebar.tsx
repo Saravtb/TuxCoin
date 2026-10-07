@@ -24,6 +24,7 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair }: SidebarProps) {
     <aside className="w-60 min-h-screen bg-[#0a0a0a] flex flex-col flex-shrink-0 sticky top-0 h-screen">
       {/* Brand */}
       <div className="flex items-center gap-2.5 px-5 py-6 border-b border-[#1a1a1a]">
+        <img src="/logo-sidebar.png" alt="" className="w-10 h-auto flex-shrink-0" />
         <span className="text-xl font-extrabold text-white tracking-tight">
           Tux<span className="text-[#f5c518]">Coin</span>
         </span>
