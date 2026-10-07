@@ -12,8 +12,8 @@ export function StatCards({ saldo, transacoesHoje }: StatCardsProps) {
   const [oculto, setOculto] = useState(true);
 
   return (
-    <div className="grid grid-cols-2 gap-4 mb-6">
-      <div className="bg-[#f5c518] rounded-xl p-5 shadow-sm">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+      <div className="bg-[#e3a943] rounded-xl p-5 shadow-sm">
         <div className="flex items-center justify-between mb-2">
           <p className="text-sm text-black/70">Saldo em conta</p>
           <button onClick={() => setOculto(!oculto)} className="text-black/60 hover:text-black transition-colors">

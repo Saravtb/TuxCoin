@@ -17,8 +17,8 @@ interface ProfileCardProps {
 function Campo({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div className="flex items-center justify-between gap-4 py-3.5 border-b border-[#f2f2f2] last:border-0">
-      <dt className="text-xs text-[#999] font-medium uppercase tracking-wide">{rotulo}</dt>
-      <dd className="text-sm text-[#111] font-medium truncate">{valor}</dd>
+      <dt className="text-xs text-[#999] font-medium uppercase tracking-wide flex-shrink-0">{rotulo}</dt>
+      <dd className="text-sm text-[#111] font-medium truncate min-w-0">{valor}</dd>
     </div>
   );
 }

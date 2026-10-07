@@ -40,7 +40,7 @@ function SegmentedControl({ options, value, onChange }: {
   onChange: (v: string | number) => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5 bg-[#f4f4f5] rounded-xl p-1">
+    <div className="flex items-center gap-0.5 bg-[#f4f4f5] rounded-xl p-1 max-w-full overflow-x-auto">
       {options.map((o) => (
         <button
           key={o.value}
@@ -113,7 +113,7 @@ export default function TransferenciasPage() {
     <>
       {/* Header */}
       <div className="mb-7 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-[#f5c518] flex items-center justify-center flex-shrink-0">
+        <div className="w-10 h-10 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0">
           <ArrowLeftRight size={18} className="text-black" />
         </div>
         <div>
@@ -123,7 +123,7 @@ export default function TransferenciasPage() {
       </div>
 
       {/* Resumo */}
-      <div className="grid grid-cols-2 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
         <div className="bg-white rounded-2xl border border-[#f0f0f0] p-5 flex items-center gap-4 shadow-sm">
           <div className="w-11 h-11 rounded-xl bg-red-50 flex items-center justify-center flex-shrink-0">
             <ArrowUpRight size={20} className="text-red-500" />
@@ -160,8 +160,8 @@ export default function TransferenciasPage() {
           />
         </div>
 
-        <CardContent className="p-0">
-          <table className="w-full text-sm">
+        <CardContent className="p-0 overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-[#f0f0f0] bg-[#fafafa]">
                 <th className="text-left px-5 py-3 text-xs text-[#aaa] font-semibold w-10"></th>
@@ -215,7 +215,7 @@ export default function TransferenciasPage() {
                     {t.comprovante_url ? (
                       <button
                         onClick={() => baixarComprovante(t.id)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5c518] hover:text-yellow-600 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e3a943] hover:text-[#b9862a] transition-colors"
                       >
                         <FileText size={13} />
                         PDF
@@ -232,7 +232,7 @@ export default function TransferenciasPage() {
 
         {/* Paginação */}
         {totalPaginas > 1 && (
-          <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#f2f2f2] bg-[#fafafa]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-[#f2f2f2] bg-[#fafafa]">
             <p className="text-xs text-[#999]">
               {total} resultado{total !== 1 ? "s" : ""} · página {paginaAtual} de {totalPaginas}
             </p>
@@ -253,7 +253,7 @@ export default function TransferenciasPage() {
                     onClick={() => setPagina(item as number)}
                     className={`w-8 h-8 flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
                       paginaAtual === item
-                        ? "bg-[#f5c518] text-black border border-[#f5c518]"
+                        ? "bg-[#e3a943] text-black border border-[#e3a943]"
                         : "border border-[#e5e5e5] bg-white text-[#555] hover:bg-[#f4f4f5]"
                     }`}
                   >

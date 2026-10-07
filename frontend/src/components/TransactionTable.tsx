@@ -30,7 +30,7 @@ export function TransactionTable({ transacoes }: TransactionTableProps) {
       </CardHeader>
       <CardContent className="p-0">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-[--border]">
                 {["Data", "Tipo", "Descrição", "Valor", "Saldo após", "Comprovante"].map((h) => (
@@ -73,7 +73,7 @@ export function TransactionTable({ transacoes }: TransactionTableProps) {
                     {t.comprovante_url ? (
                       <button
                         onClick={() => baixarComprovante(t.id)}
-                        className="text-[#f5c518] hover:underline font-medium text-xs"
+                        className="text-[#e3a943] hover:underline font-medium text-xs"
                       >
                         baixar
                       </button>

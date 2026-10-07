@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { Menu } from "lucide-react";
 import { api, clearToken, type Cliente } from "@/lib/api";
 import { Sidebar } from "@/components/Sidebar";
 
@@ -25,6 +26,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [menuAberto, setMenuAberto] = useState(false);
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   const sair = useCallback(() => {
@@ -55,13 +57,32 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f2f2f2]">
+    <div className="min-h-screen bg-[#f2f2f2] md:flex">
+      {/* Barra do topo: so em tela pequena, onde a sidebar fica escondida */}
+      <header className="md:hidden sticky top-0 z-20 flex items-center justify-between bg-[#0a0a0a] px-4 py-3">
+        <div className="flex items-center gap-2">
+          <img src="/logo.png" alt="" className="h-9 w-auto" />
+          <span className="text-lg font-extrabold text-white tracking-tight">
+            Tux<span className="text-[#e3a943]">Coin</span>
+          </span>
+        </div>
+        <button
+          onClick={() => setMenuAberto(true)}
+          aria-label="Abrir menu"
+          aria-expanded={menuAberto}
+          className="text-white p-1.5 -mr-1.5 rounded-lg hover:bg-[#1a1a1a] transition-colors"
+        >
+          <Menu size={22} />
+        </button>
+      </header>
       <Sidebar
         nomeCliente={cliente.nome}
         avatarUrl={cliente.avatar_url_temporaria}
         onSair={sair}
+        aberta={menuAberto}
+        onFechar={() => setMenuAberto(false)}
       />
-      <main className="flex-1 p-8 overflow-y-auto min-w-0">
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0">
         <ClienteContext.Provider value={{ cliente, recarregar }}>
           {children}
         </ClienteContext.Provider>

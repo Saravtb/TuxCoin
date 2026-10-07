@@ -14,19 +14,33 @@ interface SidebarProps {
   nomeCliente: string;
   avatarUrl?: string;
   onSair: () => void;
+  // So valem em tela pequena, onde a sidebar vira um menu deslizante. A
+  // partir de md ela fica sempre visivel e estes dois sao ignorados.
+  aberta: boolean;
+  onFechar: () => void;
 }
 
-export function Sidebar({ nomeCliente, avatarUrl, onSair }: SidebarProps) {
+export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: SidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
 
   return (
-    <aside className="w-60 min-h-screen bg-[#0a0a0a] flex flex-col flex-shrink-0 sticky top-0 h-screen">
+    <>
+    {aberta && (
+      <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={onFechar} aria-hidden="true" />
+    )}
+    <aside
+      className={cn(
+        "fixed inset-y-0 left-0 z-40 w-60 bg-[#0a0a0a] flex flex-col flex-shrink-0 transition-transform duration-200",
+        "md:sticky md:top-0 md:h-screen md:translate-x-0",
+        aberta ? "translate-x-0" : "-translate-x-full"
+      )}
+    >
       {/* Brand */}
       <div className="flex items-center gap-2.5 px-5 py-6 border-b border-[#1a1a1a]">
-        <img src="/logo-sidebar.png" alt="" className="w-10 h-auto flex-shrink-0" />
+        <img src="/logo.png" alt="" className="h-12 w-auto flex-shrink-0" />
         <span className="text-xl font-extrabold text-white tracking-tight">
-          Tux<span className="text-[#f5c518]">Coin</span>
+          Tux<span className="text-[#e3a943]">Coin</span>
         </span>
       </div>
 
@@ -35,11 +49,11 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair }: SidebarProps) {
         {navItems.map(({ label, icon: Icon, route }) => (
           <button
             key={route}
-            onClick={() => router.push(route)}
+            onClick={() => { router.push(route); onFechar(); }}
             className={cn(
               "flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left",
               pathname === route
-                ? "bg-[#f5c518] text-black font-bold"
+                ? "bg-[#e3a943] text-black font-bold"
                 : "text-[#888] hover:bg-[#1a1a1a] hover:text-white"
             )}
           >
@@ -71,5 +85,6 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair }: SidebarProps) {
         </button>
       </div>
     </aside>
+    </>
   );
 }

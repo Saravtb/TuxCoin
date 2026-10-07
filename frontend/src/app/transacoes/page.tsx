@@ -108,10 +108,6 @@ export default function TransferirPage() {
 
       {/* Header */}
       <div className="mb-8">
-        <div className="flex items-center gap-2 mb-1">
-          <Zap size={18} className="text-[#f5c518]" />
-          <span className="text-xs font-bold text-[#f5c518] uppercase tracking-widest">PIX</span>
-        </div>
         <h2 className="text-2xl font-bold text-[#111]">Transferir</h2>
         <p className="text-sm text-[#999]">Transferência instantânea para qualquer cliente TuxCoin.</p>
       </div>
@@ -131,7 +127,7 @@ export default function TransferirPage() {
                 className="flex flex-col items-center gap-1.5 group"
                 title={`${c.nome} — ${c.email}`}
               >
-                <div className="ring-2 ring-transparent group-hover:ring-[#f5c518] rounded-full transition-all">
+                <div className="ring-2 ring-transparent group-hover:ring-[#e3a943] rounded-full transition-all">
                   <Avatar nome={c.nome} size="md" />
                 </div>
                 <span className="text-xs text-[#777] max-w-[56px] truncate">{c.nome.split(" ")[0]}</span>
@@ -142,9 +138,9 @@ export default function TransferirPage() {
       )}
 
       {/* Busca — etapa 1 */}
-      <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa !== "busca" && destinatario ? "border-[#f5c518]/40" : "border-[#f0f0f0]"}`}>
+      <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa !== "busca" && destinatario ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
         <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-          <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa !== "busca" && destinatario ? "bg-[#f5c518] text-black" : "bg-[#111] text-white"}`}>
+          <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa !== "busca" && destinatario ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
             {etapa !== "busca" && destinatario ? "✓" : "1"}
           </span>
           <p className="font-semibold text-[#111] text-sm">Quem vai receber?</p>
@@ -155,7 +151,7 @@ export default function TransferirPage() {
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#bbb]" />
               <Input
                 type="email"
-                placeholder="E-mail (chave PIX)"
+                placeholder="E-mail do destinatário"
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
                 onKeyDown={(e) => e.key === "Enter" && buscar()}
@@ -189,9 +185,9 @@ export default function TransferirPage() {
 
       {/* Valor — etapa 2 */}
       {(etapa === "valor" || etapa === "confirmacao" || etapa === "sucesso") && destinatario && (
-        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa === "confirmacao" || etapa === "sucesso" ? "border-[#f5c518]/40" : "border-[#f0f0f0]"}`}>
+        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa === "confirmacao" || etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
           <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "confirmacao" || etapa === "sucesso" ? "bg-[#f5c518] text-black" : "bg-[#111] text-white"}`}>
+            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "confirmacao" || etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
               {etapa === "confirmacao" || etapa === "sucesso" ? "✓" : "2"}
             </span>
             <p className="font-semibold text-[#111] text-sm">Qual o valor?</p>
@@ -207,7 +203,7 @@ export default function TransferirPage() {
                 value={valor}
                 onChange={(e) => { setValor(e.target.value); setErroTransf(""); if (etapa === "confirmacao") setEtapa("valor"); }}
                 disabled={etapa === "sucesso"}
-                className="w-full border border-[#e5e5e5] rounded-xl pl-12 pr-4 py-3.5 text-2xl font-bold text-[#111] focus:outline-none focus:ring-2 focus:ring-[#f5c518] focus:border-transparent disabled:opacity-50"
+                className="w-full border border-[#e5e5e5] rounded-xl pl-12 pr-4 py-3.5 text-2xl font-bold text-[#111] focus:outline-none focus:ring-2 focus:ring-[#e3a943] focus:border-transparent disabled:opacity-50"
               />
             </div>
 
@@ -217,7 +213,7 @@ export default function TransferirPage() {
                   <button
                     key={v}
                     onClick={() => setValor(String(v))}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${parseFloat(valor) === v ? "bg-[#f5c518] border-[#f5c518] text-black" : "border-[#e5e5e5] text-[#555] hover:border-[#f5c518]"}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${parseFloat(valor) === v ? "bg-[#e3a943] border-[#e3a943] text-black" : "border-[#e5e5e5] text-[#555] hover:border-[#e3a943]"}`}
                   >
                     R$ {v}
                   </button>
@@ -240,9 +236,9 @@ export default function TransferirPage() {
 
       {/* Confirmação — etapa 3 */}
       {(etapa === "confirmacao" || etapa === "sucesso") && destinatario && (
-        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden ${etapa === "sucesso" ? "border-[#f5c518]/40" : "border-[#f0f0f0]"}`}>
+        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden ${etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
           <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "sucesso" ? "bg-[#f5c518] text-black" : "bg-[#111] text-white"}`}>
+            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
               {etapa === "sucesso" ? "✓" : "3"}
             </span>
             <p className="font-semibold text-[#111] text-sm">Confirmar transferência</p>
@@ -264,7 +260,7 @@ export default function TransferirPage() {
               </div>
               <div className="flex justify-between items-center text-xs text-[#aaa]">
                 <span>Tipo</span>
-                <span className="flex items-center gap-1 font-medium text-[#555]"><Zap size={11} className="text-[#f5c518]" /> PIX instantâneo</span>
+                <span className="flex items-center gap-1 font-medium text-[#555]"><Zap size={11} className="text-[#e3a943]" /> Transferência instantânea</span>
               </div>
             </div>
 

@@ -1,10 +1,21 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Raleway } from "next/font/google";
+import { ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, Smartphone, Zap } from "lucide-react";
 import { api, setToken } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+
+const raleway = Raleway({ subsets: ["latin"] });
+
+const DESTAQUES = [
+  { icon: Shield,     linhas: ["Segurança", "em primeiro lugar"] },
+  { icon: Zap,        linhas: ["Transações", "mais rápidas"] },
+  { icon: Smartphone, linhas: ["Tudo no seu", "celular"] },
+  { icon: BarChart3,  linhas: ["Controle total", "do seu dinheiro"] },
+];
+
+const CAMPO =
+  "w-full h-[52px] rounded-lg border border-[#2c2c33] bg-[#131317] pl-12 pr-4 text-sm text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -29,74 +40,108 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#0a0a0a]">
-      {/* Esquerda — brand */}
-      <div className="flex-1 hidden md:flex items-center justify-center px-12 relative overflow-hidden">
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="w-[500px] h-[500px] rounded-full bg-[radial-gradient(circle,rgba(245,197,24,0.12)_0%,transparent_70%)]" />
-        </div>
-        <div className="text-center z-10">
-          <img
-            src="/logo-login.png"
-            alt="Logo do TuxCoin"
-            className="w-44 h-auto mx-auto mb-6"
-          />
-          <h1 className="text-5xl font-extrabold text-white tracking-tight mb-4">
-            Tux<span className="text-[#f5c518]">Coin</span>
-          </h1>
-          <p className="text-[#8a9bbf] text-lg leading-relaxed">
-            Pagamentos mais simples,<br />seguro e sem fronteiras.
+    <div className={`${raleway.className} flex min-h-screen bg-[#0c0c0f] text-white`}>
+      {/* Esquerda — ilustração e marca (some em tela pequena) */}
+      <div
+        className="hidden lg:flex flex-[1.3] relative overflow-hidden bg-no-repeat bg-[#050506]"
+        // Um pouco maior que o painel e ancorada na esquerda: empurra o pinguim
+        // para a direita e deixa a area escura do casaco atras do texto.
+        style={{ backgroundImage: "url(/login-fundo.jpg)", backgroundSize: "auto 118%", backgroundPosition: "0% 45%" }}
+      >
+        {/* Escurece a esquerda e a base para o texto ficar legivel, e funde a borda direita com o painel do formulario */}
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.55)_38%,rgba(0,0,0,0.1)_70%,rgba(12,12,15,0.85)_100%)]" />
+        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(0deg,rgba(0,0,0,0.9)_0%,transparent_100%)]" />
+
+        <div className="relative z-10 flex flex-col justify-center px-14 xl:px-24 w-full">
+          <div className="border-l-2 border-[#e3a943] pl-7">
+            <p className="text-sm font-semibold tracking-[0.35em] mb-3">TUX COIN</p>
+            <h1 className="text-5xl leading-[1.15]">
+              <span className="font-light">Seu dinheiro</span>
+              <br />
+              <span className="font-bold text-[#e3a943]">em boas mãos.</span>
+            </h1>
+          </div>
+          <p className="pl-7 mt-8 text-lg text-[#d8d8dc] leading-relaxed">
+            Mais que um banco,<br />um parceiro para o seu futuro.
           </p>
         </div>
+
+        <ul className="absolute z-10 bottom-14 left-14 xl:left-24 right-10 flex flex-wrap items-center gap-y-4">
+          {DESTAQUES.map(({ icon: Icon, linhas }, i) => (
+            <li
+              key={linhas[0]}
+              className={`flex items-center gap-3 pr-5 ${i > 0 ? "pl-5 border-l border-white/20" : ""}`}
+            >
+              <Icon size={28} strokeWidth={1.5} className="text-[#e3a943] flex-shrink-0" />
+              <span className="text-xs leading-snug text-[#e4e4e8]">
+                {linhas[0]}<br />{linhas[1]}
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Direita — formulário */}
-      <div className="flex-1 flex items-center justify-center px-8 py-12 bg-white">
-        <div className="w-full max-w-sm">
-          <h2 className="text-2xl font-bold text-[#111] mb-1">Bem-vindo de volta!</h2>
-          <p className="text-sm text-[#666] mb-7">Faça login para acessar sua conta.</p>
+      <div className="flex-1 relative flex items-center justify-center px-6 sm:px-10 py-16">
+        <div className="w-full max-w-[520px]">
+          <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">BEM-VINDO DE VOLTA</p>
+          <h2 className="text-4xl mb-4">
+            <span className="font-light">Acesse</span>{" "}
+            <span className="font-bold text-[#e3a943]">sua conta</span>
+          </h2>
+          <p className="text-[#b9b9c0] mb-10">Faça login para continuar.</p>
 
-          <label className="block text-xs font-semibold text-[#333] mb-1.5">E-mail</label>
-          <Input
-            type="email"
-            placeholder="seu@email.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && login()}
-            className="mb-4"
-          />
+          <label htmlFor="email" className="block text-sm mb-2">E-mail</label>
+          <div className="relative mb-6">
+            <Mail size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#e4e4e8] pointer-events-none" />
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="seu@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && login()}
+              className={CAMPO}
+            />
+          </div>
 
-          <label className="block text-xs font-semibold text-[#333] mb-1.5">Senha</label>
-          <div className="relative mb-4">
-            <Input
+          <label htmlFor="senha" className="block text-sm mb-2">Senha</label>
+          <div className="relative mb-5">
+            <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#e4e4e8] pointer-events-none" />
+            <input
+              id="senha"
               type={mostrarSenha ? "text" : "password"}
+              autoComplete="current-password"
               placeholder="Digite sua senha"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && login()}
-              className="pr-10"
+              className={`${CAMPO} pr-12`}
             />
             <button
               type="button"
               onClick={() => setMostrarSenha(!mostrarSenha)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#999] hover:text-[#555]"
-              tabIndex={-1}
+              aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-[#c9c9cf] hover:text-white transition-colors"
             >
-              {mostrarSenha ? <EyeOff size={17} /> : <Eye size={17} />}
+              {mostrarSenha ? <Eye size={18} /> : <EyeOff size={18} />}
             </button>
           </div>
 
-          <div className="flex items-center mb-6">
-            <label className="flex items-center gap-1.5 text-xs text-[#555] cursor-pointer">
-              <input type="checkbox" /> Lembrar de mim
-            </label>
-          </div>
+          <label className="flex items-center gap-2.5 text-sm text-[#d8d8dc] cursor-pointer mb-7 w-fit">
+            <input type="checkbox" className="w-4 h-4 accent-[#e3a943]" /> Lembre de mim
+          </label>
 
-          <Button onClick={login} disabled={loading} size="lg" className="w-full">
-            {loading ? "Entrando..." : "Entrar"}
-          </Button>
+          <button
+            onClick={login}
+            disabled={loading}
+            className="w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+          >
+            {loading ? "Entrando..." : <>Entrar <ArrowRight size={18} /></>}
+          </button>
 
-          {erro && <p className="text-red-500 text-xs mt-3">{erro}</p>}
+          {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
         </div>
       </div>
     </div>
