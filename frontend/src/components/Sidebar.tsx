@@ -1,12 +1,12 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
-import { Home, ArrowLeftRight, List, Settings, LogOut } from "lucide-react";
+import { Home, ArrowLeftRight, Send, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { label: "Início",         icon: Home,          route: "/dashboard" },
   { label: "Extrato",        icon: ArrowLeftRight, route: "/transferencias" },
-  { label: "Transferir",     icon: List,           route: "/transacoes" },
+  { label: "Transferir",     icon: Send,           route: "/transacoes" },
   { label: "Configurações",  icon: Settings,       route: "/configuracoes" },
 ];
 
@@ -31,7 +31,7 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: Si
     )}
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-40 w-60 bg-[#0a0a0a] flex flex-col flex-shrink-0 transition-transform duration-200",
+        "fixed inset-y-0 left-0 z-40 w-60 bg-[#0a0a0a] border-r border-[#1a1a1a] flex flex-col flex-shrink-0 transition-transform duration-200",
         "md:sticky md:top-0 md:h-screen md:translate-x-0",
         aberta ? "translate-x-0" : "-translate-x-full"
       )}
@@ -53,7 +53,7 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: Si
             className={cn(
               "flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left",
               pathname === route
-                ? "bg-[#e3a943] text-black font-bold"
+                ? "bg-[linear-gradient(90deg,#d99a2b,#f0bd58)] text-black font-bold shadow-[0_0_18px_rgba(227,169,67,0.35)]"
                 : "text-[#888] hover:bg-[#1a1a1a] hover:text-white"
             )}
           >
