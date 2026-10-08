@@ -60,12 +60,16 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-[#f2f2f2] md:flex">
       {/* Barra do topo: so em tela pequena, onde a sidebar fica escondida */}
       <header className="md:hidden sticky top-0 z-20 flex items-center justify-between bg-[#0a0a0a] px-4 py-3">
-        <div className="flex items-center gap-2">
+        <button
+          onClick={() => router.push("/dashboard")}
+          aria-label="Ir para o início"
+          className="flex items-center gap-2"
+        >
           <img src="/logo.png" alt="" className="h-9 w-auto" />
           <span className="text-lg font-extrabold text-white tracking-tight">
             Tux<span className="text-[#e3a943]">Coin</span>
           </span>
-        </div>
+        </button>
         <button
           onClick={() => setMenuAberto(true)}
           aria-label="Abrir menu"

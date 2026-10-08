@@ -37,12 +37,16 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: Si
       )}
     >
       {/* Brand */}
-      <div className="flex items-center gap-2.5 px-5 py-6 border-b border-[#1a1a1a]">
+      <button
+        onClick={() => { router.push("/dashboard"); onFechar(); }}
+        aria-label="Ir para o início"
+        className="flex items-center gap-2.5 px-5 py-6 border-b border-[#1a1a1a] w-full text-left hover:opacity-85 transition-opacity"
+      >
         <img src="/logo.png" alt="" className="h-12 w-auto flex-shrink-0" />
         <span className="text-xl font-extrabold text-white tracking-tight">
           Tux<span className="text-[#e3a943]">Coin</span>
         </span>
-      </div>
+      </button>
 
       {/* Nav */}
       <nav className="flex-1 p-3 flex flex-col gap-1">
@@ -68,8 +72,9 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: Si
         {avatarUrl ? (
           <img src={avatarUrl} alt="Avatar" className="w-9 h-9 rounded-full object-cover flex-shrink-0" />
         ) : (
-          <div className="w-9 h-9 rounded-full bg-[#2a2a2a] flex items-center justify-center flex-shrink-0">
-            <span className="text-[#888] text-sm">?</span>
+          // Sem foto: inicial do nome no circulo dourado, igual a pagina de Configuracoes
+          <div className="w-9 h-9 rounded-full bg-[#e3a943] flex items-center justify-center flex-shrink-0">
+            <span className="text-[#15130d] text-sm font-extrabold">{nomeCliente[0].toUpperCase()}</span>
           </div>
         )}
         <div className="flex-1 min-w-0">

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileText, Send } from "lucide-react";
+import { FileText, Send, Settings } from "lucide-react";
 import { api, type Transacao } from "@/lib/api";
 import { useCliente } from "@/components/ClientLayout";
 import { StatCards } from "@/components/StatCards";
@@ -75,6 +75,9 @@ export default function DashboardPage() {
           </Link>
           <Link href="/transferencias" className={`${BOTAO} border border-white/20 bg-[#0d0d10] text-white hover:border-[#e3a943]/70`}>
             <FileText size={18} /> Extrato
+          </Link>
+          <Link href="/configuracoes" className={`${BOTAO} border border-white/20 bg-[#0d0d10] text-white hover:border-[#e3a943]/70`}>
+            <Settings size={18} /> Configurações
           </Link>
         </div>
 
