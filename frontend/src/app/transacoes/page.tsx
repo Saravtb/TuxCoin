@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { Search, CheckCircle, FileText, ArrowRight, User, Zap, Clock, ChevronRight } from "lucide-react";
+import { Search, CheckCircle, FileText, ArrowRight, Send, Zap, Clock, ChevronRight } from "lucide-react";
 import { api, type Transacao } from "@/lib/api";
 import { formatarReais } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,22 @@ function Avatar({ nome, size = "md" }: { nome: string; size?: "sm" | "md" | "lg"
   return (
     <div className={`${sizes[size]} ${color} rounded-full flex items-center justify-center font-bold flex-shrink-0`}>
       {nome[0].toUpperCase()}
+    </div>
+  );
+}
+
+// Etapa que ainda nao esta liberada. So aparece em tela larga, onde as tres
+// etapas ficam lado a lado e o espaco dela ficaria vazio.
+function EtapaPendente({ numero, titulo, texto }: { numero: number; titulo: string; texto: string }) {
+  return (
+    <div className="hidden xl:block rounded-2xl border border-dashed border-[#d9d9d9]">
+      <div className="px-5 py-4 border-b border-dashed border-[#e5e5e5] flex items-center gap-2">
+        <span className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 bg-[#d4d4d4] text-white">
+          {numero}
+        </span>
+        <p className="font-semibold text-[#999] text-sm">{titulo}</p>
+      </div>
+      <p className="p-5 text-sm text-[#999]">{texto}</p>
     </div>
   );
 }
@@ -104,12 +120,17 @@ export default function TransferirPage() {
   const valorValido = !isNaN(valorReais) && valorReais > 0;
 
   return (
-    <div className="max-w-xl mx-auto">
+    <div>
 
       {/* Header */}
-      <div className="mb-8">
-        <h2 className="text-2xl font-bold text-[#111]">Transferir</h2>
-        <p className="text-sm text-[#999]">Transferência instantânea para qualquer cliente TuxCoin.</p>
+      <div className="mb-7 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0">
+          <Send size={18} className="text-black" />
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-[#111]">Transferir</h2>
+          <p className="text-sm text-[#888]">Transferência instantânea para qualquer cliente TuxCoin.</p>
+        </div>
       </div>
 
       {/* Contatos recentes */}
@@ -137,8 +158,11 @@ export default function TransferirPage() {
         </div>
       )}
 
+      {/* Em tela larga as tres etapas ficam lado a lado, com a mesma largura e a mesma altura */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-stretch">
+
       {/* Busca — etapa 1 */}
-      <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa !== "busca" && destinatario ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
+      <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${etapa !== "busca" && destinatario ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
         <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
           <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa !== "busca" && destinatario ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
             {etapa !== "busca" && destinatario ? "✓" : "1"}
@@ -184,8 +208,8 @@ export default function TransferirPage() {
       </div>
 
       {/* Valor — etapa 2 */}
-      {(etapa === "valor" || etapa === "confirmacao" || etapa === "sucesso") && destinatario && (
-        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden transition-all ${etapa === "confirmacao" || etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
+      {(etapa === "valor" || etapa === "confirmacao" || etapa === "sucesso") && destinatario ? (
+        <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${etapa === "confirmacao" || etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
           <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
             <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "confirmacao" || etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
               {etapa === "confirmacao" || etapa === "sucesso" ? "✓" : "2"}
@@ -207,36 +231,44 @@ export default function TransferirPage() {
               />
             </div>
 
-            {valorValido && etapa !== "sucesso" && (
-              <div className="flex gap-2 flex-wrap">
-                {[10, 50, 100, 200].map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setValor(String(v))}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${parseFloat(valor) === v ? "bg-[#e3a943] border-[#e3a943] text-black" : "border-[#e5e5e5] text-[#555] hover:border-[#e3a943]"}`}
-                  >
-                    R$ {v}
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Atalhos e botao ficam sempre visiveis; depois de enviar, so desabilitados */}
+            <div className="flex gap-2 flex-wrap">
+              {[10, 50, 100, 200].map((v) => (
+                <button
+                  key={v}
+                  onClick={() => { setValor(String(v)); setErroTransf(""); }}
+                  disabled={etapa === "sucesso"}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50 disabled:pointer-events-none ${parseFloat(valor) === v ? "bg-[#e3a943] border-[#e3a943] text-black" : "border-[#e5e5e5] text-[#555] hover:border-[#e3a943]"}`}
+                >
+                  R$ {v}
+                </button>
+              ))}
+            </div>
 
-            {etapa !== "sucesso" && (
-              <Button
-                onClick={() => setEtapa("confirmacao")}
-                disabled={!valorValido}
-                className="w-full gap-2"
-              >
-                Continuar <ChevronRight size={15} />
-              </Button>
-            )}
+            <Button
+              onClick={() => setEtapa("confirmacao")}
+              disabled={!valorValido || etapa === "sucesso"}
+              className="w-full gap-2"
+            >
+              Continuar <ChevronRight size={15} />
+            </Button>
           </div>
         </div>
+      ) : (
+        <EtapaPendente numero={2} titulo="Qual o valor?" texto="Primeiro escolha quem vai receber." />
+      )}
+
+      {(etapa === "busca" || etapa === "valor") && (
+        <EtapaPendente
+          numero={3}
+          titulo="Confirmar transferência"
+          texto="O resumo aparece aqui para você conferir antes de enviar."
+        />
       )}
 
       {/* Confirmação — etapa 3 */}
       {(etapa === "confirmacao" || etapa === "sucesso") && destinatario && (
-        <div className={`bg-white rounded-2xl border shadow-sm mb-4 overflow-hidden ${etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
+        <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
           <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
             <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
               {etapa === "sucesso" ? "✓" : "3"}
@@ -279,9 +311,11 @@ export default function TransferirPage() {
         </div>
       )}
 
-      {/* Sucesso — etapa 4 */}
+      </div>
+
+      {/* Sucesso — etapa 4: faixa na largura toda, embaixo das tres etapas */}
       {etapa === "sucesso" && resultado && (
-        <div className="bg-green-50 border border-green-200 rounded-2xl p-6 flex flex-col gap-4">
+        <div className="mt-5 bg-green-50 border border-green-200 rounded-2xl p-6 grid grid-cols-1 xl:grid-cols-3 gap-5 xl:items-center">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
               <CheckCircle size={28} className="text-green-600" />
@@ -309,21 +343,23 @@ export default function TransferirPage() {
             </div>
           </div>
 
-          {resultado.comprovante_url_temporaria && (
-            <a
-              href={resultado.comprovante_url_temporaria}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-center gap-2 bg-white border border-green-200 rounded-xl py-3 text-sm font-semibold text-green-700 hover:bg-green-50 transition-colors"
-            >
-              <FileText size={16} />
-              Baixar comprovante em PDF
-            </a>
-          )}
+          <div className="flex flex-col gap-3">
+            {resultado.comprovante_url_temporaria && (
+              <a
+                href={resultado.comprovante_url_temporaria}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 bg-white border border-green-200 rounded-xl py-3 text-sm font-semibold text-green-700 hover:bg-green-50 transition-colors"
+              >
+                <FileText size={16} />
+                Baixar comprovante em PDF
+              </a>
+            )}
 
-          <Button variant="outline" onClick={nova} className="w-full">
-            Nova transferência
-          </Button>
+            <Button variant="outline" onClick={nova} className="w-full">
+              Nova transferência
+            </Button>
+          </div>
         </div>
       )}
     </div>
