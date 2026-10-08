@@ -28,21 +28,23 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 
 ## Giovanni — App Service / API
 
-- [ ] Configurar CI/CD via GitHub Actions (ficou desabilitado de
-      propósito no provisionamento inicial) — automatiza o deploy a cada
-      push, mas cuidado: isso cria um secret novo (Publish Profile) pra
-      proteger.
+- [x] Configurar CI/CD via GitHub Actions — `.github/workflows/deploy.yml`
+      criado, **mas ainda não funciona**: usa Publish Profile (autenticação
+      básica do Kudu), que está desabilitada de propósito no App Service.
+      Falta decidir entre reabilitar Basic Auth ou migrar pra OIDC/Entra ID
+      federado — ver `docs/divisao-equipe.md`.
 - [ ] Adicionar Application Insights (monitoramento) no App Service, pra
       ter métricas de erro/latência sem precisar ficar lendo log bruto no
       Kudu.
-- [ ] Endpoint de health check (`/api/health`) já existe — dá pra
-      melhorar retornando também o status da conexão com o Postgres e o
-      Blob Storage, não só "ok" fixo.
-- [ ] **(segurança)** Revisar rate limiting: hoje só o upload de avatar
-      tem limite (10/15min). Vale considerar rate limit também no login
-      (evitar força bruta) e na transferência.
-- [ ] Paginação no extrato (`GET /api/transacoes`) — hoje devolve tudo de
-      uma vez; com muitas transações isso cresce sem limite.
+- [x] Endpoint de health check (`/api/health`) melhorado — agora checa de
+      verdade a conexão com Postgres e Blob Storage (com timeout e cache
+      curto), não só "ok" fixo.
+- [x] **(segurança)** Rate limiting ampliado: login (10 tentativas
+      falhas/15min por IP) e transferência (30/15min por cliente), além do
+      upload de avatar que já existia — `backend/src/rateLimit.js`.
+- [x] Paginação no extrato (`GET /api/transacoes`) — ganhou `?pagina=`,
+      `?limite=`, `?tipo=` e `?desde=`, mais `GET /api/transacoes/resumo`
+      pros totais.
 
 ## Yasmin — PostgreSQL
 
@@ -106,17 +108,14 @@ decidir quem puxa cada um.
 
 ### Segurança da API
 
-- [ ] **(segurança)** CORS está totalmente aberto (`app.use(cors())` em
-      `server.js`, sem restringir origem) — qualquer site consegue chamar
-      a API do navegador de alguém. Restringir pro domínio real do
-      `tuxcoin-app` (`cors({ origin: 'https://tuxcoin-app...' })`).
+- [x] **(segurança)** CORS restrito — `server.js` agora usa
+      `cors({ origin: ['http://localhost:3000', 'https://tuxcoin-app.azurewebsites.net'] })`
+      em vez de aberto pra qualquer origem.
 - [ ] **(segurança)** Adicionar `helmet` (`npm install helmet`) —
       configura de uma vez vários headers HTTP de segurança
       (`X-Content-Type-Options`, `X-Frame-Options` etc.) que hoje faltam.
-- [ ] **(segurança)** Não existe bloqueio de conta após várias tentativas
-      de senha erradas — abre espaço pra força bruta no login. Rate limit
-      (como o que já existe no upload de avatar) ou lockout temporário
-      resolveriam.
+- [x] **(segurança)** Rate limit no login (10 tentativas falhas/15min por
+      IP) resolveu a brecha de força bruta — `backend/src/rateLimit.js`.
 - [ ] **(segurança)** O JWT não tem revogação: se um token vazar, ele
       continua válido até expirar (8h) mesmo que a senha seja trocada
       depois. Pra um projeto que vai ser pentestado, é um achado bem

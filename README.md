@@ -24,14 +24,20 @@ O racional completo de cada decisão está em `docs/divisao-equipe.md`.
 
 ## Stack
 
-- **API + página**: Node.js / Express
+O projeto virou um monorepo: `backend/` (API) + `frontend/` (interface).
+
+- **Backend**: Node.js / Express (`backend/`)
+- **Frontend**: Next.js + TypeScript + shadcn/ui (`frontend/`) — substituiu
+  o front estático (HTML/CSS/JS puro) da v1
 - **Banco**: PostgreSQL (Azure Database for PostgreSQL — Flexible Server)
 - **Arquivos**: Azure Blob Storage, três containers privados:
   - `comprovantes` — PDFs de transferência
   - `avatars` — fotos de perfil
   - `logs-auditoria` — espelho dos logs de auditoria
 - **Auth de cliente**: login com email/senha (bcrypt) + JWT; cada rota
-  filtra os dados pelo id do cliente do token
+  filtra os dados pelo id do cliente do token; rate limit no login (10
+  tentativas falhas / 15min por IP) e na transferência (30 / 15min por
+  cliente) — ver `backend/src/rateLimit.js`
 - **PDF**: gerado com `pdfkit`, sem nenhuma imagem externa (o Tux e a
   moeda são desenhados em vetor)
 - **Upload de avatar**: `multer` (memória) + validação por magic bytes
@@ -40,22 +46,30 @@ O racional completo de cada decisão está em `docs/divisao-equipe.md`.
 
 ## Rodando localmente
 
-Precisa de um PostgreSQL e de uma conta de Blob Storage (ou do emulador
-Azurite) acessíveis.
+O jeito mais rápido é subir Postgres + emulador Azurite com Docker Compose
+e rodar backend e frontend cada um no seu terminal:
 
 ```bash
-cd tuxcoin
+docker compose up -d        # Postgres (porta 5433) + Azurite (porta 10000)
+
+cd backend
 npm install
-cp .env.example .env
-# edite o .env com DATABASE_URL e AZURE_STORAGE_CONNECTION_STRING
+cp ../.env.example .env
+# edite o .env — pra usar o docker-compose acima:
+#   DATABASE_URL=postgresql://postgres:tuxcoin@localhost:5433/tuxcoin
+#   AZURE_STORAGE_CONNECTION_STRING=<connection string padrao do Azurite,
+#     ver https://learn.microsoft.com/azure/storage/common/storage-use-azurite>
 npm run seed      # cria as tabelas e popula os 5 clientes
-npm start         # sobe em http://localhost:3000
+npm start         # API em http://localhost:3001 (ou a PORT do .env)
 ```
 
-Para testar sem uma conta Azure real, rode o emulador **Azurite** em
-paralelo (`npx azurite --silent --location /tmp/azurite-data`) e use a
-connection string padrão de desenvolvimento documentada em
-https://learn.microsoft.com/azure/storage/common/storage-use-azurite.
+Em outro terminal, o frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev       # http://localhost:3000, consome a API em /api via proxy
+```
 
 Login de teste (todos com senha `tuxcoin123`):
 `sara@tuxcoin.test`, `giovanni@tuxcoin.test`, `yasmin@tuxcoin.test`,
@@ -82,7 +96,7 @@ no Azure"). Resumo da arquitetura final:
 - **Storage Account** (`tuxcoinstorage`): acesso público **desabilitado**,
   só Private Endpoint. Por isso o avatar/comprovante **não** são servidos
   por link direto do Blob (SAS) — o próprio backend faz o proxy do
-  arquivo (ver `src/routes/media.js`), porque o navegador do cliente não
+  arquivo (ver `backend/src/routes/media.js`), porque o navegador do cliente não
   alcançaria a Storage Account de outro jeito.
 - **App Service** (`tuxcoin-app`): Node 24 LTS, Linux, plano Básico B1
   (obrigatório porque o Free/Shared não suporta VNet Integration).
@@ -92,10 +106,19 @@ no Azure"). Resumo da arquitetura final:
 
 ### Deploy de uma alteração de código (sem Azure CLI)
 
-1. Gera o zip a partir da raiz do projeto (fora da pasta, senão o zip fica
-   com uma pasta dentro em vez do conteúdo na raiz):
+Desde a reestruturação em `backend/` + `frontend/`, o pacote que sobe pro
+Kudu precisa ter o **conteúdo de `backend/` na raiz do zip**, mais o
+**export estático do Next** (`frontend/out`, gerado por `npm run build`)
+dentro de uma pasta `public/`:
+
+1. Builda o front e monta o pacote (a partir da raiz do projeto):
    ```bash
-   zip -r ../tuxcoin.zip . -x ".env" -x "node_modules/*" -x "*.DS_Store"
+   cd frontend && npm install && npm run build && cd ..
+   mkdir pacote
+   cp -r backend/. pacote/
+   cp -r frontend/out pacote/public
+   cd pacote && zip -r ../tuxcoin.zip . -x ".env" -x "node_modules/*" -x "*.DS_Store"
+   cd ..
    ```
 2. No Portal, entra no recurso `tuxcoin-app` → **"Ferramentas de
    Desenvolvimento"** → **"Advanced Tools"** → **"Go"**. Isso abre o Kudu
@@ -107,6 +130,29 @@ no Azure"). Resumo da arquitetura final:
 4. Confere os **Deployment Logs** — se o build do Oryx falhar reclamando
    que não detectou a versão do Node, o `engines.node` no `package.json`
    já resolve isso (foi um problema real encontrado no primeiro deploy).
+
+### Deploy automático (GitHub Actions) — ⚠️ pendente de decisão
+
+Existe um workflow (`.github/workflows/deploy.yml`) que monta esse mesmo
+pacote e publica via `azure/webapps-deploy@v3`, usando um secret
+`AZURE_WEBAPP_PUBLISH_PROFILE`. **Ele ainda não funciona como está**: o
+Publish Profile usa a **autenticação básica do Kudu/SCM**, e essa
+autenticação foi **desabilitada de propósito** no `tuxcoin-app` (ver seção
+de deploy manual acima e `docs/divisao-equipe.md`) — justamente pra forçar
+todo deploy a passar pela sessão Microsoft Entra ID de quem está logado no
+Portal, sem senha nenhuma guardada como secret. Antes de ativar esse
+workflow, o time precisa decidir entre:
+
+- Reabilitar a autenticação básica de deploy só pra isso (volta a existir
+  uma credencial de senha, guardada como secret no GitHub — contraria a
+  decisão original); ou
+- Trocar pra **autenticação federada (OIDC)** do GitHub Actions com Entra
+  ID (`azure/login` com `client-id`/`tenant-id`/`subscription-id` e
+  federated credential, sem secret de senha) — mais trabalho de
+  configuração, mas mantém a mesma postura de segurança.
+
+Até essa decisão, o deploy continua sendo o manual via Kudu descrito
+acima.
 
 ### Alterar variáveis de ambiente (Application Settings)
 
@@ -133,7 +179,7 @@ npm run seed
 ## Segurança do upload de avatar
 
 Como o avatar é a única entrada de arquivo binário vinda direto do
-cliente, `src/avatar.js` aplica, nessa ordem: limite de 3MB, detecção do
+cliente, `backend/src/avatar.js` aplica, nessa ordem: limite de 3MB, detecção do
 tipo real do arquivo pelos magic bytes (ignora extensão/Content-Type do
 cliente), lista branca de jpg/png/webp (nunca SVG), reencode via `sharp`
 (remove EXIF e neutraliza payloads escondidos), nome de arquivo gerado no
@@ -150,11 +196,12 @@ arquivo (isso não é enforced por Git, é só organização do time):
 
 | Pessoa | Área no código | Área no Azure |
 |---|---|---|
-| Sara | Infra geral, `docs/`, decisões de arquitetura | Grupo de recursos `rg-tuxcoin` inteiro |
-| Giovanni | `server.js`, `src/routes/*.js` (rotas da API), deploy | App Service `tuxcoin-app` |
-| Yasmin | `db/schema.sql`, `db/seed.js`, `src/db.js`, queries SQL | PostgreSQL `tuxcoin-db` |
-| Luiz | `src/blob.js`, `src/avatar.js`, `src/comprovante.js`, `src/routes/media.js` | Storage — containers `comprovantes` e `avatars` |
-| Laura | `src/auditoria.js`, tudo que grava/lê o container `logs-auditoria` | Storage — container `logs-auditoria` (só leitura) |
+| Sara | Infra geral, `docs/`, `docker-compose.yml`, decisões de arquitetura | Grupo de recursos `rg-tuxcoin` inteiro |
+| Giovanni | `backend/server.js`, `backend/src/routes/*.js` (rotas da API), `backend/src/rateLimit.js`, deploy, `.github/workflows/deploy.yml` | App Service `tuxcoin-app` |
+| Yasmin | `backend/db/schema.sql`, `backend/db/seed.js`, `backend/src/db.js`, queries SQL | PostgreSQL `tuxcoin-db` |
+| Luiz | `backend/src/blob.js`, `backend/src/avatar.js`, `backend/src/comprovante.js`, `backend/src/routes/media.js` | Storage — containers `comprovantes` e `avatars` |
+| Laura | `backend/src/auditoria.js`, tudo que grava/lê o container `logs-auditoria` | Storage — container `logs-auditoria` (só leitura) |
+| — | `frontend/` (Next.js, interface) — ainda sem dono fixo na divisão acima | — (não tem recurso Azure próprio) |
 
 Antes de mexer numa área que não é a sua (ex: Yasmin mudando uma rota da
 API), é só um cuidado a mais de avisar quem é dono daquele pedaço — não

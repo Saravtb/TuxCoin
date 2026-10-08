@@ -153,6 +153,34 @@ vale seguir daqui pra frente: **qualquer novo uso do Blob Storage deve
 passar pelo backend, nunca por link direto pro cliente**, já que a decisão
 de manter a Storage Account sem acesso público é definitiva.
 
+## Reestruturação em monorepo + novo frontend (decidido)
+O projeto saiu de uma pasta única (API + `public/` estático) pra um
+monorepo `backend/` + `frontend/`:
+- `backend/`: o Express de sempre, só movido de lugar — nenhuma mudança
+  de comportamento na parte de segurança (proxy de mídia, validação de
+  avatar, auditoria continuam exatamente como documentado acima).
+- `frontend/`: reescrito do zero em **Next.js + TypeScript + shadcn/ui**,
+  no lugar do HTML/CSS/JS estático da v1. Visual atualizado pra um tema
+  escuro com acento dourado/âmbar, inspirado no Pinguim do Batman (sem
+  usar nenhum personagem ou arte protegida — só paleta e clima noir).
+- Builda e publica como antes: `frontend` gera um export estático
+  (`npm run build` → `frontend/out`) que é copiado pra dentro de
+  `backend/public/` na hora de montar o pacote de deploy (manual ou via
+  CI/CD) — o Express já serve estático de lá, não precisou mudar nada no
+  `server.js` além de apontar pra essa pasta.
+
+Junto com a reestruturação, foram implementadas várias melhorias que já
+estavam no checklist (`docs/melhorias-futuras.md`):
+- Rate limit no login (10 tentativas falhas/15min por IP) e na
+  transferência (30/15min por cliente) — `backend/src/rateLimit.js`.
+- CORS deixou de estar totalmente aberto — restrito a
+  `localhost:3000` e `https://tuxcoin-app.azurewebsites.net`.
+- `/api/health` passou a checar de verdade a conexão com Postgres e Blob
+  (antes só devolvia "ok" fixo).
+- Extrato (`GET /api/transacoes`) ganhou paginação e filtros
+  (`?pagina=`, `?limite=`, `?tipo=`, `?desde=`), mais um
+  `GET /api/transacoes/resumo` que soma no banco.
+
 ## Em aberto
 - Convenção de nome do arquivo do comprovante no container `comprovantes`
   já está implementada como `comprovante-<id da transacao>.pdf`.
@@ -201,11 +229,16 @@ de manter a Storage Account sem acesso público é definitiva.
   Managed Identity já planejado pro Postgres), mas fica registrado aqui
   como próximo passo concreto, não como parte deste provisionamento
   inicial.
-- **Melhoria de processo planejada — CI/CD**: ao criar o App Service
-  (`tuxcoin-app`), a "Implantação contínua" via GitHub Actions foi deixada
-  **desabilitada** de propósito. Habilitar isso automatizaria o deploy a
-  cada push numa branch, mas cria um "Publish Profile" armazenado como
-  secret no GitHub — mais uma credencial pra proteger e girar. Por
-  enquanto o deploy é manual (`az webapp deploy`). Não é uma questão de
-  segurança de dados como as outras, mas vale considerar como evolução de
-  processo depois que a base estiver publicada e estável.
+- **Melhoria de processo planejada — CI/CD — ⚠️ workflow criado, mas
+  bloqueado por decisão de segurança anterior (atualizado)**: o time criou
+  `.github/workflows/deploy.yml`, usando `azure/webapps-deploy@v3` com um
+  secret `AZURE_WEBAPP_PUBLISH_PROFILE`. Só que esse método depende da
+  **autenticação básica do Kudu/SCM**, que foi desabilitada de propósito
+  no provisionamento do `tuxcoin-app` (ver seção acima) — a ideia era
+  forçar todo deploy a passar pela sessão Entra ID de quem está logado no
+  Portal, sem nenhuma senha guardada como secret. Com a Basic Auth
+  desligada, esse workflow **não consegue publicar** até o time decidir
+  entre reabilitar a Basic Auth (volta a existir uma credencial de senha
+  como secret) ou migrar pra autenticação federada (OIDC) do GitHub
+  Actions com Entra ID. Registrado em `docs/melhorias-futuras.md` também.
+  Deploy manual via Kudu continua sendo o caminho válido até essa decisão.
