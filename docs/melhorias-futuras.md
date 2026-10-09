@@ -1,3 +1,128 @@
+# Pontos de atenção pós-apresentação (consolidado, 08-09/10/2026)
+
+Feedback recebido do professor na apresentação do estado atual e do roadmap
+de segurança, mais ideias de produto do time, mais achados de uma revisão
+completa do código (`backend/` e `frontend/`) feita em conversa com IA antes
+de alterar o projeto. Três rodadas de revisão consolidadas aqui — nada
+abaixo foi implementado ainda, é o plano aprovado para as próximas sprints.
+
+Princípio geral acordado: segurança é sempre prioridade quando competir por
+tempo com um item de produto.
+
+## Ordem sugerida de implementação
+
+1. **Rate limit geral** (toda a API, não só login/transferência/avatar) +
+   `helmet` para headers de segurança padrão (CSP incluso — mitiga em parte
+   o risco de token JWT em `localStorage`, ver observação mais abaixo).
+2. **Fluxo de cadastro de cliente** (hoje só existe seed manual,
+   `backend/db/seed.js`). Incluir: validação de força de senha no servidor
+   (hoje não existe nenhuma), confirmação de senha e validação de formato de
+   email no formulário, e um checkbox simples de consentimento (exercício de
+   LGPD, não precisa ser jurídico de verdade).
+3. **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
+   destinatário por email (hoje previsível, `nome@tuxcoin.test`) na rota
+   `GET /api/clientes/buscar` — mais rate limit nessa rota especificamente
+   (hoje não tem, diferente de login/transferência).
+4. **HMAC no comprovante de transferência**: hash calculado sobre os dados
+   da transação (id, valor, origem, destino, data), guardado no banco e
+   impresso como "código de verificação" no PDF (`backend/src/comprovante.js`);
+   opcionalmente um endpoint que recalcula e confere o código. Usar uma
+   chave de assinatura própria (`COMPROVANTE_HMAC_SECRET`), separada do
+   `JWT_SECRET` — ver item 6.
+5. **Idempotência na transferência**: hoje `POST /api/transacoes/transferir`
+   não tem nenhuma defesa server-side contra repetição (o frontend só
+   desabilita o botão durante a chamada). Um timeout de rede seguido de
+   nova tentativa gera uma transferência duplicada de verdade. Solução
+   padrão: o frontend gera uma chave única por tentativa, o backend guarda
+   essa chave ligada à transação e devolve o resultado já processado se ela
+   repetir, em vez de debitar de novo.
+6. **Revisão de fail closed** nos pontos críticos (transferência, verificação
+   de token de mídia, upload de avatar) — mais auditoria de código
+   existente do que feature nova; a transferência já usa transação SQL com
+   `FOR UPDATE`, então o foco é confirmar que nenhum caminho de erro deixa
+   algo "permitido por omissão".
+7. **Separação de segredos por finalidade**: hoje `backend/src/auth.js` usa
+   o mesmo `JWT_SECRET` para o token de sessão do cliente e para o token de
+   mídia de curta duração. Trocar para chaves próprias por uso
+   (`JWT_SECRET`, `JWT_MIDIA_SECRET`, `COMPROVANTE_HMAC_SECRET` do item 4).
+   Junto, adicionar um campo `tipo` explícito no token de sessão e fazer
+   `exigirAutenticacao` confirmá-lo, em vez de confiar implicitamente no
+   formato do payload.
+8. **TLS do Postgres com verificação de certificado**: `backend/src/db.js`
+   usa `rejectUnauthorized: false` — criptografa mas aceita qualquer
+   certificado do servidor. Trocar para `rejectUnauthorized: true` com o
+   certificado raiz da Azure, ou `sslmode=verify-full` na `DATABASE_URL`.
+9. **Auditoria de tentativa de acesso não autorizado**: hoje, pedir um
+   recurso de outro cliente (ex. comprovante de uma transação que não é
+   sua) devolve 404 igual a um id inexistente — correto para não vazar
+   informação, mas isso nunca é registrado como evento de auditoria
+   distinto. Vale logar esse padrão (sem mudar a resposta HTTP) para
+   detectar reconhecimento/enumeração durante o pentest.
+10. **Limite de valor por transação e por dia**: hoje só existe limite de
+    frequência (rate limit), nenhum limite de valor. Mesmo sem o motor de
+    risco completo (item 11), um limite fixo simples já é um controle de
+    aplicação relevante.
+11. **MFA adaptativo com motor de risco simples** (sinais: IP/geolocalização
+    nova, horário fora do padrão, dispositivo novo, tentativas de login
+    recentes, valor da transferência). Depende de MFA existir primeiro
+    (hoje não há segundo fator nenhum) — maior esforço do lote, por isso
+    fica mais pra frente na ordem.
+12. **Observabilidade centralizada** (Application Insights, já no checklist
+    do Giovanni): hoje logs ficam espalhados em três lugares sem relação
+    entre si (tabela `logs_auditoria` no Postgres, arquivos no container
+    `logs-auditoria` do Blob, log bruto do processo no Kudu) — dificulta
+    investigar qualquer achado do pentest em produção.
+13. **Gate de segurança no CI/CD**: `.github/workflows/deploy.yml` hoje
+    publica sem rodar lint, teste ou `npm audit`. Adicionar
+    `npm audit --audit-level=high` como step, e considerar GitHub Code
+    Scanning (CodeQL, gratuito em repositório público) — bom argumento de
+    maturidade para um projeto de segurança.
+14. **Endpoint de exclusão/anonimização de conta** (LGPD) — já era uma
+    reflexão solta no checklist antigo; com cadastro de cliente real
+    entrando em cena (item 2), fica mais concreto decidir isso agora em vez
+    de deixar para depois.
+15. **Fluxo de "esqueci minha senha"** (pode ser simulado, sem email de
+    verdade) — hoje nem existia porque não havia cadastro; com cadastro
+    chegando, alguém vai esquecer senha de teste.
+
+## Decisões a documentar explicitamente (não são lacunas, são escolhas conscientes)
+
+- **Token JWT em `localStorage`** (`frontend/src/lib/api.ts`): padrão comum
+  em SPA, mas vulnerável a roubo via XSS. Mudar para cookie `httpOnly` é
+  esforço grande (muda CORS, logout, etc.); por ora documentar como
+  limitação conhecida, igual já é feito com a falta de revogação de JWT. O
+  CSP do item 1 reduz o risco de XSS acontecer em primeiro lugar.
+- **Pontos únicos de falha assumidos por custo**: App Service B1 sem
+  redundância de zona, Postgres Burstable sem HA, Blob Storage em LRS. Para
+  conta de estudante é decisão razoável — vale deixar isso explícito no
+  README ou no plano de disaster recovery (já no checklist da Sara), em vez
+  de parecer um esquecimento numa defesa de projeto de segurança.
+- **Sem WAF/Front Door na frente do App Service, de propósito**: um WAF
+  filtraria parte dos ataques antes de chegar no código, o que mascararia
+  achados do pentest que a instância vai receber. Documentar como escolha
+  deliberada, não lacuna.
+
+## Observações de quem revisou o código antes de propor isso
+
+- Renomear diretórios/rotas da API por si só tem pouco valor real: a
+  maioria já exige token (`exigirAutenticacao` em `backend/src/auth.js`) e
+  devolve 401 uniforme para rota inexistente ou sem permissão. O ganho de
+  verdade contra enumeração automatizada vem do rate limit geral (item 1) e
+  da troca de email previsível por chave opaca (item 3), não de ofuscar
+  nome de pasta.
+- As páginas estáticas do Next (`/dashboard`, `/transacoes`, etc.) são
+  descobríveis por dirbuster/gobuster, mas não expõem dado real (os dados
+  vêm só da API, que é protegida) — risco baixo, não é prioridade.
+- Revisão cobriu: `auth.js`, `rateLimit.js`, `routes/clientes.js`,
+  `routes/transacoes.js`, `routes/media.js`, `routes/health.js`, `blob.js`,
+  `avatar.js`, `auditoria.js`, `db.js`, `comprovante.js`, `schema.sql`,
+  `seed.js`, `server.js`, `.env.example`, `docker-compose.yml`,
+  `deploy.yml`, `api.ts`, `ClientLayout.tsx`, `TransferForm.tsx`, mais os
+  docs `divisao-equipe.md` e `custo-estimado.md`. Nada de novo encontrado em
+  `blob.js`, `avatar.js` e `auditoria.js` — já estão bem implementados.
+
+---
+
 # Melhorias futuras — um checklist por pessoa
 
 Ideias de evolução do projeto, organizadas pela mesma divisão de
@@ -25,6 +150,8 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
       apresentar/defender o projeto.
 - [ ] Documentar um plano de disaster recovery simples: se o App Service
       cair, quanto tempo leva pra recriar tudo do zero seguindo a doc?
+      (incluir a nota sobre pontos únicos de falha assumidos por custo —
+      ver seção consolidada acima)
 
 ## Giovanni — App Service / API
 
@@ -91,7 +218,9 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 - [ ] Documentar, do ponto de vista de auditoria, quais eventos hoje
       **não** são logados e talvez devessem ser (ex: tentativa de login
       com senha errada é logada? tentativa de acessar avatar de outro
-      cliente?).
+      cliente?). **Ver item 9 da seção consolidada acima** — tentativa de
+      acesso não autorizado a recurso de outro cliente é um caso concreto
+      disso.
 
 ## Time inteiro — antes do pentest
 
@@ -147,14 +276,15 @@ decidir quem puxa cada um.
       validação de avatar) dariam segurança pra mexer sem quebrar nada.
 - [ ] Ativar `npm audit` / Dependabot no GitHub pra pegar vulnerabilidade
       de dependência automaticamente, sem depender de alguém lembrar de
-      rodar `npm audit` manualmente.
+      rodar `npm audit` manualmente. **Ver item 13 da seção consolidada
+      acima** — vale juntar com o gate de CI/CD.
 
 ### Dados pessoais / LGPD (exercício válido mesmo sendo simulado)
 
 - [ ] Pensar em por quanto tempo os dados dos "clientes" ficam guardados,
       se faria sentido ter um endpoint de exclusão de conta, e se os logs
       de auditoria guardam dado sensível demais (ex: IP completo pra
-      sempre) sem necessidade.
+      sempre) sem necessidade. **Ver item 14 da seção consolidada acima**.
 
 ### Produto / UX (mais cosmético)
 
