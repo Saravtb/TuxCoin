@@ -201,12 +201,27 @@ estavam no checklist (`docs/melhorias-futuras.md`):
 - **Prazo do sprint não é mais 17-19/09** — a data foi alterada
   (informado pela equipe em 19/09), então a criação da infra não está mais
   correndo contra esse prazo original.
-- **Melhoria de segurança planejada — NSG**: adicionar um Grupo de
-  Segurança de Rede (NSG) à sub-rede `private-endpoints` para filtrar
-  explicitamente o tráfego permitido até o Private Endpoint, em vez de
-  deixar sem NSG (estado atual). Não bloqueia o funcionamento, mas é um
-  endurecimento (hardening) adicional alinhado com a prioridade de
-  segurança do projeto.
+- **NSG na sub-rede `private-endpoints` (concluído em 09/10/2026)**:
+  criado o NSG `nsg-tuxcoin-private-endpoints` (rg-tuxcoin, Brazil South,
+  tag `responsavel: sara`) e associado à sub-rede `private-endpoints`
+  (10.0.1.0/24), com a política de rede do ponto de extremidade privado em
+  "Grupos de segurança de rede" (sem ela, Private Endpoints ignoram o NSG).
+  Regras de entrada:
+  - 100 `allow-appservice-https`: origem 10.0.2.0/24 (`app-service-outbound`),
+    destino 10.0.1.0/24, TCP 443, permitir.
+  - 4000 `deny-all-inbound`: qualquer origem, destino e porta, negar.
+  Motivo: a regra padrão `AllowVnetInBound` (65000) deixaria qualquer
+  sub-rede da VNet, inclusive a do Postgres, alcançar o endpoint do Storage.
+  A 4000 é avaliada antes da 65000, então só o App Service passa. O aviso do
+  Portal sobre o `AzureLoadBalancer` foi ignorado de propósito: não há VM nem
+  load balancer nessa sub-rede, e o tráfego do App Service vem da regra 100.
+  Validação: `/api/health`, upload de avatar e comprovante em PDF
+  funcionando com o NSG ativo (lado "permitido"). O lado "bloqueado" não foi
+  provado ativamente: as ferramentas do Observador de Rede (Verificação de
+  fluxo de IP e Regras de segurança eficazes) só aceitam VM, e não há VM no
+  `rg-tuxcoin`. Fica para validar no pentest (ver
+  `docs/pontos-pentest-whitebox.md`, WB-20). O ganho prático atual é
+  preventivo (menor privilégio de rede), não corrige falha explorável.
 - **Melhoria de segurança planejada — Managed Identity no Storage**:
   decidido em 19/09 fazer **base primeiro, depois evoluir**: por
   enquanto o Storage Account mantém "Habilitar o acesso à chave de conta
@@ -242,3 +257,10 @@ estavam no checklist (`docs/melhorias-futuras.md`):
   como secret) ou migrar pra autenticação federada (OIDC) do GitHub
   Actions com Entra ID. Registrado em `docs/melhorias-futuras.md` também.
   Deploy manual via Kudu continua sendo o caminho válido até essa decisão.
+- **Domínio real do App Service e CORS (descoberto em 09/10/2026)**: o
+  domínio padrão do `tuxcoin-app` tem sufixo aleatório
+  (`tuxcoin-app-fudmezhghuc9fsf4.brazilsouth-01.azurewebsites.net`). O
+  `server.js` libera no CORS `https://tuxcoin-app.azurewebsites.net`, que não
+  resolve. O app funciona porque o Express serve o frontend na mesma origem,
+  mas a lista de origens precisa ser trocada pelo domínio real. Dono:
+  Giovanni (`backend/server.js`).

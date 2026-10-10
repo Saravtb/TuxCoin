@@ -136,9 +136,15 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 
 ## Sara — infra geral
 
-- [ ] **(segurança)** Adicionar NSG (Network Security Group) na sub-rede
-      `private-endpoints`, filtrando explicitamente quem pode falar com o
-      Private Endpoint do Storage (já planejado, só falta executar).
+- [x] **(segurança)** NSG na sub-rede `private-endpoints`: concluído em
+      09/10/2026 (regras 100 e 4000, política de rede habilitada). Falta
+      validar o bloqueio de forma ativa no pentest, já que o Observador de
+      Rede exige VM. Detalhes em `docs/divisao-equipe.md`.
+- [ ] Validar o NSG ativamente no pentest: tentar alcançar o Private
+      Endpoint do Blob a partir da sub-rede do Postgres e confirmar a
+      negação pela regra 4000. Considerar também NSG nas sub-redes
+      `default` e `app-service-outbound` (WB-20 em
+      `docs/pontos-pentest-whitebox.md`).
 - [ ] **(segurança)** Revisar se dá pra também colocar o Postgres atrás de
       Managed Identity/Entra ID em vez de senha, já que a autenticação
       Entra ID foi habilitada no servidor mas a app ainda usa
@@ -229,6 +235,8 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
       aviso em `docs/divisao-equipe.md`.
 - [ ] **(segurança)** Avaliar MFA nos logins dos clientes, se der tempo.
 - [ ] Cada um criar e manter o próprio `docs/diario-<nome>.md`.
+- [ ] Manter `docs/pontos-pentest-whitebox.md`: todo ponto novo que o time
+      achar entra lá com o próximo número `WB-NN`.
 
 ## Transversais — não são de uma pessoa só
 
@@ -240,6 +248,9 @@ decidir quem puxa cada um.
 - [x] **(segurança)** CORS restrito — `server.js` agora usa
       `cors({ origin: ['http://localhost:3000', 'https://tuxcoin-app.azurewebsites.net'] })`
       em vez de aberto pra qualquer origem.
+- [ ] **(segurança)** Corrigir a lista de origens do CORS em `server.js`:
+      ela aponta para `https://tuxcoin-app.azurewebsites.net`, mas o domínio
+      real do App Service tem sufixo aleatório (ver `docs/divisao-equipe.md`).
 - [ ] **(segurança)** Adicionar `helmet` (`npm install helmet`) —
       configura de uma vez vários headers HTTP de segurança
       (`X-Content-Type-Options`, `X-Frame-Options` etc.) que hoje faltam.
