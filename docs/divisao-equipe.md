@@ -244,19 +244,22 @@ estavam no checklist (`docs/melhorias-futuras.md`):
   Managed Identity já planejado pro Postgres), mas fica registrado aqui
   como próximo passo concreto, não como parte deste provisionamento
   inicial.
-- **Melhoria de processo planejada — CI/CD — ⚠️ workflow criado, mas
-  bloqueado por decisão de segurança anterior (atualizado)**: o time criou
-  `.github/workflows/deploy.yml`, usando `azure/webapps-deploy@v3` com um
-  secret `AZURE_WEBAPP_PUBLISH_PROFILE`. Só que esse método depende da
-  **autenticação básica do Kudu/SCM**, que foi desabilitada de propósito
-  no provisionamento do `tuxcoin-app` (ver seção acima) — a ideia era
-  forçar todo deploy a passar pela sessão Entra ID de quem está logado no
-  Portal, sem nenhuma senha guardada como secret. Com a Basic Auth
-  desligada, esse workflow **não consegue publicar** até o time decidir
-  entre reabilitar a Basic Auth (volta a existir uma credencial de senha
-  como secret) ou migrar pra autenticação federada (OIDC) do GitHub
-  Actions com Entra ID. Registrado em `docs/melhorias-futuras.md` também.
-  Deploy manual via Kudu continua sendo o caminho válido até essa decisão.
+- **CI/CD via OIDC (parte do Azure pronta em 10/10/2026, falta fechar)**:
+  decidido migrar para autenticação federada (OIDC) em vez de religar a
+  Basic Auth do Kudu, para manter a regra de nenhuma senha como secret. O
+  tenant da escola restringe as páginas administrativas do Entra ID para o
+  usuário da Sara (erro 401), então não foi criado registro de aplicativo:
+  foi usada uma identidade gerenciada atribuída ao usuário.
+  Pronto: identidade `id-tuxcoin-github-deploy` (rg-tuxcoin), credencial
+  federada `github-deploy-main` (repositório `Saravtb/TuxCoin`, branch
+  `main`), papel Contribuidor do Site no `tuxcoin-app` e três secrets no
+  GitHub (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`).
+  Falta, com o Giovanni: aplicar o novo `deploy.yml`, testar na aba Actions,
+  apagar o secret antigo `AZURE_WEBAPP_PUBLISH_PROFILE` (alguém gerou um
+  perfil de publicação por volta de 07/10/2026) e confirmar que a Basic Auth
+  do SCM e do FTP continua desligada. Passo a passo, workflow proposto e
+  guia de erros em `docs/handoff-cicd-oidc.md`. Deploy manual via Kudu segue
+  válido até o teste passar.
 - **Domínio real do App Service e CORS (descoberto em 09/10/2026)**: o
   domínio padrão do `tuxcoin-app` tem sufixo aleatório
   (`tuxcoin-app-fudmezhghuc9fsf4.brazilsouth-01.azurewebsites.net`). O
