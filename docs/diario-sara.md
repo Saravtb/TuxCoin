@@ -29,7 +29,7 @@ Executar o item de hardening que já estava planejado em `docs/divisao-equipe.md
 
 - **O domínio padrão do App Service tem sufixo aleatório**: `tuxcoin-app-fudmezhghuc9fsf4.brazilsouth-01.azurewebsites.net`. O endereço `tuxcoin-app.azurewebsites.net`, que estávamos usando como referência, não resolve (erro de DNS). O domínio real fica na Visão geral do recurso, campo "Domínio padrão".
 - **CORS desatualizado**: o `server.js` libera `localhost:3000` e `https://tuxcoin-app.azurewebsites.net`, um domínio que não existe de verdade. Como o frontend é servido pelo próprio Express (mesma origem), o app funciona, então não bloqueou nada, mas a lista precisa ser corrigida.
-- **Network Watcher**: a busca em inglês levou para a página de Entra ID ("Aplicativo Empresarial"), que deu 401. Isso não era bloqueio do tenant. O serviço certo, no Portal em português, chama **Observador de Rede**. O recurso `NetworkWatcher_brazilsouth` já existia no `NetworkWatcherRG`.
+- **Network Watcher**: a busca em inglês levou para a página de Entra ID ("Aplicativo Empresarial"), que deu 401. Esse 401 não era do Observador de Rede: as páginas administrativas do Entra ID parecem estar restritas para o meu usuário no tenant da escola (o erro voltou ao tentar abrir o Entra ID de novo). O serviço certo, no Portal em português, chama **Observador de Rede**. O recurso `NetworkWatcher_brazilsouth` já existia no `NetworkWatcherRG`.
 - **Ferramentas de diagnóstico pedem VM**: tanto a Verificação de fluxo de IP quanto as Regras de segurança eficazes só listam grupos de recursos com máquinas virtuais, e o `rg-tuxcoin` não tem nenhuma. Decidi não criar VM só para gerar um print, por causa do custo.
 
 ### Evidências guardadas
@@ -49,3 +49,42 @@ Executar o item de hardening que já estava planejado em `docs/divisao-equipe.md
 - Corrigir a lista de origens do CORS no `server.js` com o domínio real do App Service (combinar com o Giovanni, dono do arquivo).
 - Registrar o NSG como concluído em `divisao-equipe.md` e `melhorias-futuras.md`.
 - Próximo item da minha lista: conferir o espelho dos logs de auditoria no Blob, depois o alerta de orçamento.
+
+## 10/10/2026: Identidade de deploy para o GitHub (OIDC)
+
+### Objetivo
+
+Destravar o CI/CD (`.github/workflows/deploy.yml`) sem religar a autenticação básica do App Service. O workflow usava o perfil de publicação, que depende da Basic Auth do Kudu, desligada de propósito no `tuxcoin-app`.
+
+### O que é cada peça (e por que ela existe no projeto)
+
+- **OIDC (autenticação federada)**: em vez de guardar uma senha no GitHub, o workflow pede ao GitHub um token de curta duração a cada execução e o apresenta ao Azure. O Azure confere o token contra uma credencial cadastrada e devolve acesso temporário. Mantém a regra do projeto de não guardar senha como secret.
+- **Identidade gerenciada atribuída ao usuário** (`id-tuxcoin-github-deploy`): é a "conta" que o GitHub assume no Azure. É um recurso normal do `rg-tuxcoin`, sem senha.
+- **Credencial federada** (`github-deploy-main`): a regra de confiança dentro da identidade. Tem emissor (`https://token.actions.githubusercontent.com`), assunto (qual repositório e qual branch) e público-alvo (`api://AzureADTokenExchange`). O assunto prende a identidade ao repositório `Saravtb/TuxCoin` e à branch `main`.
+- **Papel Contribuidor do Site no `tuxcoin-app`**: o que a identidade pode fazer depois de entrar. Atribuído só nesse App Service, sem abranger o grupo de recursos.
+- **Secrets do GitHub** (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`): só identificadores, sem senha. Usei secrets e não variables porque o GitHub mascara o valor nos logs.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Tentei o caminho padrão**, que é criar um registro de aplicativo no Entra ID. Deu erro 401. As páginas administrativas do Entra parecem restritas para o meu usuário no tenant da escola. Motivo de mudar de rota.
+2. **Criei a identidade gerenciada** `id-tuxcoin-github-deploy` no `rg-tuxcoin`, Brazil South, tag `responsavel: sara`. Por ser um recurso do Azure, e não do diretório do Entra, a permissão de Contribuidora no grupo de recursos basta. Os campos de restrição (escopo de isolamento e restrição de atribuição, esta em versão prévia) ficaram no padrão, para não misturar duas incógnitas no primeiro teste.
+3. **Criei a credencial federada.** O formulário pediu os IDs numéricos do dono e do repositório, porque o GitHub passou a incluí-los no assunto do token, para ninguém assumir um nome de repositório depois de uma renomeação. Peguei o ID do dono pela API pública e o do repositório (privado) pelo código-fonte da página. Entidade: branch `main`.
+4. **Atribuí o papel Contribuidor do Site** à identidade, no escopo do `tuxcoin-app`.
+5. **Cadastrei os três secrets** no repositório.
+6. **Preparei um `deploy.yml` novo**, com build e deploy em jobs separados e `id-token: write` só no job de deploy. **Não commitei.** Decidi passar essa parte para o Giovanni, que é dono do App Service e do arquivo. A parte que exige permissão sobre identidades e papéis ficou comigo e já está pronta. Registrei tudo em `docs/handoff-cicd-oidc.md`.
+
+### Problemas encontrados no caminho
+
+- **401 no Entra ID**: ver passo 1.
+- **Formato do assunto com IDs**: o Portal gerou o assunto no formato novo. Repositórios criados depois de 15/07/2026 usam esse formato, os antigos continuam no formato por nome. Não confirmei qual o meu repositório usa, então o teste na aba Actions é o que decide. O erro do Azure mostra o assunto que chegou, e a credencial se ajusta a partir dele.
+- **O secret `AZURE_WEBAPP_PUBLISH_PROFILE` já existia** (de uns 3 dias antes). Isso é uma senha do Kudu guardada no GitHub, o que contradiz a decisão de manter a Basic Auth desligada. Falta saber se ela foi ligada de novo em algum momento. Passei a verificação para o Giovanni, junto com apagar o secret depois que o OIDC funcionar.
+
+### Limitações (o que isso não prova)
+
+- O login do workflow ainda **não foi testado**. A primeira execução na aba Actions é o teste real: ela mostra se o assunto do token bate com a credencial e se o papel basta para publicar com a Basic Auth desligada.
+- O papel Contribuidor do Site permite ler as Application Settings. Quem controla o deploy pelo GitHub alcança `DATABASE_URL`, `JWT_SECRET` e a chave do Storage. Registrado como WB-28 em `docs/pontos-pentest-whitebox.md`.
+
+### Próximos passos
+
+- Giovanni: aplicar o workflow, testar, apagar o secret antigo e conferir a Basic Auth (checklist em `docs/handoff-cicd-oidc.md`).
+- Eu: ajustar a credencial ou o papel se o teste pedir.

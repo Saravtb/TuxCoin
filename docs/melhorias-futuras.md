@@ -161,11 +161,12 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 
 ## Giovanni — App Service / API
 
-- [x] Configurar CI/CD via GitHub Actions — `.github/workflows/deploy.yml`
-      criado, **mas ainda não funciona**: usa Publish Profile (autenticação
-      básica do Kudu), que está desabilitada de propósito no App Service.
-      Falta decidir entre reabilitar Basic Auth ou migrar pra OIDC/Entra ID
-      federado — ver `docs/divisao-equipe.md`.
+- [ ] Fechar o CI/CD via OIDC. A parte do Azure está pronta (identidade
+      `id-tuxcoin-github-deploy`, credencial federada, papel Contribuidor do
+      Site e secrets no GitHub, feitos pela Sara em 10/10/2026). Falta
+      aplicar o novo `deploy.yml`, testar na aba Actions, apagar o secret
+      `AZURE_WEBAPP_PUBLISH_PROFILE` e conferir que a Basic Auth segue
+      desligada. Passo a passo em `docs/handoff-cicd-oidc.md`.
 - [ ] Adicionar Application Insights (monitoramento) no App Service, pra
       ter métricas de erro/latência sem precisar ficar lendo log bruto no
       Kudu.
