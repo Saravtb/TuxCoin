@@ -20,7 +20,7 @@ avatar do cliente e logs de auditoria.
   Storage.
 - Sem catálogo/venda de produtos nesta fase.
 
-O racional completo de cada decisão está em `docs/divisao-equipe.md`.
+O racional completo de cada decisão está em `docs/projeto/divisao-equipe.md`.
 
 ## Stack
 
@@ -84,7 +84,7 @@ pelo **Portal do Azure**, e a arquitetura ficou mais segura do que esse
 script simplificado sugeria (o script tinha, por exemplo, um firewall
 `0.0.0.0-255.255.255.255` no Postgres — identificado como inseguro e
 descartado). O passo a passo completo, decisão por decisão, com o motivo
-de cada escolha, está em **`docs/divisao-equipe.md`** (seção "Deploy real
+de cada escolha, está em **`docs/projeto/divisao-equipe.md`** (seção "Deploy real
 no Azure"). Resumo da arquitetura final:
 
 - **Rede**: uma única VNet (`rg-tuxcoin-vnet`) com três sub-redes —
@@ -124,7 +124,7 @@ dentro de uma pasta `public/`:
    Desenvolvimento"** → **"Advanced Tools"** → **"Go"**. Isso abre o Kudu
    já autenticado pela sua própria conta (contanto que você tenha o papel
    `Contribuidor do Site` atribuído nesse recurso — ver
-   `docs/matriz-acesso.md`).
+   `docs/projeto/matriz-acesso.md`).
 3. No Kudu, menu **"Deployments"** (em "Environment") → **"New
    Deployment"** → arrasta o zip na área de upload.
 4. Confere os **Deployment Logs** — se o build do Oryx falhar reclamando
@@ -138,7 +138,7 @@ pacote e publica via `azure/webapps-deploy@v3`, usando um secret
 `AZURE_WEBAPP_PUBLISH_PROFILE`. **Ele ainda não funciona como está**: o
 Publish Profile usa a **autenticação básica do Kudu/SCM**, e essa
 autenticação foi **desabilitada de propósito** no `tuxcoin-app` (ver seção
-de deploy manual acima e `docs/divisao-equipe.md`) — justamente pra forçar
+de deploy manual acima e `docs/projeto/divisao-equipe.md`) — justamente pra forçar
 todo deploy a passar pela sessão Microsoft Entra ID de quem está logado no
 Portal, sem senha nenhuma guardada como secret. Antes de ativar esse
 workflow, o time precisa decidir entre:
@@ -208,11 +208,11 @@ API), é só um cuidado a mais de avisar quem é dono daquele pedaço — não
 tem nada bloqueando tecnicamente, o RBAC do Azure é só sobre a
 **infraestrutura**, não sobre o código no GitHub.
 
-**Ideias de melhoria por pessoa**: ver `docs/melhorias-futuras.md` — um
+**Ideias de melhoria por pessoa**: ver `docs/planejamento/melhorias-futuras.md` — um
 checklist de próximos passos organizado pela mesma divisão acima, pra
 quem quiser contribuir além da sprint atual.
 
-**Diário de bordo**: cada um mantém `docs/diario-<nome>.md` com um
+**Diário de bordo**: cada um mantém `docs/diarios/diario-<nome>.md` com um
 registro cronológico do que foi fazendo (decisões, problemas encontrados,
 como resolveu) — é o item de "ambiente documentado" do critério de
 aceite, e também é o jeito combinado de manter o resto do time
@@ -221,7 +221,7 @@ mexer em algo, mesmo que pequeno.
 
 ## Acesso dos 5 operadores (Microsoft Entra ID + Azure RBAC)
 
-Ver `docs/matriz-acesso.md` para a matriz completa. Resumo: cada um dos 5
+Ver `docs/projeto/matriz-acesso.md` para a matriz completa. Resumo: cada um dos 5
 integrantes tem acesso a um recurso diferente (grupo de recursos, App
 Service, PostgreSQL, e dois escopos distintos dentro do mesmo Blob
 Storage — um container com leitura/escrita, outro só leitura), para que o

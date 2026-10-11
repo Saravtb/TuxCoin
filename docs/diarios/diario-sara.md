@@ -4,7 +4,7 @@
 
 ### Objetivo
 
-Executar o item de hardening que já estava planejado em `docs/divisao-equipe.md` (seção "Em aberto") e no meu checklist de infra: colocar um Grupo de Segurança de Rede (NSG) na sub-rede `private-endpoints`, para filtrar quem pode falar com o Private Endpoint do Storage.
+Executar o item de hardening que já estava planejado em `docs/projeto/divisao-equipe.md` (seção "Em aberto") e no meu checklist de infra: colocar um Grupo de Segurança de Rede (NSG) na sub-rede `private-endpoints`, para filtrar quem pode falar com o Private Endpoint do Storage.
 
 ### O que é cada peça (e por que ela existe no projeto)
 
@@ -47,7 +47,7 @@ Executar o item de hardening que já estava planejado em `docs/divisao-equipe.md
 ### Próximos passos
 
 - Corrigir a lista de origens do CORS no `server.js` com o domínio real do App Service (combinar com o Giovanni, dono do arquivo).
-- Registrar o NSG como concluído em `divisao-equipe.md` e `melhorias-futuras.md`.
+- Registrar o NSG como concluído em `docs/projeto/divisao-equipe.md` e `docs/planejamento/melhorias-futuras.md`.
 - Próximo item da minha lista: conferir o espelho dos logs de auditoria no Blob, depois o alerta de orçamento.
 
 ## 10/10/2026: Identidade de deploy para o GitHub (OIDC)
@@ -71,7 +71,7 @@ Destravar o CI/CD (`.github/workflows/deploy.yml`) sem religar a autenticação 
 3. **Criei a credencial federada.** O formulário pediu os IDs numéricos do dono e do repositório, porque o GitHub passou a incluí-los no assunto do token, para ninguém assumir um nome de repositório depois de uma renomeação. Peguei o ID do dono pela API pública e o do repositório (privado) pelo código-fonte da página. Entidade: branch `main`.
 4. **Atribuí o papel Contribuidor do Site** à identidade, no escopo do `tuxcoin-app`.
 5. **Cadastrei os três secrets** no repositório.
-6. **Preparei um `deploy.yml` novo**, com build e deploy em jobs separados e `id-token: write` só no job de deploy. **Não commitei.** Decidi passar essa parte para o Giovanni, que é dono do App Service e do arquivo. A parte que exige permissão sobre identidades e papéis ficou comigo e já está pronta. Registrei tudo em `docs/handoff-cicd-oidc.md`.
+6. **Preparei um `deploy.yml` novo**, com build e deploy em jobs separados e `id-token: write` só no job de deploy. **Não commitei.** Decidi passar essa parte para o Giovanni, que é dono do App Service e do arquivo. A parte que exige permissão sobre identidades e papéis ficou comigo e já está pronta. Registrei tudo em `docs/infra/handoff-cicd-oidc.md`.
 
 ### Problemas encontrados no caminho
 
@@ -82,9 +82,60 @@ Destravar o CI/CD (`.github/workflows/deploy.yml`) sem religar a autenticação 
 ### Limitações (o que isso não prova)
 
 - O login do workflow ainda **não foi testado**. A primeira execução na aba Actions é o teste real: ela mostra se o assunto do token bate com a credencial e se o papel basta para publicar com a Basic Auth desligada.
-- O papel Contribuidor do Site permite ler as Application Settings. Quem controla o deploy pelo GitHub alcança `DATABASE_URL`, `JWT_SECRET` e a chave do Storage. Registrado como WB-28 em `docs/pontos-pentest-whitebox.md`.
+- O papel Contribuidor do Site permite ler as Application Settings. Quem controla o deploy pelo GitHub alcança `DATABASE_URL`, `JWT_SECRET` e a chave do Storage. Registrado como WB-28 em `docs/seguranca/pontos-pentest-whitebox.md`.
 
 ### Próximos passos
 
-- Giovanni: aplicar o workflow, testar, apagar o secret antigo e conferir a Basic Auth (checklist em `docs/handoff-cicd-oidc.md`).
+- Giovanni: aplicar o workflow, testar, apagar o secret antigo e conferir a Basic Auth (checklist em `docs/infra/handoff-cicd-oidc.md`).
 - Eu: ajustar a credencial ou o papel se o teste pedir.
+
+## 10/10/2026: Orçamento mensal e endurecimento da aplicação
+
+### Objetivo
+
+Criar um alerta de custo para não ser surpreendida na fatura e corrigir os
+pontos do pentest white box que dependiam só de código (JWT, mídia,
+cabeçalhos, CORS), antes de começar as funcionalidades novas.
+
+### O que foi feito, com o motivo
+
+1. **Orçamento `orcamento-tuxcoin-mensal`** no grupo de recursos `rg-tuxcoin`,
+   mensal, R$ 150,00. O gasto do mês anterior foi de R$ 44 e a previsão do
+   mês era de R$ 118, então R$ 150 deixa folga sem esconder um desvio.
+2. **JWT**: o app não sobe mais sem `JWT_SECRET` forte (mínimo 32 caracteres),
+   o algoritmo é fixo (HS256) e a mídia usa uma chave derivada separada.
+3. **Rota de mídia**: só os containers `avatars` e `comprovantes`, com nome
+   de arquivo validado e tratamento de erro no stream.
+4. **`helmet` com CSP** e **CORS por variável de ambiente** (`CORS_ORIGINS`).
+5. Testes locais com Docker (Postgres e Azurite), incluindo token forjado,
+   comprovante e um teste de CSP em navegador. PR #3 mergeado e publicado,
+   com health, login, avatar e comprovante conferidos em produção.
+
+### Problemas encontrados no caminho
+
+- O `.env` local tinha chaves duplicadas e o `PORT=3000` entrava em conflito
+  com o front. Troquei por um arquivo limpo de 4 linhas.
+- No Windows: o `curl` do PowerShell é um alias (usar `curl.exe`), o
+  `npm.ps1` é bloqueado (usar `npm.cmd`) e o Docker Desktop precisa estar
+  aberto.
+- A pasta `backend/public` apareceu como não rastreada. Entrou no
+  `.gitignore` do backend.
+- Os 404 de `__next.<pagina>.txt` no console são do export estático do Next,
+  não da CSP (WB-29).
+
+### Limitações (o que isso não prova)
+
+- As correções foram conferidas no uso normal, mas ainda não houve reteste
+  ofensivo. Os status ficam como CORRIGIDO ou PARCIAL até o pentest.
+- WB-05 (revogação) e WB-21 (token em `localStorage`) dependem de sessões e
+  cookies, previstos no roadmap.
+- As condições do alerta de orçamento (limiares e destinatários) ainda
+  precisam ser conferidas no Portal.
+
+### Próximos passos
+
+- Conferir os limiares do alerta (50, 80 e 100% do real e 100% do previsto).
+- Começar a Fase 0 do roadmap: contratos entre blocos, migrações e usuários
+  de banco, Key Vault.
+- Depois de terminar o código: aplicar o deploy por OIDC com o Giovanni,
+  apagar o secret antigo e desligar a Basic Auth do SCM (WB-24).

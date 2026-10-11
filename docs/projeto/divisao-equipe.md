@@ -57,10 +57,10 @@ no projeto, o upload passa por (ver `src/avatar.js`):
   haveria nada de RBAC para demonstrar.
 - Documentação em formato de **diário de bordo, um arquivo por pessoa**
   (cada um registra cronologicamente o que foi fazendo), mantido no
-  **GitHub** do projeto, em `docs/diario-<nome>.md`:
-  `docs/diario-sara.md`, `docs/diario-giovanni.md`, `docs/diario-yasmin.md`,
-  `docs/diario-luiz.md`, `docs/diario-laura.md`.
-- Equipe e mapeamento de acesso confirmados — ver `docs/matriz-acesso.md`
+  **GitHub** do projeto, em `docs/diarios/diario-<nome>.md`:
+  `docs/diarios/diario-sara.md`, `docs/diarios/diario-giovanni.md`, `docs/diarios/diario-yasmin.md`,
+  `docs/diarios/diario-luiz.md`, `docs/diarios/diario-laura.md`.
+- Equipe e mapeamento de acesso confirmados — ver `docs/projeto/matriz-acesso.md`
   (também salvo neste Project) para a tabela completa.
 
 ## Estágio atual do projeto
@@ -170,7 +170,7 @@ monorepo `backend/` + `frontend/`:
   `server.js` além de apontar pra essa pasta.
 
 Junto com a reestruturação, foram implementadas várias melhorias que já
-estavam no checklist (`docs/melhorias-futuras.md`):
+estavam no checklist (`docs/planejamento/melhorias-futuras.md`):
 - Rate limit no login (10 tentativas falhas/15min por IP) e na
   transferência (30/15min por cliente) — `backend/src/rateLimit.js`.
 - CORS deixou de estar totalmente aberto — restrito a
@@ -220,7 +220,7 @@ estavam no checklist (`docs/melhorias-futuras.md`):
   provado ativamente: as ferramentas do Observador de Rede (Verificação de
   fluxo de IP e Regras de segurança eficazes) só aceitam VM, e não há VM no
   `rg-tuxcoin`. Fica para validar no pentest (ver
-  `docs/pontos-pentest-whitebox.md`, WB-20). O ganho prático atual é
+  `docs/seguranca/pontos-pentest-whitebox.md`, WB-20). O ganho prático atual é
   preventivo (menor privilégio de rede), não corrige falha explorável.
 - **Melhoria de segurança planejada — Managed Identity no Storage**:
   decidido em 19/09 fazer **base primeiro, depois evoluir**: por
@@ -258,7 +258,7 @@ estavam no checklist (`docs/melhorias-futuras.md`):
   apagar o secret antigo `AZURE_WEBAPP_PUBLISH_PROFILE` (alguém gerou um
   perfil de publicação por volta de 07/10/2026) e confirmar que a Basic Auth
   do SCM e do FTP continua desligada. Passo a passo, workflow proposto e
-  guia de erros em `docs/handoff-cicd-oidc.md`. Deploy manual via Kudu segue
+  guia de erros em `docs/infra/handoff-cicd-oidc.md`. Deploy manual via Kudu segue
   válido até o teste passar.
 - **Domínio real do App Service e CORS (descoberto em 09/10/2026)**: o
   domínio padrão do `tuxcoin-app` tem sufixo aleatório

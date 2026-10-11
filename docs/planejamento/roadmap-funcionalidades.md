@@ -6,9 +6,9 @@ sugerida entre as cinco pessoas do grupo. Os valores numéricos são **pontos
 de partida**: ajustam-se depois de ver dados reais (ver "Modo de
 observação").
 
-Relacionados: `docs/pontos-pentest-whitebox.md` (achados WB-xx),
-`docs/divisao-equipe.md`, `docs/matriz-acesso.md`,
-`docs/handoff-cicd-oidc.md`.
+Relacionados: `docs/seguranca/pontos-pentest-whitebox.md` (achados WB-xx),
+`docs/projeto/divisao-equipe.md`, `docs/projeto/matriz-acesso.md`,
+`docs/infra/handoff-cicd-oidc.md`.
 
 ## 1. Princípios
 
@@ -31,13 +31,14 @@ Relacionados: `docs/pontos-pentest-whitebox.md` (achados WB-xx),
 
 ## 2. Estado atual (10/10/2026)
 
-- Branch `seguranca/jwt` com dois commits, aguardando o merge: JWT sem
-  segredo de fallback, chave separada para mídia, lista de containers na
-  rota de mídia, `helmet` com CSP, CORS por variável de ambiente.
-  Corrige WB-02, WB-03, WB-04, WB-05, WB-15, WB-21 (cabeçalhos) e WB-26.
+- PR #3 (`seguranca/jwt`) mergeado e publicado em 10/10/2026: JWT sem
+  segredo de fallback, chave separada para mídia, lista de containers na rota
+  de mídia, `helmet` com CSP, CORS por variável de ambiente. Corrige WB-02,
+  WB-04, WB-15 e WB-26 e corrige em parte WB-03, WB-05 e WB-21. App
+  conferido em produção (health, login, avatar e comprovante).
 - NSG da sub-rede `private-endpoints` e orçamento mensal de R$ 150 criados.
 - Identidade de deploy por OIDC pronta no Azure. O workflow novo ainda não
-  foi aplicado (ver `docs/handoff-cicd-oidc.md`).
+  foi aplicado (ver `docs/infra/handoff-cicd-oidc.md`).
 - Basic Auth do SCM está **ligada** no `tuxcoin-app` (WB-24).
 
 ## 3. Blocos compartilhados
@@ -277,7 +278,7 @@ Fecham: WB-16 e WB-17 (histórico e hash encadeado), parte de WB-08.
 Duas trilhas que andam em paralelo e se encontram pelos contratos da seção 3.
 
 **Fase 0: pré-requisitos**
-- Merge da branch `seguranca/jwt` (e deploy manual, ver `docs/README-deploy.md`).
+- Merge da branch `seguranca/jwt`: feito em 10/10/2026 (PR #3), já em produção.
 - Key Vault, identidade do app com papel de leitura de segredos, referências
   nas Application Settings (Sara).
 - Dois usuários de banco (Yasmin e Sara).
@@ -311,7 +312,7 @@ Duas trilhas que andam em paralelo e se encontram pelos contratos da seção 3.
 
 ## 6. Divisão sugerida
 
-Baseada na matriz de acesso (`docs/matriz-acesso.md`). É uma proposta para
+Baseada na matriz de acesso (`docs/projeto/matriz-acesso.md`). É uma proposta para
 o grupo ajustar.
 
 | Pessoa | Foco sugerido |
@@ -357,7 +358,7 @@ Cada funcionalidade só é considerada pronta quando:
 - [ ] Passa pelo `moverSaldo` se mexe em dinheiro.
 - [ ] Passa por `exigirStepUp` se é ação sensível.
 - [ ] Tem um teste de caso feliz e pelo menos um teste de abuso.
-- [ ] Entrou no `docs/pontos-pentest-whitebox.md` (novo WB ou atualização).
+- [ ] Entrou no `docs/seguranca/pontos-pentest-whitebox.md` (novo WB ou atualização).
 
 ## 9. Plano de testes
 
@@ -370,14 +371,14 @@ Cada funcionalidade só é considerada pronta quando:
 - **Invariantes** (rodam sempre): nenhuma conta negativa, soma total
   constante, reconciliação dos lançamentos.
 - **Pentest cruzado:** cada pessoa ataca a funcionalidade de outra e
-  registra no `docs/pontos-pentest-whitebox.md`.
+  registra no `docs/seguranca/pontos-pentest-whitebox.md`.
 
 ## 10. Mapa de achados do pentest
 
 | Achado | Onde é fechado |
 |---|---|
 | WB-01 seeds fracas | 4.1 (cadastro) e troca das credenciais do seed |
-| WB-02, 03, 04, 05 (parte), 15, 21 (cabeçalhos), 26 | Branch `seguranca/jwt` |
+| WB-02, 03, 04, 05 (parte), 15, 21 (cabeçalhos), 26 | PR #3 (`seguranca/jwt`), já em produção |
 | WB-05 revogação, WB-21 token em `localStorage` | 4.2 |
 | WB-06, WB-08 | 4.2, 4.3 e limites do cadastro |
 | WB-07 | 4.1 e 4.5 |
