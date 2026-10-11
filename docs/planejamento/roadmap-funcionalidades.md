@@ -410,3 +410,8 @@ real por IP, agendamento (última prioridade).
 - 10/10/2026: Fase 0 iniciada na branch `feat/fundacoes`: contratos entre os
   blocos (`backend/src/contratos/`), migrações (`backend/db/migrations/`),
   `npm run migrar` e `npm run papeis` (usuário `tuxcoin_app` sem DDL).
+- 10/10/2026: `moverSaldo` implementado em `backend/src/ledger/` (idempotência,
+  trava em ordem de id, limites, estorno e `reconciliar`), com 17 testes de
+  banco (concorrência incluída). Ainda não está ligado às rotas: a troca de
+  `/transferir` para `moverSaldo` e a cópia dos saldos para `contas` são a
+  próxima etapa (cutover).
