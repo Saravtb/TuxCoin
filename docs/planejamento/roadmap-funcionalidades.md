@@ -68,7 +68,7 @@ seguro para testes.
 
 ### 4.1 Cadastro
 
-**Status:** parte básica implementada em modo demonstração (ver `cadastro.md`). CPF cifrado e MFA obrigatório esperam o Key Vault e o TOTP.
+**Status:** parte básica implementada e validada em produção em modo demonstração (ver `cadastro.md`): código por e-mail, anti-enumeração (inclusive por tempo, WB-30), limites, saldo zero, telas e ferramenta para encerrar contas de teste. Falta: CPF cifrado e MFA obrigatório (Key Vault e TOTP), e-mail real e purga dos pedidos vencidos.
 
 - Campos: nome, e-mail, senha, CPF fictício validado pelos dígitos
   (módulo 11, recusa sequências repetidas). Script `npm run gerar-cpf` para

@@ -269,6 +269,23 @@ decidir quem puxa cada um.
       provável — vale pelo menos documentar essa limitação conhecida, se
       não der tempo de implementar uma blocklist/versão de token.
 
+### Cadastro e auditoria (11/10/2026)
+
+- [ ] **(segurança)** Versionar o gatilho de append-only de `logs_auditoria`
+      numa migração. Hoje ele existe só no banco de produção (WB-17). Provar
+      também se o `DELETE` é bloqueado. Precisa da saída de `\d+ logs_auditoria`
+      em produção.
+- [ ] Script de purga de `cadastros_pendentes` vencidos, no mesmo molde do
+      `risco:purgar` (WB-30, item e).
+- [ ] **(segurança)** Trocar o modo demonstração do cadastro por provedor de
+      e-mail real. Quando o envio passar de 150 ms, subir o piso de tempo do
+      passo 1 ou tirá-lo do caminho da resposta (WB-30).
+- [ ] Desligar `CADASTRO_DEMO` nas App Settings fora das apresentações.
+- [ ] Contadores de limite do cadastro em armazenamento persistente se houver
+      mais de uma instância (WB-08, WB-30).
+- [ ] CPF fictício cifrado e MFA obrigatório no cadastro, depois do Key Vault
+      e do TOTP.
+
 ### Infraestrutura como código (IaC)
 
 - [ ] **Fazer por último, depois que o resto do time terminar as próprias
