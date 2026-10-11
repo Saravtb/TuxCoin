@@ -291,3 +291,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - Migração 006 aplicada pelo SSH e `CADASTRO_DEMO=1` ligado. Antes disso o formulário respondeu 503, como previsto.
 - Cadastro testado no site publicado com a conta `antonio@tuxcoin.com`, criada só para a documentação (saldo zero, remover depois).
 - Pendências: desligar `CADASTRO_DEMO` fora das apresentações, purga de `cadastros_pendentes` vencidos, CPF cifrado e MFA obrigatório (Key Vault e TOTP).
+
+### Correção do tempo de resposta (WB-30)
+
+- O teste local mostrou cerca de 1,3 ms de diferença entre e-mail novo e e-mail existente. O ramo do e-mail existente passou a fazer as mesmas consultas e o passo 1 responde depois de pelo menos 150 ms. Nova medição: 153,6 ms nos dois casos.
+- Limite: com envio de e-mail real acima de 150 ms o piso precisa subir ou o envio sair do caminho da resposta.
