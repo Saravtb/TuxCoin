@@ -407,3 +407,6 @@ real por IP, agendamento (última prioridade).
 ## Histórico
 
 - 10/10/2026: documento criado a partir das decisões dos pontos 1 a 7.
+- 10/10/2026: Fase 0 iniciada na branch `feat/fundacoes`: contratos entre os
+  blocos (`backend/src/contratos/`), migrações (`backend/db/migrations/`),
+  `npm run migrar` e `npm run papeis` (usuário `tuxcoin_app` sem DDL).

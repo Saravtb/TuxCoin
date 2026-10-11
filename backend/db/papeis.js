@@ -1,0 +1,58 @@
+// Cria (ou atualiza) o usuario de banco da aplicacao com o minimo de
+// privilegios (roadmap 4.4, WB-19). Rodar com o usuario ADMIN, depois de
+// npm run migrar:
+//   TUXCOIN_APP_DB_PASSWORD='...' npm run papeis
+// O usuario da aplicacao nao cria nem altera tabelas e, em lancamentos, so
+// le e insere. A senha vem do ambiente (em producao, do Key Vault) e nunca
+// fica no repositorio.
+require('dotenv').config();
+const { Client } = require('pg');
+const { configCliente } = require('./migrar');
+
+const PAPEL = 'tuxcoin_app';
+
+const PRIVILEGIOS = [
+  ['clientes', 'SELECT, INSERT, UPDATE'],
+  ['transacoes', 'SELECT, INSERT'],
+  ['logs_auditoria', 'SELECT, INSERT'],
+  ['dispositivos', 'SELECT, INSERT, UPDATE'],
+  ['sessoes', 'SELECT, INSERT, UPDATE'],
+  ['refresh_tokens', 'SELECT, INSERT, UPDATE'],
+  ['notificacoes', 'SELECT, INSERT, UPDATE'],
+  ['contas', 'SELECT, INSERT, UPDATE'],
+  ['operacoes', 'SELECT, INSERT, UPDATE'],
+  ['lancamentos', 'SELECT, INSERT'],
+];
+
+async function main() {
+  const senha = process.env.TUXCOIN_APP_DB_PASSWORD;
+  if (!senha || senha.length < 20) {
+    throw new Error('Defina TUXCOIN_APP_DB_PASSWORD com pelo menos 20 caracteres.');
+  }
+  const cliente = new Client(configCliente());
+  await cliente.connect();
+  try {
+    const existe = await cliente.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [PAPEL]);
+    const verbo = existe.rowCount ? 'ALTER ROLE' : 'CREATE ROLE';
+    const { rows } = await cliente.query(
+      `SELECT format('${verbo} %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', $1::text, $2::text) AS q`,
+      [PAPEL, senha]);
+    await cliente.query(rows[0].q);
+
+    const { rows: [{ banco }] } = await cliente.query('SELECT current_database() AS banco');
+    await cliente.query(`REVOKE ALL ON DATABASE "${banco}" FROM ${PAPEL}`);
+    await cliente.query(`GRANT CONNECT ON DATABASE "${banco}" TO ${PAPEL}`);
+    await cliente.query(`REVOKE CREATE ON SCHEMA public FROM ${PAPEL}`);
+    await cliente.query(`GRANT USAGE ON SCHEMA public TO ${PAPEL}`);
+    await cliente.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${PAPEL}`);
+    for (const [tabela, privs] of PRIVILEGIOS) {
+      await cliente.query(`GRANT ${privs} ON ${tabela} TO ${PAPEL}`);
+    }
+    await cliente.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PAPEL}`);
+    console.log(`Usuario ${PAPEL} pronto (${existe.rowCount ? 'atualizado' : 'criado'}).`);
+  } finally {
+    await cliente.end();
+  }
+}
+
+main().catch((err) => { console.error(err.message); process.exitCode = 1; });
