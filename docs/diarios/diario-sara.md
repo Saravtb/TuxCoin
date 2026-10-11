@@ -172,3 +172,35 @@ Publicar de uma vez as fundações (contratos, migrações, papéis de banco), o
 - Tela de notificações, troca de senha (encerrando as sessões) e recuperação de conta.
 - Depois: MFA adaptativo e motor de risco (4.3) ou cadastro (4.1).
 - Deploy por OIDC com o Giovanni, só quando o código estiver terminado.
+
+## 10/10/2026: Troca de senha e correção do CSRF em várias abas
+
+### Objetivo
+
+Fechar uma lacuna das sessões: quando a senha muda, os outros dispositivos precisam cair. Antes disso a troca de senha nem existia no app.
+
+### O que foi feito, com o motivo
+
+- **Troca de senha** (PR #11): `POST /api/auth/senha` pede a senha atual e aplica a política da senha nova (mínimo de 12 caracteres, teto de 72 bytes por causa do bcrypt, diferente da atual, sem o e-mail, com variedade). O hash novo e o encerramento das outras sessões acontecem na mesma transação, então não sobra uma sessão velha viva se algo falhar no meio. A sessão de quem trocou continua aberta. Há auditoria e notificação. Tela nova em Configurações.
+- **Correção do CSRF em várias abas** (PR #12): ao testar, a troca de senha deu "Requisição recusada (verificação CSRF)". Abas do mesmo navegador dividem os cookies. Entrar de novo em outra aba criou uma sessão nova, e o token anti-CSRF que ficava na memória da primeira aba era o da sessão antiga. O front agora, ao receber esse 403, busca o token da sessão atual e repete a requisição uma vez.
+- **Teste no site publicado:** a senha mudou. Com duas janelas do mesmo Chrome nada cai, e isso está certo, porque é a mesma sessão. Com uma janela anônima (outro navegador) a outra sessão caiu como esperado.
+- **Organização do repositório:** PRs #8, #9 e #10 mergeados. Os PRs #6 e #7 foram fechados, pois o #9 já tinha o conteúdo.
+
+### Problemas encontrados no caminho
+
+- O proxy do ambiente de desenvolvimento não permite apagar branches remotas. As branches já mergeadas ficaram para eu apagar pelo GitHub.
+- O `next build` não roda no ambiente de desenvolvimento porque ele não alcança o Google Fonts. O build de verdade é o do GitHub Actions.
+
+### Limitações (o que isso não prova)
+
+- A correção do CSRF foi testada com simulação e no uso real, sem reteste ofensivo.
+- Ainda não há recuperação de senha para quem a esqueceu.
+- A aplicação continua usando o usuário administrador do banco (WB-19 aberto).
+
+### Próximos passos
+
+- Apagar as branches mergeadas pelo GitHub (a `docs/handoff-cicd-oidc` e a `laura-auditoria` ficam).
+- Tela de notificações no front (hoje os avisos de senha alterada e dispositivo novo só vão para o banco).
+- Key Vault e troca da `DATABASE_URL` para `tuxcoin_app` (fecha o WB-19).
+- MFA adaptativo e motor de risco (4.3), ou o cadastro (4.1).
+- Conferir no Portal as condições do alerta de orçamento.
