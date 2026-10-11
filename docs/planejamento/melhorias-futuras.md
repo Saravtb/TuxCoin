@@ -165,8 +165,12 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
       `id-tuxcoin-github-deploy`, credencial federada, papel Contribuidor do
       Site e secrets no GitHub, feitos pela Sara em 10/10/2026). Falta
       aplicar o novo `deploy.yml`, testar na aba Actions, apagar o secret
-      `AZURE_WEBAPP_PUBLISH_PROFILE` e conferir que a Basic Auth segue
-      desligada. Passo a passo em `docs/infra/handoff-cicd-oidc.md`.
+      `AZURE_WEBAPP_PUBLISH_PROFILE` e desligar a Basic Auth do SCM (conferida
+      em 10/10/2026: hoje está ligada). Passo a passo em `docs/infra/handoff-cicd-oidc.md`.
+- [ ] Proteger a `main` (bloquear push direto, exigir PR, bloquear force
+      push). O GitHub gratuito não aplica regras em repositório privado.
+      Enquanto isso vale o combinado do grupo (`docs/README.md`, regra 5).
+      Resolver com plano GitHub Team ou outra solução quando fizer sentido.
 - [ ] Adicionar Application Insights (monitoramento) no App Service, pra
       ter métricas de erro/latência sem precisar ficar lendo log bruto no
       Kudu.
