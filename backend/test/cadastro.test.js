@@ -143,3 +143,14 @@ test('login e busca aceitam e-mail com maiusculas', { skip: pular }, async () =>
   // Buscar a si mesmo da 400 (e nao 404): prova que achou a conta com o e-mail em maiusculas.
   assert.equal((await n.req('GET', `/api/clientes/buscar?email=${encodeURIComponent(email.toUpperCase())}`)).status, 400);
 });
+
+test('piso de tempo: e-mail novo e e-mail existente demoram pelo menos 140 ms (WB-30)', { skip: pular }, async () => {
+  const existente = novoEmail();
+  const r = await pedir(existente);
+  await concluir({ email: existente, codigo: r.json.codigoDemo });
+  const medir = async (email) => { const t = Date.now(); await pedir(email); return Date.now() - t; };
+  const novo = await medir(novoEmail());
+  const ex = await medir(existente);
+  assert.ok(novo >= 140, `novo ${novo} ms`);
+  assert.ok(ex >= 140, `existente ${ex} ms`);
+});

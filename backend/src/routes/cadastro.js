@@ -53,6 +53,10 @@ function resposta(res, codigo) {
 async function emitirCodigo(email, ip, { reenvio }) {
   const { rows: [existente] } = await pool.query('SELECT 1 FROM clientes WHERE email = $1', [email]);
   if (existente) {
+    // Mesmas idas ao banco do ramo do e-mail novo (uma leitura e uma escrita
+    // sem efeito), para o tempo nao denunciar que a conta existe.
+    await pool.query('SELECT 1 FROM cadastros_pendentes WHERE email = $1', [email]);
+    await pool.query('UPDATE cadastros_pendentes SET tentativas = tentativas WHERE email = $1', [email]);
     await registrarAuditoria({ acao: 'cadastro_email_existente', detalhes: { email: mascarar(email) }, ip });
     return { codigo: gerarCodigo(), enviado: false };
   }
@@ -96,6 +100,13 @@ function indisponivel() {
   } catch { return true; }
 }
 
+// Piso de tempo da emissao do codigo: e-mail novo, e-mail existente e reenvio
+// barrado respondem depois do mesmo intervalo minimo, o que esconde diferencas
+// de alguns milissegundos entre os ramos (WB-30). Validacao de formato nao
+// depende do e-mail existir e responde na hora.
+const PISO_MS = 150;
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
 async function passo1(req, res, reenvio) {
   const { email: bruto, aceiteTermos } = req.body || {};
   const email = normalizarEmail(bruto);
@@ -106,8 +117,11 @@ async function passo1(req, res, reenvio) {
   if (indisponivel()) {
     return res.status(503).json({ erro: 'O cadastro está indisponível no momento.' });
   }
+  const inicio = Date.now();
   try {
     const { codigo } = await emitirCodigo(email, req.ip, { reenvio });
+    const falta = PISO_MS - (Date.now() - inicio);
+    if (falta > 0) await dormir(falta);
     return resposta(res, codigo);
   } catch (err) {
     console.error('Erro no cadastro:', err.message);

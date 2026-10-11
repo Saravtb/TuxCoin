@@ -14,7 +14,7 @@ Status: implementado em modo demonstração. A parte de CPF cifrado e MFA obriga
 - **Código:** 6 dígitos, vale 10 minutos, 5 tentativas, uso único. Só o HMAC fica no banco (chave derivada do `JWT_SECRET`).
 - **Reenvio:** 30 segundos entre envios e no máximo 3 por hora por e-mail. Reenvio barrado não troca o código que ainda vale.
 - **Por IP:** 5 pedidos de código por hora. A conclusão tem teto de 20 por 15 minutos por IP.
-- **Anti-enumeração (WB-07):** e-mail já cadastrado recebe a mesma resposta (202, mesma mensagem). No modo demonstração ele recebe um código falso, que falha na conclusão com a mesma mensagem de um código errado. Nenhum passo revela se a conta existe.
+- **Anti-enumeração (WB-07):** e-mail já cadastrado recebe a mesma resposta (202, mesma mensagem). No modo demonstração ele recebe um código falso, que falha na conclusão com a mesma mensagem de um código errado. Nenhum passo revela se a conta existe. O passo 1 responde sempre depois de pelo menos 150 ms e o ramo do e-mail existente faz as mesmas consultas, para o tempo de resposta também não denunciar a conta.
 - **E-mail:** normalizado (minúsculo, sem espaços nas pontas) no cadastro, no login, em `/clientes/buscar` e na transferência.
 - **Senha:** 12 caracteres ou mais, até 72 bytes, sem o nome, sem o e-mail, fora de uma lista de senhas comuns, sem sequências (abcdefgh, 12345678) e sem ser só números. A mesma regra vale na troca de senha.
 - **Termos:** `aceite_termos_em` guarda o momento do aceite.
