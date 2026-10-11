@@ -13,6 +13,7 @@
     "papeis": "node db/papeis.js",
     "risco:relatorio": "node db/relatorioRisco.js",
     "risco:purgar": "node db/purgarRisco.js",
+    "conta:remover": "node db/removerConta.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
