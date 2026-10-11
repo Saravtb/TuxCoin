@@ -9,6 +9,7 @@ const authRoutes = require('./src/routes/auth');
 const clienteRoutes = require('./src/routes/clientes');
 const transacaoRoutes = require('./src/routes/transacoes');
 const mediaRoutes = require('./src/routes/media');
+const notificacaoRoutes = require('./src/routes/notificacoes');
 const healthRoutes = require('./src/routes/health');
 const blob = require('./src/blob');
 
@@ -76,6 +77,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/clientes', clienteRoutes);
 app.use('/api/transacoes', transacaoRoutes);
 app.use('/api/media', mediaRoutes);
+app.use('/api/notificacoes', notificacaoRoutes);
 
 app.use('/api/health', healthRoutes);
 

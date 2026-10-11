@@ -66,7 +66,7 @@ router.post('/login', limitarLogin, async (req, res) => {
         await notificacoes.enviar(cliente.id, {
           tipo: 'login_bloqueado',
           titulo: 'Tentativa de acesso em um dispositivo novo bloqueada',
-          corpo: 'Sua conta ja esta no limite de dispositivos. Se nao foi voce, troque a senha.',
+          corpo: 'Sua conta já está no limite de dispositivos. Se não foi você, troque a senha.',
         });
         return res.status(err.status).json({ erro: err.message, codigo: err.codigo });
       }
@@ -78,7 +78,7 @@ router.post('/login', limitarLogin, async (req, res) => {
       await notificacoes.enviar(cliente.id, {
         tipo: 'dispositivo_novo',
         titulo: 'Novo dispositivo conectado',
-        corpo: `${sessao.nomeDoDispositivo(req.get('User-Agent'))}. Se nao foi voce, encerre o dispositivo e troque a senha.`,
+        corpo: `${sessao.nomeDoDispositivo(req.get('User-Agent'))}. Se não foi você, encerre o dispositivo e troque a senha.`,
       });
     }
     await registrarAuditoria({
@@ -110,8 +110,8 @@ router.post('/refresh', async (req, res) => {
         });
         await notificacoes.enviar(err.clienteId, {
           tipo: 'sessao_encerrada_seguranca',
-          titulo: 'Uma sessao foi encerrada por seguranca',
-          corpo: 'Detectamos o uso repetido de uma credencial de sessao. Se nao foi voce, troque a senha.',
+          titulo: 'Uma sessão foi encerrada por segurança',
+          corpo: 'Detectamos o uso repetido de uma credencial de sessão. Se não foi você, troque a senha.',
         });
       }
       if (err.codigo !== 'REFRESH_CONCORRENTE') sessao.limparCookiesSessao(res);
@@ -247,7 +247,7 @@ router.post('/senha', exigirAutenticacao, limitarSensiveis, async (req, res) => 
     await notificacoes.enviar(req.cliente.id, {
       tipo: 'senha_alterada',
       titulo: 'Sua senha foi alterada',
-      corpo: 'Os outros dispositivos foram desconectados. Se nao foi voce, entre em contato com o suporte.',
+      corpo: 'Os outros dispositivos foram desconectados. Se não foi você, entre em contato com o suporte.',
     });
     return res.json({ ok: true, encerradas });
   } catch (err) {

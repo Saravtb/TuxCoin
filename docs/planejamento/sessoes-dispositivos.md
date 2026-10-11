@@ -90,12 +90,29 @@ criar nada no Azure.
   senha, logout. Os erros 401 que aparecem no console nesse teste são os
   esperados (sessão expirada e sessão encerrada).
 
+## Central de notificações
+
+Rotas (todas exigem sessão; POST exige CSRF; cada cliente só vê as próprias):
+
+| Rota | Efeito |
+|---|---|
+| `GET /api/notificacoes?limite=20&antes=<id>&nao_lidas=1` | lista da mais nova para a mais antiga, com cursor (`proximo`) e `naoLidas` |
+| `GET /api/notificacoes/contagem` | só o contador (selo do menu) |
+| `POST /api/notificacoes/:id/lida` | marca uma (repetir não faz mal; de outro cliente dá 404) |
+| `POST /api/notificacoes/lidas` | marca todas as do cliente |
+
+No front: página `/notificacoes` (ícone por tipo, avisos de segurança em
+destaque, "Ver mais antigas", "Marcar todas como lidas") e selo de não lidas
+no menu, que atualiza ao carregar, ao trocar de página e a cada minuto com a
+aba visível. O texto vem do servidor e nunca mostra pontuação de risco.
+
 ## Limitações e próximos passos
 
 - Sem MFA, a reautenticação é por senha. O step-up (token curto preso à
   sessão e à ação) entra com o item 4.3.
 - Falta recuperar o acesso quando o cliente perdeu todos os dispositivos
   (código por e-mail), previsto em 4.7.
-- Falta o aviso para as sessões abertas quando entra um dispositivo novo: hoje
-  vai para a central de notificações, mas o front ainda não tem a tela.
+- O aviso de dispositivo novo vai para a central de notificações, que já tem
+  tela (`/notificacoes`). Falta ainda avisar na hora as sessões que estão
+  abertas (hoje o selo do menu atualiza a cada minuto e ao trocar de página).
 - A troca de senha existe (`POST /api/auth/senha`) e encerra as outras sessões. Falta o fluxo de recuperação para quem esqueceu a senha (roadmap, 4.7).
