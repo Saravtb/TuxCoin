@@ -1,6 +1,9 @@
 # Motor de risco (roadmap 4.3, primeira parte)
 
-Estado: implementado em **modo observação**. O motor pontua cada login e cada
+Estado: implementado em **modo observação** e validado em produção em
+11/10/2026 (migração 005 aplicada; login de janela anônima apareceu como
+`dispositivo_novo`, faixa de segundo fator na decisão sombra, sem bloquear).
+Implementado em **modo observação**. O motor pontua cada login e cada
 transferência, grava o resultado e avisa o cliente quando a decisão sombra
 seria "negar", mas **não bloqueia ninguém**. O segundo fator (TOTP) e o
 step-up de verdade são a segunda parte do 4.3 e ainda não existem.
@@ -108,6 +111,11 @@ login leem o IP inteiro de `logs_auditoria`, que já o guardava antes do motor.
    faixa e quais sinais mais disparam. Se um sinal dispara demais em uso
    normal, baixar o peso em `config.js`.
 5. Só depois de calibrar, e com o TOTP pronto, ligar `RISCO_MODO=imposicao`.
+
+Observação de calibração (11/10/2026): `dispositivo_novo` sozinho (40) já cai
+na faixa de segundo fator, que é o desejado. Mas o primeiro login de cada
+navegador novo vai pedir o segundo fator depois da imposição, então vale
+rever esse peso depois de alguns dias de uso real.
 
 ## Como foi testado
 
