@@ -1,0 +1,531 @@
+# TuxCoin: referência da aplicação
+
+Este documento descreve a aplicação como ela está no código da branch `main`: o que existe, como cada fluxo funciona, todos os endpoints, os dados, as regras de segurança, a configuração e a operação. Ele foi escrito a partir da leitura do código. Onde o código e outro documento divergirem, vale o código.
+
+Outros documentos tratam de assuntos específicos e são citados ao longo do texto:
+
+| Assunto | Documento |
+| --- | --- |
+| Cadastro | `docs/planejamento/cadastro.md` |
+| Motor de risco | `docs/planejamento/motor-risco.md` |
+| Sessões e dispositivos | `docs/planejamento/sessoes-dispositivos.md` |
+| Livro-razão e cutover do saldo | `docs/planejamento/cutover-saldo.md` |
+| Pontos de segurança (WB-xx) | `docs/seguranca/pontos-pentest-whitebox.md` |
+| Deploy e janela de deploy | `docs/infra/janela-de-deploy.md` |
+| Roadmap | `docs/planejamento/roadmap-funcionalidades.md` |
+
+## 1. Visão geral
+
+O TuxCoin é um banco digital **simulado**, feito como projeto de estudo. Não há dinheiro real. O cliente cria uma conta, entra, vê o saldo e o extrato, transfere dinheiro para outro cliente pelo e-mail, baixa o comprovante em PDF, gerencia os dispositivos conectados, troca a senha e lê as notificações de segurança.
+
+O que a aplicação faz hoje:
+
+- Cadastro com verificação de e-mail por código (modo demonstração, ver seção 4.1).
+- Login com e-mail e senha, sessão em cookies HttpOnly, renovação rotativa e limite de 3 dispositivos.
+- Saldo, extrato paginado com filtros e resumo do período.
+- Transferência entre clientes com idempotência, limites e livro-razão de partidas dobradas.
+- Comprovante de transferência em PDF.
+- Avatar com validação rigorosa do arquivo.
+- Central de notificações com selo de não lidas.
+- Motor de risco em modo observação (calcula e registra, não bloqueia).
+- Auditoria de ações em duas cópias (banco e Blob Storage).
+
+O que ainda não existe: segundo fator (TOTP), recuperação de senha, e-mail real, CPF, Pix com chave própria, QR, aplicação e cofrinho (o livro-razão já tem os tipos, as rotas não).
+
+## 2. Arquitetura
+
+```
+Navegador
+   |  HTTPS (mesma origem: front e API no mesmo host)
+   v
+App Service tuxcoin-app (Linux, Node 24)
+   |-- Express: /api/*  (API)
+   |-- arquivos estaticos do Next (backend/public): telas
+   |
+   |-- Postgres 16 (tuxcoin-db, acesso privado pela VNet)
+   '-- Blob Storage (tuxcoinstorage, so Private Endpoint)
+        containers: avatars, comprovantes, logs-auditoria
+```
+
+Pontos que decidem o desenho:
+
+- **Front e API na mesma origem.** O Next é compilado como export estático (`frontend/out`), copiado para `backend/public` na hora de montar o pacote, e servido pelo próprio Express. Por isso não há CORS em produção e os cookies funcionam com `SameSite=Strict`.
+- **O navegador nunca fala com o Blob Storage.** A Storage Account não tem acesso público. Avatar e comprovante passam pelo backend, em `/api/media/:token`.
+- **O Postgres só é alcançado pelo App Service**, pela integração com a VNet.
+- **Em desenvolvimento** o Next roda na porta 3000 e faz proxy de `/api` para o Express na 3001 (`frontend/next.config.ts`).
+
+Stack:
+
+| Camada | Tecnologia |
+| --- | --- |
+| API | Node.js 24, Express 4, `pg`, `bcryptjs`, `jsonwebtoken`, `express-rate-limit`, `helmet`, `cors` |
+| Arquivos | `multer` (memória), `file-type`, `sharp`, `pdfkit`, `@azure/storage-blob` |
+| Front | Next.js 16 (export estático), React 19, TypeScript, Tailwind 4, `lucide-react` |
+| Banco | PostgreSQL 16 |
+| Entrega | GitHub Actions, deploy no App Service a cada push na `main` |
+
+## 3. Mapa do repositório
+
+```
+backend/
+  server.js              monta o Express, CORS, checagem de Origin, rotas e arquivos estaticos
+  src/
+    routes/              auth, cadastro, clientes, transacoes, notificacoes, media, health
+    auth.js              JWT de acesso, token CSRF, token de midia, middleware exigirAutenticacao
+    sessao.js            sessoes, dispositivos, refresh rotativo, cookies
+    senha.js             politica de senha; senhasComuns.js e a lista de senhas comuns
+    email.js             normalizacao e validacao de e-mail
+    rateLimit.js         limites de requisicao
+    ambiente.js          desenvolvimento x producao, modo demonstracao do cadastro
+    auditoria.js         grava a auditoria no banco e no Blob
+    blob.js              acesso ao Blob Storage
+    avatar.js            validacao e reencode de avatar
+    comprovante.js       PDF do comprovante
+    db.js                pool do Postgres
+    ledger/              livro-razao: moverSaldo, estorno, reconciliar
+    risco/               motor de risco (sinais, pontuacao, contexto, geografia)
+    contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
+  db/
+    schema.sql           tabelas clientes, transacoes, logs_auditoria
+    migrations/          001 a 006
+    migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, removerConta.js
+  test/                  testes automatizados (node --test)
+frontend/
+  src/app/               paginas: login, cadastro, dashboard, extrato, transferir, notificacoes, configuracoes
+  src/components/        layout, menu, cartoes e formularios
+  src/lib/api.ts         cliente HTTP da API
+docs/                    documentacao
+.github/workflows/       deploy.yml
+docker-compose.yml       Postgres 16 e Azurite para desenvolvimento local
+```
+
+## 4. Fluxos
+
+Cada fluxo abaixo diz o que o cliente vê, o que o servidor faz, o que fica gravado e o que pode dar errado.
+
+### 4.1 Cadastro
+
+Tela `/cadastro`, três chamadas, nenhuma exige sessão.
+
+1. **Pedir o código** (`POST /api/cadastro`). A pessoa informa o e-mail e aceita os termos. O e-mail é normalizado (minúsculo, sem espaços nas pontas). O servidor grava uma linha em `cadastros_pendentes` com o HMAC de um código de 6 dígitos e responde `202` com a mesma mensagem, exista a conta ou não.
+2. **Reenviar** (`POST /api/cadastro/reenviar`), se o código não chegou. Há 30 segundos de intervalo e no máximo 3 envios por hora por e-mail. Um reenvio barrado não troca o código que ainda vale.
+3. **Concluir** (`POST /api/cadastro/concluir`). A pessoa informa o código, o nome e a senha. Só aqui nasce o cliente, junto com a conta corrente com saldo zero, e a linha pendente é apagada, tudo na mesma transação. A conta não entra logada: a tela leva ao login.
+
+Regras do código: 6 dígitos, vale 10 minutos, 5 tentativas, uso único, guardado só como HMAC (chave derivada do `JWT_SECRET`).
+
+**Modo demonstração.** Não existe provedor de e-mail real. Em desenvolvimento, e em produção com `CADASTRO_DEMO=1`, a resposta do passo 1 traz o código (`demo: true`, `codigoDemo`) e a tela o mostra num aviso. Em produção com `EMAIL_PROVIDER=simulado`, o código vai para o provedor simulado, que guarda em memória e não escreve o código no log. Em produção sem nenhuma das duas variáveis o cadastro responde `503`. Para e-mail já cadastrado, o modo demonstração devolve um código falso, que falha na conclusão com a mesma mensagem de um código errado.
+
+**Anti-enumeração.** E-mail novo e e-mail existente recebem resposta de mesmo formato e mesma mensagem, e o passo 1 responde sempre depois de pelo menos 150 ms, com as mesmas consultas nos dois ramos (WB-30). Se o envio de e-mail real um dia passar de 150 ms, o piso precisa subir.
+
+Auditoria: `cadastro_codigo_enviado`, `cadastro_codigo_reenviado`, `cadastro_codigo_errado`, `cadastro_email_existente`, `cadastro_concluido`, sempre com o e-mail mascarado (`a***@dominio`).
+
+### 4.2 Login
+
+Tela `/`. O formulário chama `POST /api/auth/login` com e-mail e senha.
+
+1. O e-mail é normalizado. O servidor busca o cliente. Se não existir, compara a senha com um hash falso, para o tempo de resposta não revelar se a conta existe (WB-06).
+2. Falha: grava `login_falhou` (com o e-mail digitado nos detalhes) e responde `401 Credenciais invalidas.` Só as falhas contam no limite de 10 por 15 minutos por IP.
+3. Senha correta: o motor de risco avalia o login. No modo observação a decisão é sempre "permitir" (a decisão que teria sido tomada fica registrada). No modo imposição, `negar` responde `403`.
+4. O servidor resolve o dispositivo (seção 4.5) e cria a sessão. Se o dispositivo é novo, grava o cookie de dispositivo e envia a notificação "Novo dispositivo conectado". Se a conta já tem 3 dispositivos ativos e o dispositivo é desconhecido, responde `403 LIMITE_DISPOSITIVOS` e notifica "Tentativa de acesso em um dispositivo novo bloqueada".
+5. Sucesso: grava `login`, define os cookies de sessão e responde `200` com `cliente` (`id`, `nome`, `email`) e `csrfToken`. O front guarda o token CSRF em memória e vai para `/dashboard`.
+
+### 4.3 Sessão a cada requisição
+
+Toda rota protegida passa por `exigirAutenticacao` (`backend/src/auth.js`):
+
+1. Lê o cookie de acesso. Sem ele: `401 SEM_SESSAO`.
+2. Verifica o JWT (HS256, emissor `tuxcoin`, audiência `tuxcoin:sessao`, vida de 10 minutos). Expirado: `401 TOKEN_EXPIRADO` (o front renova). Inválido: `401 SESSAO_INVALIDA`.
+3. Confere no banco se a sessão do `jti` segue ativa: não encerrada, dentro do limite absoluto de 8 horas e com uso nos últimos 30 minutos. Senão: `401 SESSAO_ENCERRADA`. Por isso encerrar uma sessão vale na hora, ao contrário de um JWT puro.
+4. Em métodos que alteram dados (tudo menos GET, HEAD e OPTIONS), exige o cabeçalho `X-CSRF-Token` igual ao HMAC do id da sessão. Senão: `403 CSRF`.
+5. Preenche `req.cliente` com `id`, `nome`, `email`, `sessaoId` e `dispositivoId`. Toda consulta filtra por esse id, nunca por um id vindo do corpo ou da query.
+
+Antes das rotas, `server.js` ainda confere o cabeçalho `Origin` em métodos que alteram dados: se vier e não for o próprio host nem estiver em `CORS_ORIGINS`, responde `403 ORIGEM`.
+
+### 4.4 Renovação da sessão
+
+O acesso dura 10 minutos. O front, ao receber `TOKEN_EXPIRADO`, chama `POST /api/auth/refresh` e repete a requisição uma vez (`frontend/src/lib/api.ts`).
+
+- O refresh é um token aleatório de uso único, guardado como hash. Cada uso gera um novo. O cookie de refresh só viaja para `/api/auth` em desenvolvimento (em produção os cookies usam o prefixo `__Host-` e o caminho `/`).
+- Duas abas renovando juntas: se o mesmo token foi usado há menos de 10 segundos, a resposta é `409 REFRESH_CONCORRENTE` e o front espera 400 ms e tenta de novo.
+- Token antigo reaparecendo depois dos 10 segundos é tratado como roubo: a sessão é encerrada (`reuso_refresh`), grava `refresh_reusado` e envia a notificação "Uma sessão foi encerrada por segurança".
+- Sessão expirada (8 horas ou 30 minutos ociosa): `401 SESSAO_EXPIRADA`, e o front volta ao login.
+- Se uma requisição der `403 CSRF`, o front pede `GET /api/auth/sessao` para recuperar o token CSRF da sessão atual (acontece quando outra aba entrou de novo) e repete uma vez.
+
+### 4.5 Dispositivos
+
+Um dispositivo é um cookie HttpOnly aleatório (`tc_dispositivo`), guardado só como hash. IP e navegador são sinais de risco, nunca identidade.
+
+- Limite de **3 dispositivos ativos** por conta. Dispositivo sem uso há 90 dias deixa de contar.
+- Cada dispositivo tem no máximo uma sessão ativa: um novo login no mesmo dispositivo substitui a anterior.
+- Na tela Configurações, o cartão de dispositivos lista nome, último uso e faixa de IP, e permite encerrar outro dispositivo (`DELETE /api/auth/dispositivos/:id`) ou todas as outras sessões (`POST /api/auth/sessoes/encerrar-outras`). As duas ações pedem a senha de novo e contam no limite de 10 falhas por 15 minutos por cliente. O dispositivo atual não pode ser encerrado por ali (use "Sair").
+- Dois logins do mesmo navegador (duas janelas comuns) compartilham os cookies e são o mesmo dispositivo. Para simular outro dispositivo, use janela anônima.
+
+### 4.6 Logout
+
+`POST /api/auth/logout` encerra a sessão (`logout`), limpa os cookies de acesso e refresh e grava `logout`. O cookie de dispositivo permanece, para o próximo login ser reconhecido.
+
+### 4.7 Troca de senha
+
+Cartão "Senha" em Configurações, `POST /api/auth/senha` com `senhaAtual` e `novaSenha`.
+
+1. Confere a senha atual (`403 SENHA_INCORRETA` e `troca_senha_falhou` se errada).
+2. Valida a nova senha (`400 SENHA_FRACA` com a mensagem do motivo): mínimo de 12 caracteres, máximo de 72 bytes, sem espaço nas pontas, diferente da atual, sem a parte local do e-mail (4 letras ou mais), com pelo menos 5 caracteres distintos, fora da lista de senhas comuns, sem sequências como `abcdefgh` ou `12345678` e não só números.
+3. Na mesma transação grava o hash novo e encerra **todas as outras sessões**. A sessão de quem trocou continua.
+4. Grava `troca_senha` e envia a notificação "Sua senha foi alterada".
+
+Uma consequência: o motor de risco usa "senha trocada há menos de 24 horas" numa regra dura (ver seção 4.12).
+
+### 4.8 Transferência
+
+Telas `/transacoes` (transferir) e `/transferencias` (extrato).
+
+**No front:**
+1. A pessoa digita o e-mail do destinatário. `GET /api/clientes/buscar?email=` devolve nome e e-mail (404 se não existir, 400 se for o próprio e-mail).
+2. Informa o valor e confirma.
+3. O front gera uma chave de idempotência (`crypto.randomUUID()`) e a mantém enquanto for a mesma intenção (mesmo destino e mesmo valor). Clique duplo ou nova tentativa depois de um tempo esgotado reaproveitam a chave.
+4. Chama `POST /api/transacoes/transferir` com o cabeçalho `Idempotency-Key`.
+
+**No servidor** (`backend/src/routes/transacoes.js` e `backend/src/ledger/moverSaldo.js`):
+1. Valida o corpo: `emailDestino` (normalizado) e `valorCentavos` inteiro maior que zero. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
+2. Busca origem e destino. Destino inexistente: `404`. Transferir para si mesmo: `400`.
+3. `moverSaldo` valida o valor (teto de R$ 5.000,00 por operação), o tipo e a chave de idempotência. Consulta o motor de risco. Abre **uma transação**, registra a operação (a idempotência é resolvida pelo índice único do banco, mesmo com pedidos simultâneos) e trava as duas contas em **ordem de id**, o que evita deadlock em transferências cruzadas.
+4. Confere o dono da conta de origem, o saldo e o limite diário (R$ 10.000,00 por dia, no fuso de São Paulo, somando transferências e pagamentos de QR).
+5. Grava os dois lançamentos (débito e crédito), atualiza os dois saldos e, **na mesma transação**, as duas linhas do extrato (`transferencia_enviada` e `transferencia_recebida`).
+6. Depois do commit, gera o PDF do comprovante, sobe para o container `comprovantes` e grava o caminho. Se o PDF falhar, a transferência continua válida e a resposta vem sem o link.
+7. Grava a auditoria `transferencia` e responde `201` com `saldo_centavos`, `transacaoId` e `comprovante_url_temporaria`.
+
+**Repetição da mesma tentativa:** devolve `200` com `repetida: true` e o resultado já gravado, sem mover dinheiro de novo, sem outro comprovante e sem outra auditoria. A mesma chave com dados diferentes responde `409`.
+
+Erros do livro-razão traduzidos para HTTP: valor inválido (400), acima do limite por transferência (400), limite diário atingido (400), saldo insuficiente (400), chave de idempotência inválida (400), conflito de idempotência (409), conta inválida (404), confirmação adicional necessária (403) e operação não autorizada pelo risco (403).
+
+Correção de erro nunca é `UPDATE` ou `DELETE` em lançamento: é um **estorno**, um lançamento contrário ligado à operação original, permitido uma única vez por operação (`backend/src/ledger/estorno.js`). Hoje só o sistema o chama.
+
+### 4.9 Extrato e resumo
+
+- `GET /api/transacoes`: extrato do cliente, mais novo primeiro, paginado (`pagina`, `limite` padrão 20 e máximo 100). Filtros `tipo` (`deposito`, `transferencia_enviada`, `transferencia_recebida`, `transferencias`) e `desde` (data ISO). Valor de filtro inválido: `400`.
+- `GET /api/transacoes/resumo?desde=`: quantidade, total enviado e total recebido do período, calculados no banco.
+- A tela `/transferencias` mostra a lista com filtro de tipo e de período (7, 30, 90 dias ou tudo), paginação e os totais do resumo. O dashboard mostra as 5 últimas transações e quantas transferências foram feitas hoje.
+
+### 4.10 Comprovante
+
+`GET /api/transacoes/:id/comprovante` reemite o link do PDF de uma transferência já feita. Só quem participou da transação (a linha do extrato do próprio cliente) consegue. O resultado é `{ url: "/api/media/<token>" }`. O PDF é desenhado com `pdfkit`, sem imagens externas, com valor, origem, destino, data e identificador.
+
+### 4.11 Avatar
+
+Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `avatar`.
+
+1. Limite de 10 envios por 15 minutos por cliente e de 3 MB por arquivo, em memória.
+2. O tipo vem dos **bytes do arquivo** (`file-type`), nunca da extensão nem do `Content-Type`. Só JPG, PNG e WEBP. SVG nunca.
+3. A imagem é decodificada e **reescrita** pelo `sharp`: orientação EXIF aplicada, metadados descartados, recorte 512x512, saída WEBP. Isso neutraliza arquivos que seriam válidos em dois formatos ao mesmo tempo.
+4. O nome final é um UUID gerado no servidor. O arquivo vai para o container `avatars`, o caminho é gravado em `clientes.avatar_url` e a auditoria registra `avatar_atualizado`.
+5. A resposta traz `avatar_url_temporaria`, um link de mídia válido por 15 minutos.
+
+### 4.12 Notificações e risco
+
+**Notificações.** O menu mostra um selo com a contagem de não lidas, atualizado ao carregar, ao trocar de página e a cada minuto com a aba visível. A tela `/notificacoes` lista da mais nova para a mais antiga com "Ver mais antigas" (paginação por cursor) e permite marcar uma ou todas como lidas. Tipos hoje: `dispositivo_novo`, `login_bloqueado`, `sessao_encerrada_seguranca`, `senha_alterada` e `atividade_incomum`. O texto mostra o motivo do evento, nunca pontuação de risco nem limites.
+
+**Motor de risco** (`backend/src/risco/`, detalhes em `docs/planejamento/motor-risco.md`). Roda no login e em cada transferência. Soma pesos de 13 sinais (dispositivo novo, faixa de IP nova, falhas recentes, sucesso depois de falhas do mesmo IP, credential stuffing, navegador diferente, horário fora do padrão, viagem impossível, destinatário novo, valor perto do limite, velocidade não humana, mudança de navegador ou de IP na sessão) e decide: 0 a 29 permite, 30 a 59 pede segundo fator, 60 ou mais nega. Há uma regra dura: senha trocada há menos de 24 horas e transferência de R$ 1.000,00 ou mais nega.
+
+- **Modo observação (padrão):** calcula e registra em `eventos_risco`, mas a decisão devolvida é sempre "permitir". Quando teria negado, envia a notificação `atividade_incomum`, no máximo uma por hora.
+- **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. Não ligar antes de o TOTP existir, porque o "pedir segundo fator" ainda não tem como ser cumprido.
+- O cliente nunca recebe a pontuação. Falha do próprio motor: observação permite, imposição pede segundo fator.
+- Geolocalização só é simulada em desenvolvimento. Os eventos têm retenção de 90 dias (`npm run risco:purgar`).
+
+### 4.13 Auditoria
+
+Cada ação relevante grava uma linha em `logs_auditoria` (banco) e uma linha de JSON no container `logs-auditoria` do Blob (arquivo `auditoria-AAAA-MM-DD.log`, Append Blob), de onde a pessoa responsável por auditoria lê. Falha ao gravar a auditoria nunca derruba a requisição. Em produção a tabela é append-only por gatilho do banco (UPDATE e DELETE bloqueados). Esse gatilho existe só no banco de produção e ainda não está em nenhuma migração (WB-17).
+
+Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
+
+## 5. Referência da API
+
+Todas as rotas ficam sob `/api`. O corpo é JSON, exceto o upload de avatar (`multipart/form-data`). Erros voltam como `{ "erro": "mensagem" }`, às vezes com `codigo`. Valores em dinheiro são sempre **centavos inteiros**.
+
+Legenda das colunas de proteção:
+
+- **Sessão**: exige o cookie de acesso válido e a sessão ativa no banco (seção 4.3).
+- **CSRF**: exige o cabeçalho `X-CSRF-Token` (só em métodos que alteram dados) e confere o `Origin`.
+- **Limite**: limite de requisições, ver seção 7.
+
+### 5.1 Autenticação (`/api/auth`)
+
+| Método e caminho | Sessão | CSRF | Limite | Corpo | Resposta de sucesso |
+| --- | --- | --- | --- | --- | --- |
+| `POST /login` | não | não | 10 falhas por 15 min por IP | `email`, `senha` | `200` `{ cliente: {id, nome, email}, csrfToken }` e cookies de sessão |
+| `POST /refresh` | cookie de refresh | não | nenhum | nenhum | `200` igual ao login, com cookies novos |
+| `GET /sessao` | sim | não | nenhum | nenhum | `200` `{ cliente, csrfToken }` |
+| `POST /logout` | sim | sim | nenhum | nenhum | `200` `{ ok: true }` |
+| `GET /dispositivos` | sim | não | nenhum | nenhum | `200` `{ itens: [{ id, nome, criadoEm, ultimoUsoEm, faixaIp, ativo, atual }] }` |
+| `DELETE /dispositivos/:id` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true }` |
+| `POST /sessoes/encerrar-outras` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true, encerradas: n }` |
+| `POST /senha` | sim | sim | 10 falhas por 15 min por cliente | `senhaAtual`, `novaSenha` | `200` `{ ok: true, encerradas: n }` |
+
+Erros relevantes:
+
+- `POST /login`: `400` sem e-mail ou senha, `401 Credenciais invalidas.`, `403` com `codigo: LIMITE_DISPOSITIVOS` (limite de 3 dispositivos) ou "Acesso nao autorizado" (risco, só no modo imposição), `429` limite de tentativas.
+- `POST /refresh`: `401` com `codigo` `SEM_REFRESH`, `REFRESH_INVALIDO`, `SESSAO_ENCERRADA`, `SESSAO_EXPIRADA` ou `REFRESH_REUSADO`; `409 REFRESH_CONCORRENTE`.
+- `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
+- `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
+
+### 5.2 Cadastro (`/api/cadastro`)
+
+Públicas, sem sessão e sem CSRF (não há sessão para proteger), mas com a checagem de `Origin`.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 5 pedidos por hora por IP | `email`, `aceiteTermos: true` | `202` `{ mensagem, expiraEmMinutos }` e, no modo demonstração, `demo: true` e `codigoDemo` |
+| `POST /reenviar` | 5 pedidos por hora por IP (o mesmo contador) | `email` | `202`, igual ao anterior |
+| `POST /concluir` | 20 tentativas por 15 min por IP | `email`, `codigo`, `nome`, `senha`, `aceiteTermos: true` | `201` `{ mensagem }` |
+
+Erros: `400` e-mail inválido, termos não aceitos, nome fora de 2 a 100 caracteres ou com `<` ou `>`, senha fraca (com a mensagem do motivo), código inválido ou expirado (uma única mensagem para código errado, vencido, esgotado ou inexistente); `429` limite; `503` cadastro indisponível (sem modo demonstração nem provedor de e-mail).
+
+### 5.3 Clientes (`/api/clientes`)
+
+| Método e caminho | Sessão | CSRF | Limite | Corpo | Resposta |
+| --- | --- | --- | --- | --- | --- |
+| `GET /buscar?email=` | sim | não | nenhum | nenhum | `200` `{ nome, email }` |
+| `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria }` |
+| `POST /me/avatar` | sim | sim | 10 por 15 min por cliente | `multipart`, campo `avatar` | `200` `{ avatar_url_temporaria }` |
+
+Erros: `/buscar` responde `400` sem e-mail, `404` cliente não encontrado e `400` se o e-mail for o do próprio cliente. `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
+
+Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em `/me` e `valor_centavos` e `saldo_apos_centavos` no extrato chegam como **string** no JSON. O front converte ao formatar. Já as respostas de `POST /transferir` trazem número.
+
+### 5.4 Transações (`/api/transacoes`)
+
+| Método e caminho | Sessão | CSRF | Limite | Parâmetros | Resposta |
+| --- | --- | --- | --- | --- | --- |
+| `GET /` | sim | não | nenhum | `pagina`, `limite` (máx. 100), `tipo`, `desde` | `200` `{ itens, pagina, limite, total }` |
+| `GET /resumo` | sim | não | nenhum | `desde` | `200` `{ quantidade, enviado_centavos, recebido_centavos }` |
+| `GET /:id/comprovante` | sim | não | nenhum | nenhum | `200` `{ url }` |
+| `POST /transferir` | sim | sim | 30 por 15 min por cliente | corpo e cabeçalho abaixo | `201`, ou `200` se repetida |
+
+Corpo de `POST /transferir`: `emailDestino` (texto), `valorCentavos` (inteiro maior que zero) e `descricao` (opcional, até 140 caracteres). Cabeçalho obrigatório: `Idempotency-Key`, de 8 a 80 caracteres entre letras, números, `_` e `-`.
+
+Resposta `201`: `{ saldo_centavos, transacaoId, comprovante_url_temporaria }`. Resposta `200` de uma tentativa repetida: os mesmos campos mais `repetida: true`.
+
+Cada item do extrato tem `id`, `tipo`, `valor_centavos`, `saldo_apos_centavos`, `descricao`, `comprovante_url`, `criado_em` e `email_destino`.
+
+Erros: `400` filtro de tipo ou data inválidos, corpo inválido, descrição inválida, valor acima de R$ 5.000,00, limite diário, saldo insuficiente, chave de idempotência ausente ou inválida, transferência para si mesmo; `404` destino inexistente ou comprovante inexistente; `409` chave de idempotência reutilizada com outros dados; `403` risco ou step-up; `429` limite.
+
+### 5.5 Notificações (`/api/notificacoes`)
+
+Todas exigem sessão e sempre filtram pelo cliente da sessão.
+
+| Método e caminho | CSRF | Parâmetros | Resposta |
+| --- | --- | --- | --- |
+| `GET /` | não | `limite` (1 a 50, padrão 20), `antes` (id do cursor), `nao_lidas=1` | `200` `{ itens: [{ id, tipo, titulo, corpo, criadaEm, lida }], naoLidas, proximo }` |
+| `GET /contagem` | não | nenhum | `200` `{ naoLidas }` |
+| `POST /lidas` | sim | nenhum | `200` `{ marcadas }` |
+| `POST /:id/lida` | sim | nenhum | `200` `{ ok: true }` |
+
+`proximo` é o cursor da próxima página (ou `null`). `POST /:id/lida` responde `404` para um id que não existe **ou que é de outro cliente**, sem distinguir os dois casos.
+
+### 5.6 Mídia e saúde
+
+| Método e caminho | Sessão | Resposta |
+| --- | --- | --- |
+| `GET /api/media/:token` | não (o token é a autorização) | O arquivo, em stream. `401` link expirado ou inválido, `404` arquivo inexistente |
+| `GET /api/health` | não | `200` `{ status: "ok", servico, postgres, blob }` ou `503` com `status: "degradado"` |
+
+O token de mídia é um JWT de 15 minutos, preso a **um container e um arquivo**, assinado com uma chave derivada diferente da de sessão (um token de mídia não vale como sessão e o contrário também). Só os containers `avatars` e `comprovantes` são servidos, e o nome do arquivo precisa ser simples, sem barra nem `..`. O container de logs de auditoria nunca sai por essa rota. A resposta tem `Cache-Control: private, no-store` e `X-Content-Type-Options: nosniff`.
+
+`/api/health` é público e responde de um cache de 10 segundos, com tempo máximo de 3 segundos por verificação. A resposta não expõe detalhe de infraestrutura.
+
+### 5.7 Arquivos do front
+
+Fora de `/api`, o Express serve o export do Next a partir de `backend/public`: um caminho sem extensão (`/dashboard`) devolve `dashboard.html`, e qualquer outro caminho que não exista devolve `404.html`. Em desenvolvimento essa pasta não existe e o front roda pelo `next dev`.
+
+## 6. Modelo de dados
+
+O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/migrations/` (001 a 006, aplicadas em ordem e registradas por `migrar.js`).
+
+### 6.1 Tabelas
+
+| Tabela | Origem | Para que serve |
+| --- | --- | --- |
+| `clientes` | schema | Id, nome, e-mail único (minúsculo), `senha_hash` (bcrypt), `avatar_url`, `aceite_termos_em` (006) e `saldo_centavos`, hoje um **espelho somente de leitura** mantido por gatilho |
+| `transacoes` | schema, 004 | Extrato por cliente: tipo, valor, saldo após, descrição, caminho do comprovante e `operacao_id` ligando ao livro-razão |
+| `logs_auditoria` | schema | Auditoria de ações (ver seção 4.13) |
+| `dispositivos` | 001 | Cookie de dispositivo (só o hash), nome de exibição, último uso, revogação |
+| `sessoes` | 001 | Sessão ativa (o id é o `jti` do token), expiração absoluta, uso, motivo de encerramento, faixa de IP e hash do navegador |
+| `refresh_tokens` | 001 | Refresh rotativo, só o hash, com marca de uso |
+| `notificacoes` | 001 | Central de notificações: tipo, título, corpo, lida em |
+| `contas` | 002 | Conta de cada cliente (`corrente`; `investimento` e `cofrinho` previstos) e a conta `sistema` da tesouraria |
+| `operacoes` | 002 | Uma intenção de movimentar dinheiro: tipo, estado, chave de idempotência, hash da requisição, resposta guardada |
+| `lancamentos` | 002 | Livro-razão: débitos e créditos por operação, somente inserção |
+| `eventos_risco` | 005 | Avaliações do motor de risco, retenção de 90 dias |
+| `cadastros_pendentes` | 006 | Cadastro aguardando o código de verificação |
+
+### 6.2 Garantias que o próprio banco dá
+
+- Conta de cliente nunca fica com saldo negativo (`saldo_nao_negativo`); só a tesouraria pode.
+- Cada cliente tem **uma única conta corrente** (índice único parcial).
+- A idempotência é por `(cliente_id, chave_idempotencia)`, com índice único: dois pedidos simultâneos com a mesma chave resultam em uma operação.
+- Uma operação só pode ser estornada uma vez (003).
+- `lancamentos` é somente inserção: um gatilho barra `UPDATE` e `DELETE`, além dos privilégios do papel da aplicação.
+- Lançamentos têm valor maior que zero e sentido `D` ou `C`. Em cada operação concluída, débitos e créditos fecham.
+- `logs_auditoria` é append-only em produção por um gatilho que **não está no repositório** (WB-17).
+
+### 6.3 Conferência de integridade
+
+`backend/src/ledger/reconciliar.js` verifica que o saldo de cada conta é igual à soma de créditos menos débitos, que cada operação concluída tem débitos iguais a créditos e que nenhuma conta de cliente está negativa. Roda nos testes; ainda não roda sozinho em produção.
+
+### 6.4 Papéis do banco
+
+`backend/db/papeis.js` cria o usuário `tuxcoin_app` com o mínimo de privilégios (por exemplo, só `SELECT` e `INSERT` em `lancamentos` e `eventos_risco`, sem DDL). **Em produção a aplicação ainda usa o usuário administrador**, até o Key Vault permitir trocar o `DATABASE_URL` (WB-19). Os testes rodam com os dois usuários.
+
+## 7. Segurança: o que protege o quê
+
+As camadas abaixo se somam. Os números WB-xx apontam para `docs/seguranca/pontos-pentest-whitebox.md`.
+
+### 7.1 Identidade e sessão
+
+- **Senha:** bcrypt (custo 10). Política na seção 4.7, a mesma no cadastro e na troca. Lista de senhas comuns em `backend/src/senhasComuns.js`.
+- **Cookies:** `HttpOnly`, `SameSite=Strict`, e em produção `Secure` com prefixo `__Host-` (exige `Secure`, caminho `/` e nenhum domínio). O JavaScript da página nunca enxerga o token de acesso. O que fica em memória no navegador é só o token CSRF.
+- **Acesso curto e sessão revogável:** o token de acesso dura 10 minutos, mas cada requisição confere a sessão no banco. Encerrar uma sessão vale na hora.
+- **Refresh rotativo de uso único**, com detecção de reuso (seção 4.4).
+- **Fixação do algoritmo** do JWT (HS256) com emissor e audiência conferidos (WB-05). Tokens de sessão e de mídia usam chaves derivadas diferentes (WB-04).
+- **Enumeração de usuários:** hash falso no login (WB-06), resposta igual e piso de tempo no cadastro (WB-30). Continua aberta a enumeração por `GET /clientes/buscar` e `POST /transferir` (WB-07).
+
+### 7.2 Requisições
+
+- **CSRF:** duas barreiras. A checagem do `Origin` em métodos que alteram dados e o token `X-CSRF-Token` preso à sessão (HMAC com chave própria).
+- **Cabeçalhos de segurança** (`helmet`): CSP com `default-src 'self'` (libera `unsafe-inline` em script e estilo porque o export do Next injeta ambos), `frame-ancestors 'none'`, `object-src 'none'` e os demais padrões do helmet. A rota de mídia fica sem CSP, porque devolve PDF e imagem, mas mantém os outros cabeçalhos (WB-21).
+- **CORS:** em produção a lista de origens é só `http://localhost:3000` por padrão e não afeta nada, porque front e API são da mesma origem. `CORS_ORIGINS` amplia a lista (WB-26).
+- **Proxy:** `trust proxy` igual a 1. O IP vem da entrada mais à direita de `X-Forwarded-For`, que o App Service define. `ipDoCliente` remove a porta que o App Service anexa.
+
+### 7.3 Limites de requisição (`backend/src/rateLimit.js`)
+
+| Limite | Janela | Máximo | Chave | Conta |
+| --- | --- | --- | --- | --- |
+| Login | 15 min | 10 | IP | só falhas |
+| Transferência | 15 min | 30 | cliente | todas |
+| Ações sensíveis (dispositivos, troca de senha) | 15 min | 10 | cliente | só falhas |
+| Avatar | 15 min | 10 | cliente | todas |
+| Cadastro, passo 1 e reenvio | 1 hora | 5 | IP | todas |
+| Cadastro, conclusão | 15 min | 20 | IP | todas |
+
+Os contadores ficam **em memória**: zeram a cada reinício e não se somam entre instâncias (WB-08). Em desenvolvimento, `LOGIN_MAX_FALHAS` e `CADASTRO_MAX_POR_HORA` sobem os tetos para os testes. Em produção esses valores são fixos.
+
+### 7.4 Dados e arquivos
+
+- Toda consulta de dados de cliente filtra pelo id da sessão. Id de outro cliente em rota própria responde `404`, como se não existisse.
+- Arquivos privados: Storage Account sem acesso público, só Private Endpoint. Os arquivos saem por `/api/media/:token`.
+- Avatar: seção 4.11. Comprovante: PDF gerado sem recursos externos.
+- Texto livre que aparece para outra pessoa (descrição da transferência) é limitado e sem caracteres de controle (WB-12).
+- Auditoria: seção 4.13. Os e-mails de cadastro ficam mascarados. O e-mail digitado num login que falhou fica inteiro em `logs_auditoria` (nos detalhes).
+- Retenção: eventos de risco, 90 dias.
+
+### 7.5 Ambiente falha fechado
+
+`backend/src/ambiente.js`: só conta como desenvolvimento quem declara `NODE_ENV=development` ou `test`. **`NODE_ENV` ausente vale como produção.** O App Service não define essa variável, então os atalhos de desenvolvimento ficam desligados lá: cookies sem `Secure`, geolocalização simulada pelo cabeçalho `X-Teste-Geo`, step-up liberado, cadastro em modo demonstração sem configuração. O `JWT_SECRET` ausente, curto (menos de 32 caracteres) ou com valor de exemplo impede a aplicação de subir (WB-02). O step-up falha fechado: sem o segundo fator implementado, responde `403 STEPUP_INDISPONIVEL` fora de desenvolvimento.
+
+## 8. Configuração
+
+Variáveis lidas pelo código. Em produção ficam nas Application Settings do App Service; localmente, no `backend/.env`.
+
+| Variável | Obrigatória | Efeito |
+| --- | --- | --- |
+| `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões |
+| `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` na string liga o SSL |
+| `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`. Se ausente, os scripts usam `DATABASE_URL` |
+| `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado |
+| `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
+| `PORT` | não | Porta do Express |
+| `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
+| `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
+| `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
+| `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
+| `LIMITE_OPERACAO_CENTAVOS` | não | Teto por operação. Padrão 500000 (R$ 5.000,00) |
+| `LIMITE_DIARIO_CENTAVOS` | não | Teto diário por cliente. Padrão 1000000 (R$ 10.000,00) |
+| `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |
+| `TUXCOIN_APP_DB_PASSWORD` | só em `papeis.js` | Senha do usuário `tuxcoin_app` |
+
+Constantes de sessão (`backend/src/sessao.js`): acesso de 10 minutos, ocioso de 30 minutos, máximo absoluto de 8 horas, 3 dispositivos, dispositivo inativo conta por 90 dias, tolerância de 10 segundos entre duas abas.
+
+## 9. Telas do front
+
+O front é um export estático. As páginas autenticadas ficam dentro do `ClientLayout`, que confere a sessão (`GET /api/auth/sessao`), carrega o cliente (`GET /api/clientes/me`), mostra o menu e o selo de notificações e leva ao login se a sessão acabar. `/` e `/cadastro` são públicas.
+
+| Rota | Tela | O que faz | Chamadas principais |
+| --- | --- | --- | --- |
+| `/` | Login | E-mail e senha, link "Criar conta" | `POST /auth/login` |
+| `/cadastro` | Cadastro | Três passos: e-mail e termos, código e dados, confirmação. Mostra o aviso de modo demonstração | `POST /cadastro`, `/cadastro/reenviar`, `/cadastro/concluir` |
+| `/dashboard` | Início | Saldo (com ocultar), transferências de hoje, atalhos, 5 últimas transações | `GET /clientes/me`, `GET /transacoes` |
+| `/transacoes` | Transferir | Busca o destinatário pelo e-mail, valor, confirmação, comprovante. Lista as transferências enviadas | `GET /clientes/buscar`, `POST /transacoes/transferir`, `GET /transacoes` |
+| `/transferencias` | Extrato | Lista com filtro de tipo e período (7, 30, 90 dias ou tudo), paginação, totais e download do comprovante | `GET /transacoes`, `GET /transacoes/resumo`, `GET /transacoes/:id/comprovante` |
+| `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
+| `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
+
+O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: manda `X-CSRF-Token` em métodos que alteram dados, renova a sessão uma vez ao receber `TOKEN_EXPIRADO` e recupera o token CSRF uma vez ao receber `403 CSRF`. Se a renovação falhar, chama a função registrada pelo layout, que leva ao login.
+
+## 10. Operação
+
+### 10.1 Rodar localmente
+
+1. `docker compose up -d` sobe o Postgres 16 (porta 5433) e o Azurite, o emulador do Blob (porta 10000).
+2. Em `backend/`: `cp ../.env.example .env` e editar (com um `JWT_SECRET` gerado por você e a conexão do `docker compose`), `npm install`, `npm run seed` (aplica o esquema e as migrações e cria 5 clientes de demonstração) e `npm start`, que sobe a API na porta 3001 (ou a `PORT` do `.env`). Com `NODE_ENV=development` os atalhos de desenvolvimento ficam ligados.
+3. Em `frontend/`: `npm install` e `npm run dev`, que sobe o front na porta 3000 com proxy de `/api` para a 3001.
+
+As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstração local e precisam ser trocadas ou removidas em qualquer ambiente exposto.
+
+### 10.2 Testes
+
+`cd backend && npm test` roda os testes com `node --test`. Os testes que usam banco precisam de `TEST_ADMIN_URL` apontando para um Postgres descartável; sem ela, são pulados. `TEST_APP_URL` com o usuário `tuxcoin_app` roda a mesma suíte com o menor privilégio, e as duas execuções passam. Arquivos: contratos, ledger, sessões, transferência, senha, pontuação do risco, risco, notificações, cadastro e remoção de conta. O front é verificado com `npx tsc --noEmit` e `npx eslint src`.
+
+### 10.3 Deploy
+
+`.github/workflows/deploy.yml` roda a cada push na `main` (e manualmente): compila o front, monta um pacote com `backend/` na raiz e o export do Next em `public/`, instala as dependências de produção e publica no App Service `tuxcoin-app`. Um deploy por vez. Commits só de documentação levam `[skip ci]` para não disparar o deploy. O deploy usa o perfil de publicação guardado como secret do repositório; a troca para OIDC está planejada (WB-24, WB-28).
+
+**Depois de um deploy que adiciona migração**, aplicar no SSH do App Service: `cd /home/site/wwwroot && node db/migrar.js` (reiniciar o app antes se `/node_modules` estiver vazio).
+
+### 10.4 Comandos de manutenção (SSH, em `/home/site/wwwroot`)
+
+| Comando | Para que serve |
+| --- | --- |
+| `node db/migrar.js` | Aplica as migrações novas |
+| `npm run seed` | Cria as tabelas e os clientes de demonstração |
+| `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
+| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
+| `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
+| `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
+
+`conta:remover` recusa contas do seed (sem aceite de termos) e contas com movimentação. O cliente é **anonimizado**, não apagado, porque a auditoria é append-only e continua apontando para ele. Detalhes em `docs/planejamento/cadastro.md`.
+
+## 11. Limitações conhecidas
+
+O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segurança correspondente quando existe:
+
+- **Sem segundo fator.** TOTP, códigos de recuperação e step-up real dependem do Key Vault. Por isso o motor de risco fica em observação.
+- **Sem e-mail real.** O cadastro funciona em modo demonstração: a posse do e-mail não é provada (WB-30).
+- **Sem recuperação de senha.**
+- **Aplicação usa o usuário administrador do banco** (WB-19) e **chave da Storage nas Application Settings** (WB-18), até o Key Vault e a identidade gerenciada.
+- **Limites de requisição em memória** (WB-08, WB-30).
+- **Enumeração de clientes** por busca e transferência (WB-07).
+- **Credenciais fracas no seed** (WB-01).
+- **Link de mídia é um bearer na URL** por 15 minutos (WB-13).
+- **Gatilho de append-only da auditoria fora do repositório** (WB-17).
+- **TLS do Postgres** com `rejectUnauthorized: false` no `Pool`, e o aviso do `pg` sobre `sslmode=require` (WB-22).
+- **CPF, QR, aplicação, cofrinho** previstos no roadmap e ainda sem rotas.
+- **Pedidos de cadastro vencidos** sem rotina de purga.
+- **Reconciliação do livro-razão** só nos testes, ainda não periódica.
+
+## 12. Glossário de códigos de erro
+
+| Código | HTTP | Significado |
+| --- | --- | --- |
+| `SEM_SESSAO` | 401 | Sem cookie de acesso |
+| `TOKEN_EXPIRADO` | 401 | Acesso vencido; o front renova |
+| `SESSAO_INVALIDA` | 401 | Token de acesso inválido |
+| `SESSAO_ENCERRADA` | 401 | Sessão encerrada no banco |
+| `SESSAO_EXPIRADA` | 401 | Venceu por tempo absoluto ou ociosidade |
+| `SEM_REFRESH`, `REFRESH_INVALIDO` | 401 | Cookie de refresh ausente ou desconhecido |
+| `REFRESH_REUSADO` | 401 | Refresh antigo reapareceu; sessão encerrada por segurança |
+| `REFRESH_CONCORRENTE` | 409 | Outra aba acabou de renovar; tentar de novo |
+| `CSRF` | 403 | Token `X-CSRF-Token` ausente ou errado |
+| `ORIGEM` | 403 | `Origin` de outro site |
+| `LIMITE_DISPOSITIVOS` | 403 | Conta já tem 3 dispositivos ativos |
+| `SENHA_INCORRETA` | 403 | Reautenticação ou troca de senha com senha errada |
+| `SENHA_FRACA` | 400 | Nova senha fora da política |
+| `STEPUP_INDISPONIVEL` | 403 | Rota exige segundo fator, que ainda não existe |
