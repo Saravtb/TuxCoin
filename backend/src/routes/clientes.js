@@ -11,7 +11,7 @@ const router = express.Router();
 // Busca cliente por email para pre-visualizacao antes de transferir.
 // Retorna apenas nome e email (sem saldo ou dados sensiveis).
 router.get('/buscar', exigirAutenticacao, async (req, res) => {
-  const { email } = req.query;
+  const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
   if (!email) return res.status(400).json({ erro: 'Informe o email.' });
   try {
     const { rows } = await pool.query(

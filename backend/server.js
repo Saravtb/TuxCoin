@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const authRoutes = require('./src/routes/auth');
+const cadastroRoutes = require('./src/routes/cadastro');
 const clienteRoutes = require('./src/routes/clientes');
 const transacaoRoutes = require('./src/routes/transacoes');
 const mediaRoutes = require('./src/routes/media');
@@ -74,6 +75,7 @@ app.use('/api', (req, res, next) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/cadastro', cadastroRoutes);
 app.use('/api/clientes', clienteRoutes);
 app.use('/api/transacoes', transacaoRoutes);
 app.use('/api/media', mediaRoutes);
