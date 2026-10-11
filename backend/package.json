@@ -11,6 +11,8 @@
     "seed": "node db/seed.js",
     "migrar": "node db/migrar.js",
     "papeis": "node db/papeis.js",
+    "risco:relatorio": "node db/relatorioRisco.js",
+    "risco:purgar": "node db/purgarRisco.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {

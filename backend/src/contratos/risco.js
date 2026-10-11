@@ -1,34 +1,18 @@
 // Contrato do motor de risco (roadmap 4.3).
 //
-// avaliar(contexto) -> { decisao: 'permitir' | 'stepup' | 'negar', motivos: [], modo }
+// avaliar(contexto) -> { decisao: 'permitir' | 'stepup' | 'negar', decisaoSombra,
+//                        pontos, motivos: [nomes dos sinais], modo }
 //
-// Esta e a implementacao padrao da Fase 0: permite tudo e registra que
-// nenhum sinal foi avaliado. O motor real substitui este arquivo na Fase 2
-// sem mudar quem chama. Contexto esperado (campos opcionais):
-//   { momento: 'login' | 'acao', acao, clienteId, sessaoId, dispositivoId,
-//     ip, valorCentavos, destinatarioNovo }
+// A implementacao esta em src/risco/. Quem chama so conhece este contrato.
+// Contexto (campos opcionais):
+//   { momento: 'login' | 'acao', acao, clienteId, sessaoId, ip, userAgent,
+//     cookieDispositivo, geo, valorCentavos, destinoContaId }
+// Use contextoDaRequisicao(req) (src/risco/contexto.js) para montar o que vem
+// da requisicao.
 //
-// MODO (variavel RISCO_MODO):
-//   observacao (padrao): calcula e registra, mas a decisao devolvida e sempre
-//                        'permitir'; a decisao que teria sido tomada vai em
-//                        decisaoSombra.
-//   imposicao: devolve a decisao real.
-const DECISOES = Object.freeze({ PERMITIR: 'permitir', STEPUP: 'stepup', NEGAR: 'negar' });
-
-function modoAtual() {
-  return process.env.RISCO_MODO === 'imposicao' ? 'imposicao' : 'observacao';
-}
-
-async function avaliar(contexto = {}) {
-  void contexto;
-  const modo = modoAtual();
-  return {
-    decisao: DECISOES.PERMITIR,
-    decisaoSombra: DECISOES.PERMITIR,
-    pontos: 0,
-    motivos: ['motor_nao_implementado'],
-    modo,
-  };
-}
+// MODO (variavel RISCO_MODO): observacao (padrao) ou imposicao. Ver
+// src/risco/modo.js.
+const { DECISOES, modoAtual } = require('../risco/modo');
+const { avaliar } = require('../risco/motor');
 
 module.exports = { avaliar, DECISOES, modoAtual };

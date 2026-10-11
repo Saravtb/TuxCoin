@@ -73,6 +73,7 @@ async function moverSaldo(args, opts = {}) {
 
     const avaliacao = await risco.avaliar({
       momento: 'acao', acao: tipo, clienteId, valorCentavos, ip: opts.ip,
+      origemContaId, destinoContaId, ...opts.contextoRisco,
     });
     if (avaliacao.decisao === 'negar') {
       throw new ErroMover('RISCO_NEGADO', 'Operacao nao autorizada.', { motivos: avaliacao.motivos });

@@ -6,6 +6,7 @@ const { gerarComprovantePDF } = require('../comprovante');
 const blob = require('../blob');
 const { limitarTransferencias } = require('../rateLimit');
 const { moverSaldo, ErroMover } = require('../ledger');
+const { contextoDaRequisicao } = require('../risco/contexto');
 
 const router = express.Router();
 
@@ -221,6 +222,7 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
       chaveIdempotencia: chave,
     }, {
       ip: req.ip,
+      contextoRisco: await contextoDaRequisicao(req),
       // As duas linhas do extrato entram na mesma transacao do dinheiro.
       dentroDaTransacao: async (c, { operacaoId, saldoOrigemApos, saldoDestinoApos }) => {
         const enviada = await c.query(

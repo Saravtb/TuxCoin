@@ -22,6 +22,7 @@ const PRIVILEGIOS = [
   ['contas', 'SELECT, INSERT, UPDATE'],
   ['operacoes', 'SELECT, INSERT, UPDATE'],
   ['lancamentos', 'SELECT, INSERT'],
+  ['eventos_risco', 'SELECT, INSERT'],
 ];
 
 async function main() {

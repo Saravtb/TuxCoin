@@ -7,6 +7,7 @@ const { limitarLogin, limitarSensiveis } = require('../rateLimit');
 const { risco, notificacoes } = require('../contratos');
 const sessao = require('../sessao');
 const { validarSenhaNova } = require('../senha');
+const { contextoDaRequisicao } = require('../risco/contexto');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -43,7 +44,7 @@ router.post('/login', limitarLogin, async (req, res) => {
       return res.status(401).json({ erro: 'Credenciais invalidas.' });
     }
 
-    const avaliacao = await risco.avaliar({ momento: 'login', clienteId: cliente.id, ip: req.ip });
+    const avaliacao = await risco.avaliar(await contextoDaRequisicao(req, { momento: 'login', clienteId: cliente.id }));
     if (avaliacao.decisao === 'negar') {
       await registrarAuditoria({
         clienteId: cliente.id, acao: 'login_negado_risco', detalhes: { motivos: avaliacao.motivos }, ip: req.ip,

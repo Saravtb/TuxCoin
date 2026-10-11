@@ -6,11 +6,11 @@ test.afterEach(() => { process.env = { ...AMBIENTE }; });
 
 const carregar = (nome) => require(`../src/contratos/${nome}`);
 
-test('risco: padrao permite e informa que o motor nao existe', async () => {
+test('risco: sem cliente identificado, permite e nao avalia', async () => {
   const r = await carregar('risco').avaliar({ momento: 'login' });
   assert.equal(r.decisao, 'permitir');
   assert.equal(r.modo, 'observacao');
-  assert.deepEqual(r.motivos, ['motor_nao_implementado']);
+  assert.deepEqual(r.motivos, ['sem_cliente']);
 });
 
 test('risco: modo imposicao so liga com valor exato', () => {
