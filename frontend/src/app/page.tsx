@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, Smartphone, Zap } from "lucide-react";
@@ -141,6 +142,11 @@ export default function LoginPage() {
           </button>
 
           {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
+
+          <p className="text-sm text-[#b9b9c0] mt-8">
+            Ainda não tem conta?{" "}
+            <Link href="/cadastro" className="text-[#e3a943] font-semibold hover:underline">Criar conta</Link>
+          </p>
         </div>
       </div>
     </div>

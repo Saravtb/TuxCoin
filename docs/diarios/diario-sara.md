@@ -262,3 +262,26 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - Cadastro de cliente (4.1).
 - Key Vault, que destrava o TOTP, a troca para o usuário `tuxcoin_app` (WB-19) e a identidade gerenciada (WB-18).
 - Apagar pelo GitHub as branches já mergeadas.
+
+## 11/10/2026: Cadastro básico
+
+### O que foi feito
+
+- **Fluxo:** o e-mail é verificado antes de a conta existir. Um código de 6 dígitos (10 minutos, 5 tentativas, uso único) fica no banco só como HMAC, na tabela nova `cadastros_pendentes` (migração 006). A conta nasce na conclusão, com saldo zero e o aceite dos termos registrado.
+- **Anti-enumeração:** e-mail já cadastrado recebe a mesma resposta, inclusive no modo demonstração, com um código falso que falha como um código errado.
+- **Limites:** 5 pedidos por IP por hora, 3 envios por hora e 30 segundos de intervalo por e-mail.
+- **Senha:** lista de senhas comuns, bloqueio de sequências, de só números e do próprio nome. A troca de senha passou a usar a mesma regra.
+- **E-mail normalizado** (minúsculo, sem espaços) no cadastro, no login, na busca e na transferência.
+- **Telas:** `/cadastro` em dois passos e o link "Criar conta" no login.
+- **Modo demonstração:** como não há provedor de e-mail real, com `CADASTRO_DEMO=1` o código aparece na tela com um aviso. Sem isso, em produção, o cadastro responde 503.
+
+### Limitações (o que isso não prova)
+
+- No modo demonstração qualquer pessoa cria conta com o e-mail de outra. O fluxo está provado, a posse do e-mail não.
+- CPF cifrado e MFA obrigatório não entraram: dependem do Key Vault e do TOTP.
+- Linhas vencidas de `cadastros_pendentes` ainda não têm script de purga.
+
+### Teste
+
+- 10 testes novos, 88 no total, passando com o usuário administrador e com `tuxcoin_app`.
+- Fluxo completo no navegador (dev): criar conta, ver a recusa de senha fraca, criar com senha boa, voltar ao login e entrar com o e-mail em maiúsculas.

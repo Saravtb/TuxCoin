@@ -8,6 +8,7 @@ const { risco, notificacoes } = require('../contratos');
 const sessao = require('../sessao');
 const { validarSenhaNova } = require('../senha');
 const { contextoDaRequisicao } = require('../risco/contexto');
+const { normalizarEmail } = require('../email');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -29,7 +30,8 @@ function respostaSessao(res, cliente, s, status = 200) {
 }
 
 router.post('/login', limitarLogin, async (req, res) => {
-  const { email, senha } = req.body || {};
+  const { email: emailBruto, senha } = req.body || {};
+  const email = typeof emailBruto === 'string' ? normalizarEmail(emailBruto) : emailBruto;
   if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {
     return res.status(400).json({ erro: 'Informe email e senha.' });
   }

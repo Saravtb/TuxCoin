@@ -1,0 +1,177 @@
+const express = require('express');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { pool } = require('../db');
+const { registrarAuditoria } = require('../auditoria');
+const { limitarCadastro, limitarConclusao } = require('../rateLimit');
+const { normalizarEmail, emailValido } = require('../email');
+const { validarSenhaNova } = require('../senha');
+const { cadastroDemo } = require('../ambiente');
+const emailProvider = require('../contratos/emailProvider');
+
+const router = express.Router();
+
+const VALIDADE_MIN = 10;
+const MAX_TENTATIVAS = 5;
+const MAX_ENVIOS_HORA = 3;
+const INTERVALO_REENVIO_S = 30;
+
+// Chave propria do cadastro, derivada do JWT_SECRET (como a de midia).
+const CHAVE = crypto.createHmac('sha256', process.env.JWT_SECRET || '').update('tuxcoin:cadastro').digest();
+
+function hashCodigo(email, codigo) {
+  return crypto.createHmac('sha256', CHAVE).update(`${email}:${codigo}`).digest('hex');
+}
+
+function gerarCodigo() {
+  return String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+}
+
+function iguais(a, b) {
+  const x = Buffer.from(a); const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// Para a auditoria: nunca o e-mail inteiro (ex.: "a***@gmail.com").
+function mascarar(email) {
+  const [local, dominio] = email.split('@');
+  return `${local.slice(0, 1)}***@${dominio}`;
+}
+
+const MSG_GERAL = 'Se o e-mail puder ser cadastrado, enviamos um código de verificação.';
+const MSG_CODIGO = 'Código inválido ou expirado. Peça um novo código.';
+
+// Resposta unica do passo 1 e do reenvio. Em modo demonstracao ela traz o
+// codigo na tela (sem provedor de e-mail real); para e-mail ja cadastrado
+// traz um codigo falso, entao a resposta nao revela se a conta existe.
+function resposta(res, codigo) {
+  const corpo = { mensagem: MSG_GERAL, expiraEmMinutos: VALIDADE_MIN };
+  if (cadastroDemo()) { corpo.demo = true; corpo.codigoDemo = codigo; }
+  return res.status(202).json(corpo);
+}
+
+async function emitirCodigo(email, ip, { reenvio }) {
+  const { rows: [existente] } = await pool.query('SELECT 1 FROM clientes WHERE email = $1', [email]);
+  if (existente) {
+    await registrarAuditoria({ acao: 'cadastro_email_existente', detalhes: { email: mascarar(email) }, ip });
+    return { codigo: gerarCodigo(), enviado: false };
+  }
+  const codigo = gerarCodigo();
+  const hash = hashCodigo(email, codigo);
+  const { rows: [p] } = await pool.query('SELECT * FROM cadastros_pendentes WHERE email = $1', [email]);
+  if (p) {
+    const idadeS = (Date.now() - new Date(p.ultimo_envio_em).getTime()) / 1000;
+    const janelaNova = Date.now() - new Date(p.janela_envios_em).getTime() > 3600 * 1000;
+    if (idadeS < INTERVALO_REENVIO_S || (!janelaNova && p.envios >= MAX_ENVIOS_HORA)) {
+      // Limite por e-mail: nao reenvia e nao troca o codigo valido.
+      return { codigo: gerarCodigo(), enviado: false };
+    }
+    await pool.query(
+      `UPDATE cadastros_pendentes
+          SET codigo_hash = $2, tentativas = 0, expira_em = now() + $3::int * interval '1 minute',
+              ultimo_envio_em = now(),
+              envios = CASE WHEN $4 THEN 1 ELSE envios + 1 END,
+              janela_envios_em = CASE WHEN $4 THEN now() ELSE janela_envios_em END
+        WHERE email = $1`,
+      [email, hash, VALIDADE_MIN, janelaNova]);
+  } else {
+    await pool.query(
+      `INSERT INTO cadastros_pendentes (email, codigo_hash, expira_em)
+       VALUES ($1, $2, now() + $3::int * interval '1 minute')`,
+      [email, hash, VALIDADE_MIN]);
+  }
+  if (!cadastroDemo()) await emailProvider.enviarCodigo(email, codigo);
+  await registrarAuditoria({
+    acao: reenvio ? 'cadastro_codigo_reenviado' : 'cadastro_codigo_enviado',
+    detalhes: { email: mascarar(email) }, ip,
+  });
+  return { codigo, enviado: true };
+}
+
+// Disponivel? Sem modo demo e sem provedor de e-mail, o cadastro fica fechado.
+function indisponivel() {
+  if (cadastroDemo()) return false;
+  try {
+    return !(process.env.EMAIL_PROVIDER === 'simulado');
+  } catch { return true; }
+}
+
+async function passo1(req, res, reenvio) {
+  const { email: bruto, aceiteTermos } = req.body || {};
+  const email = normalizarEmail(bruto);
+  if (!emailValido(email)) return res.status(400).json({ erro: 'Informe um e-mail válido.' });
+  if (!reenvio && aceiteTermos !== true) {
+    return res.status(400).json({ erro: 'É preciso aceitar os termos para continuar.' });
+  }
+  if (indisponivel()) {
+    return res.status(503).json({ erro: 'O cadastro está indisponível no momento.' });
+  }
+  try {
+    const { codigo } = await emitirCodigo(email, req.ip, { reenvio });
+    return resposta(res, codigo);
+  } catch (err) {
+    console.error('Erro no cadastro:', err.message);
+    return res.status(500).json({ erro: 'Não foi possível processar o cadastro.' });
+  }
+}
+
+router.post('/', limitarCadastro, (req, res) => passo1(req, res, false));
+router.post('/reenviar', limitarCadastro, (req, res) => passo1(req, res, true));
+
+router.post('/concluir', limitarConclusao, async (req, res) => {
+  const { email: bruto, codigo, nome: nomeBruto, senha, aceiteTermos } = req.body || {};
+  const email = normalizarEmail(bruto);
+  const nome = typeof nomeBruto === 'string' ? nomeBruto.trim().replace(/\s+/g, ' ') : '';
+  if (!emailValido(email) || typeof codigo !== 'string' || !/^\d{6}$/.test(codigo)) {
+    return res.status(400).json({ erro: MSG_CODIGO });
+  }
+  if (nome.length < 2 || nome.length > 100 || /[<>]/.test(nome)) {
+    return res.status(400).json({ erro: 'Informe seu nome (2 a 100 caracteres).' });
+  }
+  if (typeof senha !== 'string') return res.status(400).json({ erro: 'Informe a senha.' });
+  const problema = validarSenhaNova(senha, { email, nome });
+  if (problema) return res.status(400).json({ erro: problema });
+  if (aceiteTermos !== true) return res.status(400).json({ erro: 'É preciso aceitar os termos para continuar.' });
+
+  const cx = await pool.connect();
+  try {
+    await cx.query('BEGIN');
+    const { rows: [p] } = await cx.query('SELECT * FROM cadastros_pendentes WHERE email = $1 FOR UPDATE', [email]);
+    const valido = p && new Date(p.expira_em) > new Date() && p.tentativas < MAX_TENTATIVAS;
+    if (!valido) {
+      await cx.query('ROLLBACK');
+      return res.status(400).json({ erro: MSG_CODIGO });
+    }
+    if (!iguais(p.codigo_hash, hashCodigo(email, codigo))) {
+      await cx.query('UPDATE cadastros_pendentes SET tentativas = tentativas + 1 WHERE email = $1', [email]);
+      await cx.query('COMMIT');
+      await registrarAuditoria({ acao: 'cadastro_codigo_errado', detalhes: { email: mascarar(email) }, ip: req.ip });
+      return res.status(400).json({ erro: MSG_CODIGO });
+    }
+    const hash = await bcrypt.hash(senha, 10);
+    const { rows: [cliente] } = await cx.query(
+      `INSERT INTO clientes (nome, email, senha_hash, aceite_termos_em) VALUES ($1, $2, $3, now())
+       ON CONFLICT (email) DO NOTHING RETURNING id`, [nome, email, hash]);
+    if (!cliente) {
+      await cx.query('DELETE FROM cadastros_pendentes WHERE email = $1', [email]);
+      await cx.query('COMMIT');
+      return res.status(400).json({ erro: MSG_CODIGO });
+    }
+    // Saldo zero: conta corrente sem lancamento nenhum no livro-razao.
+    await cx.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente')`, [cliente.id]);
+    await cx.query('DELETE FROM cadastros_pendentes WHERE email = $1', [email]);
+    await cx.query('COMMIT');
+    await registrarAuditoria({
+      clienteId: cliente.id, acao: 'cadastro_concluido', detalhes: { email: mascarar(email) }, ip: req.ip,
+    });
+    return res.status(201).json({ mensagem: 'Conta criada. Entre com seu e-mail e senha.' });
+  } catch (err) {
+    try { await cx.query('ROLLBACK'); } catch { /* ignora */ }
+    console.error('Erro ao concluir cadastro:', err.message);
+    return res.status(500).json({ erro: 'Não foi possível concluir o cadastro.' });
+  } finally {
+    cx.release();
+  }
+});
+
+module.exports = router;

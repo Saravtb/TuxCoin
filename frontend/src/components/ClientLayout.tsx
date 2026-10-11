@@ -5,7 +5,7 @@ import { Menu } from "lucide-react";
 import { api, registrarPerdaDeSessao, type Cliente } from "@/lib/api";
 import { Sidebar } from "@/components/Sidebar";
 
-const PUBLIC_PATHS = ["/"];
+const PUBLIC_PATHS = ["/", "/cadastro"];
 
 interface ClienteContexto {
   cliente: Cliente;

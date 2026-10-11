@@ -50,4 +50,29 @@ const limitarSensiveis = rateLimit({
   message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
 });
 
-module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis };
+// Cadastro: 5 pedidos de codigo por IP por hora (criacao de contas em massa e
+// envio de e-mails para terceiros). Em desenvolvimento os testes podem subir
+// o teto com CADASTRO_MAX_POR_HORA; em producao e sempre 5.
+const MAX_CADASTRO = emDesenvolvimento() && Number(process.env.CADASTRO_MAX_POR_HORA) > 0
+  ? Number(process.env.CADASTRO_MAX_POR_HORA) : 5;
+const limitarCadastro = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: MAX_CADASTRO,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipDoCliente,
+  message: { erro: 'Muitas tentativas de cadastro. Tente novamente mais tarde.' },
+});
+
+// Conclusao do cadastro: cada e-mail ja tem o proprio limite de 5 tentativas
+// de codigo; este e o teto por IP para quem tenta varios e-mails.
+const limitarConclusao = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: emDesenvolvimento() && Number(process.env.CADASTRO_MAX_POR_HORA) > 0 ? Number(process.env.CADASTRO_MAX_POR_HORA) : 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipDoCliente,
+  message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
+});
+
+module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao };

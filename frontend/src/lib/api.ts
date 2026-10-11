@@ -11,6 +11,8 @@ if (typeof window !== "undefined") {
   try { localStorage.removeItem("tuxcoin_token"); } catch { /* sem acesso ao storage */ }
 }
 
+export type RespostaCodigo = { mensagem: string; expiraEmMinutos: number; demo?: boolean; codigoDemo?: string };
+
 export class ErroApi extends Error {
   constructor(mensagem: string, public codigo?: string, public status?: number) {
     super(mensagem);
@@ -160,6 +162,14 @@ export interface ResumoTransacoes {
 }
 
 export const api = {
+  // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
+  cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
+    request<RespostaCodigo>("/cadastro", { method: "POST", body: JSON.stringify({ email, aceiteTermos }) }),
+  cadastroReenviar: (email: string) =>
+    request<RespostaCodigo>("/cadastro/reenviar", { method: "POST", body: JSON.stringify({ email }) }),
+  cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean }) =>
+    request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
+
   login: async (email: string, senha: string) => {
     const r = await request<{ cliente: { id: number; nome: string; email: string }; csrfToken: string }>("/auth/login", {
       method: "POST",

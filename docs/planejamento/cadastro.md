@@ -1,0 +1,53 @@
+# Cadastro básico (roadmap 4.1)
+
+Status: implementado em modo demonstração. A parte de CPF cifrado e MFA obrigatório espera o Key Vault.
+
+## Fluxo
+
+1. `POST /api/cadastro` com e-mail e aceite dos termos. Grava uma linha em `cadastros_pendentes` com o HMAC de um código de 6 dígitos. Ainda não existe cliente.
+2. `POST /api/cadastro/concluir` com e-mail, código, nome e senha. Só aqui nasce o cliente, com conta corrente e saldo zero, e a linha pendente é apagada na mesma transação.
+3. `POST /api/cadastro/reenviar` pede outro código.
+4. A pessoa volta para o login. A conta não entra logada.
+
+## Regras
+
+- **Código:** 6 dígitos, vale 10 minutos, 5 tentativas, uso único. Só o HMAC fica no banco (chave derivada do `JWT_SECRET`).
+- **Reenvio:** 30 segundos entre envios e no máximo 3 por hora por e-mail. Reenvio barrado não troca o código que ainda vale.
+- **Por IP:** 5 pedidos de código por hora. A conclusão tem teto de 20 por 15 minutos por IP.
+- **Anti-enumeração (WB-07):** e-mail já cadastrado recebe a mesma resposta (202, mesma mensagem). No modo demonstração ele recebe um código falso, que falha na conclusão com a mesma mensagem de um código errado. Nenhum passo revela se a conta existe.
+- **E-mail:** normalizado (minúsculo, sem espaços nas pontas) no cadastro, no login, em `/clientes/buscar` e na transferência.
+- **Senha:** 12 caracteres ou mais, até 72 bytes, sem o nome, sem o e-mail, fora de uma lista de senhas comuns, sem sequências (abcdefgh, 12345678) e sem ser só números. A mesma regra vale na troca de senha.
+- **Termos:** `aceite_termos_em` guarda o momento do aceite.
+- **Auditoria:** `cadastro_codigo_enviado`, `cadastro_codigo_reenviado`, `cadastro_codigo_errado`, `cadastro_email_existente`, `cadastro_concluido`. O e-mail aparece mascarado (`a***@dominio`).
+
+## Modo demonstração e produção
+
+Não existe provedor de e-mail real. O cadastro funciona assim:
+
+| Ambiente | Comportamento |
+| --- | --- |
+| Desenvolvimento | Modo demonstração sempre ligado. O código volta na resposta e a tela mostra um aviso. |
+| Produção com `CADASTRO_DEMO=1` | Igual: o código aparece na tela. Serve para a apresentação. |
+| Produção com `EMAIL_PROVIDER=simulado` | O código vai para o provedor simulado (caixa de saída em memória, log sem o código). |
+| Produção sem nenhum dos dois | Cadastro fechado, resposta 503. |
+
+**Limitação:** no modo demonstração o código aparece para quem pediu, então o e-mail não prova nada. Qualquer pessoa cria uma conta com e-mail de terceiros. Isso é aceitável para um projeto de estudo com saldo zero e deve ficar desligado em qualquer uso real.
+
+## Publicação
+
+1. Mergear o PR (o deploy sobe sozinho).
+2. Aplicar a migração 006 pelo SSH do App Service: `cd /home/site/wwwroot && node db/migrar.js`.
+3. Para abrir o cadastro na demonstração: App Settings, `CADASTRO_DEMO=1`, e reiniciar o app.
+4. Para fechar de novo: remover a configuração.
+
+## Fora deste passo
+
+- CPF fictício validado, cifrado e mascarado (precisa da chave no Key Vault).
+- MFA obrigatório depois do cadastro (depende do TOTP).
+- E-mail real (provedor externo).
+- Limpeza periódica de `cadastros_pendentes` vencidos: hoje a linha vencida é sobrescrita no próximo pedido do mesmo e-mail. Falta um script de purga, como o de eventos de risco.
+- Aviso de termos reais: o texto da tela é de projeto de estudo.
+
+## Testes
+
+`backend/test/cadastro.test.js` (10 testes): fluxo completo, e-mail existente, 5 tentativas, expiração, reenvio, validações, 503 sem provedor, e-mail com maiúsculas. Passam com o usuário administrador e com `tuxcoin_app`.

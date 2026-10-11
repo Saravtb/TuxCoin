@@ -179,7 +179,8 @@ const HTTP_POR_CODIGO = {
 // chamada (clique duplo, nova tentativa apos timeout) nao transfere de novo.
 // Gera o comprovante em PDF de forma sincrona, ja no retorno desta chamada.
 router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req, res) => {
-  const { emailDestino, valorCentavos, descricao } = req.body || {};
+  const { valorCentavos, descricao } = req.body || {};
+  const emailDestino = typeof (req.body || {}).emailDestino === 'string' ? req.body.emailDestino.trim().toLowerCase() : (req.body || {}).emailDestino;
   if (typeof emailDestino !== 'string' || !emailDestino || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
     return res.status(400).json({ erro: 'Informe emailDestino e valorCentavos (inteiro > 0).' });
   }
