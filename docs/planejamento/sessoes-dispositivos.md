@@ -50,6 +50,7 @@ Desenho e decisões: `docs/planejamento/roadmap-funcionalidades.md`, item 4.2.
 | `GET /api/auth/dispositivos` | lista os dispositivos da conta |
 | `DELETE /api/auth/dispositivos/:id` | encerra um dispositivo (pede a senha) |
 | `POST /api/auth/sessoes/encerrar-outras` | encerra as demais sessões (pede a senha) |
+| `POST /api/auth/senha` | troca a senha (pede a atual; mínimo 12 caracteres, máximo 72 bytes) e encerra as outras sessões na mesma transação; a atual continua aberta |
 
 ## NODE_ENV
 
@@ -94,5 +95,4 @@ criar nada no Azure.
   (código por e-mail), previsto em 4.7.
 - Falta o aviso para as sessões abertas quando entra um dispositivo novo: hoje
   vai para a central de notificações, mas o front ainda não tem a tela.
-- Trocar de senha ainda não existe. Quando existir, deve chamar
-  `encerrarSessoesDoCliente(clienteId, 'troca_senha')`.
+- A troca de senha existe (`POST /api/auth/senha`) e encerra as outras sessões. Falta o fluxo de recuperação para quem esqueceu a senha (roadmap, 4.7).

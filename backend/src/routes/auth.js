@@ -6,6 +6,7 @@ const { registrarAuditoria } = require('../auditoria');
 const { limitarLogin, limitarSensiveis } = require('../rateLimit');
 const { risco, notificacoes } = require('../contratos');
 const sessao = require('../sessao');
+const { validarSenhaNova } = require('../senha');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -206,6 +207,53 @@ router.post('/sessoes/encerrar-outras', exigirAutenticacao, limitarSensiveis, co
   } catch (err) {
     console.error(err);
     res.status(500).json({ erro: 'Erro ao encerrar as sessoes.' });
+  }
+});
+
+// Troca de senha: pede a atual, grava o hash novo e encerra todas as OUTRAS
+// sessoes na mesma transacao. A sessao de quem trocou continua aberta.
+router.post('/senha', exigirAutenticacao, limitarSensiveis, async (req, res) => {
+  const { senhaAtual, novaSenha } = req.body || {};
+  if (typeof senhaAtual !== 'string' || !senhaAtual) {
+    return res.status(400).json({ erro: 'Confirme sua senha atual.' });
+  }
+  const conexao = await pool.connect();
+  try {
+    const { rows } = await conexao.query('SELECT email, senha_hash FROM clientes WHERE id = $1', [req.cliente.id]);
+    const ok = rows[0] && (await bcrypt.compare(senhaAtual, rows[0].senha_hash));
+    if (!ok) {
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'troca_senha_falhou', ip: req.ip });
+      return res.status(403).json({ erro: 'Senha atual incorreta.', codigo: 'SENHA_INCORRETA' });
+    }
+    const motivo = validarSenhaNova(novaSenha, { atual: senhaAtual, email: rows[0].email });
+    if (motivo) return res.status(400).json({ erro: motivo, codigo: 'SENHA_FRACA' });
+
+    const hash = await bcrypt.hash(novaSenha, 10);
+    let encerradas;
+    try {
+      await conexao.query('BEGIN');
+      await conexao.query('UPDATE clientes SET senha_hash = $2 WHERE id = $1', [req.cliente.id, hash]);
+      encerradas = await sessao.encerrarSessoesDoCliente(
+        req.cliente.id, 'troca_senha', { exceto: req.cliente.sessaoId }, conexao);
+      await conexao.query('COMMIT');
+    } catch (err) {
+      await conexao.query('ROLLBACK').catch(() => {});
+      throw err;
+    }
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'troca_senha', detalhes: { sessoesEncerradas: encerradas }, ip: req.ip,
+    });
+    await notificacoes.enviar(req.cliente.id, {
+      tipo: 'senha_alterada',
+      titulo: 'Sua senha foi alterada',
+      corpo: 'Os outros dispositivos foram desconectados. Se nao foi voce, entre em contato com o suporte.',
+    });
+    return res.json({ ok: true, encerradas });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ erro: 'Erro ao trocar a senha.' });
+  } finally {
+    conexao.release();
   }
 });
 

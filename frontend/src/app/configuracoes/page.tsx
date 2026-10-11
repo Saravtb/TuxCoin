@@ -1,11 +1,14 @@
 "use client";
+import { useState } from "react";
 import { Settings } from "lucide-react";
 import { useCliente } from "@/components/ClientLayout";
 import { ProfileCard } from "@/components/ProfileCard";
 import { DispositivosCard } from "@/components/DispositivosCard";
+import { SenhaCard } from "@/components/SenhaCard";
 
 export default function ConfiguracoesPage() {
   const { cliente, recarregar } = useCliente();
+  const [versao, setVersao] = useState(0);
 
   return (
     <>
@@ -15,12 +18,13 @@ export default function ConfiguracoesPage() {
         </div>
         <div>
           <h2 className="text-xl font-bold text-[#111]">Configurações</h2>
-          <p className="text-sm text-[#888]">Seus dados, a foto do perfil e os dispositivos conectados.</p>
+          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, a senha e os dispositivos conectados.</p>
         </div>
       </div>
 
       <ProfileCard cliente={cliente} onAvatarAtualizado={recarregar} />
-      <DispositivosCard />
+      <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
+      <DispositivosCard key={versao} />
     </>
   );
 }
