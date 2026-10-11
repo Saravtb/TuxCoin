@@ -1,9 +1,32 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 
-const SECRET = process.env.JWT_SECRET || 'dev-secret-troque-isso';
+// Sem fallback: se JWT_SECRET nao existir ou for um valor de exemplo, o app
+// nao sobe. Antes, um segredo conhecido publico no repositorio deixava
+// qualquer pessoa forjar um token de qualquer cliente (WB-02).
+const SECRET = process.env.JWT_SECRET;
+if (!SECRET || SECRET.length < 32 || /troque|dev-secret|changeme/i.test(SECRET)) {
+  throw new Error(
+    'JWT_SECRET ausente, curto (minimo 32 caracteres) ou com valor de exemplo. ' +
+      'Gere um valor aleatorio: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'base64\'))"'
+  );
+}
+
+// Chave separada para os tokens de midia, derivada do mesmo segredo: um
+// token de midia (que viaja na URL) nao vale como sessao, e o contrario
+// tambem nao (WB-04). Nao precisa de uma nova Application Setting.
+const SECRET_MIDIA = crypto.createHmac('sha256', SECRET).update('tuxcoin:midia').digest();
+
+const ALG = 'HS256';
+const ISSUER = 'tuxcoin';
+const AUD_SESSAO = 'tuxcoin:sessao';
+const AUD_MIDIA = 'tuxcoin:midia';
 
 function assinarToken(cliente) {
   return jwt.sign({ id: cliente.id, nome: cliente.nome, email: cliente.email }, SECRET, {
+    algorithm: ALG,
+    issuer: ISSUER,
+    audience: AUD_SESSAO,
     expiresIn: '8h',
   });
 }
@@ -18,7 +41,11 @@ function exigirAutenticacao(req, res, next) {
     return res.status(401).json({ erro: 'Token ausente. Faca login novamente.' });
   }
   try {
-    req.cliente = jwt.verify(token, SECRET);
+    req.cliente = jwt.verify(token, SECRET, {
+      algorithms: [ALG],
+      issuer: ISSUER,
+      audience: AUD_SESSAO,
+    });
     next();
   } catch (err) {
     return res.status(401).json({ erro: 'Token invalido ou expirado.' });
@@ -31,17 +58,20 @@ function exigirAutenticacao(req, res, next) {
 // E o analogo funcional do antigo SAS token, so que verificado pelo
 // proprio backend em vez de pela Storage Account.
 function assinarTokenMidia({ clienteId, container, arquivo }, minutos = 15) {
-  return jwt.sign({ tipo: 'midia', clienteId, container, arquivo }, SECRET, {
+  return jwt.sign({ clienteId, container, arquivo }, SECRET_MIDIA, {
+    algorithm: ALG,
+    issuer: ISSUER,
+    audience: AUD_MIDIA,
     expiresIn: `${minutos}m`,
   });
 }
 
 function verificarTokenMidia(token) {
-  const payload = jwt.verify(token, SECRET);
-  if (payload.tipo !== 'midia') {
-    throw new Error('Token nao e um token de midia valido.');
-  }
-  return payload;
+  return jwt.verify(token, SECRET_MIDIA, {
+    algorithms: [ALG],
+    issuer: ISSUER,
+    audience: AUD_MIDIA,
+  });
 }
 
 module.exports = { assinarToken, exigirAutenticacao, assinarTokenMidia, verificarTokenMidia };

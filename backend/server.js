@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 
 const authRoutes = require('./src/routes/auth');
 const clienteRoutes = require('./src/routes/clientes');
@@ -16,7 +17,45 @@ const app = express();
 // isso req.ip seria sempre o IP do proxy: o rate limit por IP trataria todo
 // mundo como um cliente so e a auditoria gravaria o IP errado.
 app.set('trust proxy', 1);
-app.use(cors({ origin: ['http://localhost:3000', 'https://tuxcoin-app.azurewebsites.net'] }));
+
+// Cabecalhos de seguranca (WB-21). A politica de conteudo (CSP) libera
+// 'unsafe-inline' em script e style porque o export estatico do Next injeta
+// scripts e estilos inline; fora isso tudo fica restrito a mesma origem.
+// frame-ancestors 'none' impede o site de ser embutido em iframe.
+const helmetComCsp = helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      fontSrc: ["'self'", 'data:'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  },
+});
+// A rota de midia devolve PDF e imagem, nao HTML. Uma CSP aqui nao protege
+// nada e pode atrapalhar o visualizador de PDF do navegador, entao so ela
+// fica sem CSP (os demais cabecalhos continuam).
+const helmetSemCsp = helmet({ contentSecurityPolicy: false });
+app.use((req, res, next) =>
+  req.path.startsWith('/api/media/') ? helmetSemCsp(req, res, next) : helmetComCsp(req, res, next)
+);
+
+// CORS (WB-26). Em producao o front e a API sao da mesma origem, entao nao
+// precisa de CORS nenhum. A lista so existe para o desenvolvimento local
+// (front em localhost:3000) e pode ser ampliada pela Application Setting
+// CORS_ORIGINS, separada por virgula, se algum dia houver outra origem.
+const origensCors = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+app.use(cors({ origin: origensCors }));
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
