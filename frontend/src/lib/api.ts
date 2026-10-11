@@ -110,6 +110,15 @@ export interface Dispositivo {
   atual: boolean;
 }
 
+export interface Notificacao {
+  id: string;
+  tipo: string;
+  titulo: string;
+  corpo: string | null;
+  criadaEm: string;
+  lida: boolean;
+}
+
 export interface Cliente {
   id: number;
   nome: string;
@@ -191,6 +200,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ senhaAtual, novaSenha }),
     }),
+
+  notificacoes: (antes?: string) =>
+    request<{ itens: Notificacao[]; naoLidas: number; proximo: string | null }>(
+      `/notificacoes?limite=20${antes ? `&antes=${encodeURIComponent(antes)}` : ""}`
+    ),
+
+  contagemNotificacoes: () => request<{ naoLidas: number }>("/notificacoes/contagem"),
+
+  marcarNotificacaoLida: (id: string) =>
+    request<{ ok: boolean }>(`/notificacoes/${encodeURIComponent(id)}/lida`, { method: "POST" }),
+
+  marcarTodasNotificacoesLidas: () =>
+    request<{ marcadas: number }>("/notificacoes/lidas", { method: "POST" }),
 
   getMe: () => request<Cliente>("/clientes/me"),
 

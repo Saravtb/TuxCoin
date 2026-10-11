@@ -1,18 +1,20 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
-import { Home, ArrowLeftRight, Send, Settings, LogOut } from "lucide-react";
+import { Home, ArrowLeftRight, Send, Bell, Settings, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { label: "Início",         icon: Home,          route: "/dashboard" },
   { label: "Extrato",        icon: ArrowLeftRight, route: "/transferencias" },
   { label: "Transferir",     icon: Send,           route: "/transacoes" },
+  { label: "Notificações",   icon: Bell,           route: "/notificacoes" },
   { label: "Configurações",  icon: Settings,       route: "/configuracoes" },
 ];
 
 interface SidebarProps {
   nomeCliente: string;
   avatarUrl?: string;
+  naoLidas: number;
   onSair: () => void;
   // So valem em tela pequena, onde a sidebar vira um menu deslizante. A
   // partir de md ela fica sempre visivel e estes dois sao ignorados.
@@ -20,7 +22,7 @@ interface SidebarProps {
   onFechar: () => void;
 }
 
-export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: SidebarProps) {
+export function Sidebar({ nomeCliente, avatarUrl, naoLidas, onSair, aberta, onFechar }: SidebarProps) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -63,6 +65,14 @@ export function Sidebar({ nomeCliente, avatarUrl, onSair, aberta, onFechar }: Si
           >
             <Icon size={17} />
             {label}
+            {route === "/notificacoes" && naoLidas > 0 && (
+              <span
+                aria-label={`${naoLidas} não lidas`}
+                className="ml-auto min-w-5 rounded-full bg-[#e3a943] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-black"
+              >
+                {naoLidas > 99 ? "99+" : naoLidas}
+              </span>
+            )}
           </button>
         ))}
       </nav>

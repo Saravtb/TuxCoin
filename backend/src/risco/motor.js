@@ -13,7 +13,7 @@ const { faixaIp } = require('../sessao');
 const TEXTO_AVISO = {
   tipo: 'atividade_incomum',
   titulo: 'Atividade incomum na sua conta',
-  corpo: 'Notamos um acesso ou uma operacao diferente do seu padrao. Se nao foi voce, troque a senha e encerre os dispositivos que voce nao reconhece.',
+  corpo: 'Notamos um acesso ou uma operação diferente do seu padrão. Se não foi você, troque a senha e encerre os dispositivos que você não reconhece.',
 };
 
 // Localizacao arredondada (1 casa decimal, cerca de 11 km): suficiente para

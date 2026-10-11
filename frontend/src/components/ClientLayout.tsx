@@ -10,6 +10,10 @@ const PUBLIC_PATHS = ["/"];
 interface ClienteContexto {
   cliente: Cliente;
   recarregar: () => Promise<void>;
+  // Notificacoes ainda nao lidas (selo do menu). A pagina de notificacoes
+  // chama recarregarNotificacoes depois de marcar como lida.
+  naoLidas: number;
+  recarregarNotificacoes: () => Promise<void>;
 }
 
 const ClienteContext = createContext<ClienteContexto | null>(null);
@@ -27,6 +31,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [naoLidas, setNaoLidas] = useState(0);
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   const sair = useCallback(() => {
@@ -37,6 +42,24 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
     () => api.getMe().then(setCliente).catch(sair),
     [sair]
   );
+
+  // Falha ao contar nao derruba a pagina: o selo so fica como estava.
+  const recarregarNotificacoes = useCallback(
+    () => api.contagemNotificacoes().then((r) => setNaoLidas(r.naoLidas)).catch(() => {}),
+    []
+  );
+
+  // Atualiza o selo ao carregar o cliente, ao trocar de pagina e a cada
+  // minuto enquanto a aba esta visivel.
+  const logado = cliente !== null;
+  useEffect(() => {
+    if (isPublic || !logado) return;
+    recarregarNotificacoes();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") recarregarNotificacoes();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [isPublic, logado, pathname, recarregarNotificacoes]);
 
   useEffect(() => {
     if (isPublic) return;
@@ -83,12 +106,13 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
       <Sidebar
         nomeCliente={cliente.nome}
         avatarUrl={cliente.avatar_url_temporaria}
+        naoLidas={naoLidas}
         onSair={sair}
         aberta={menuAberto}
         onFechar={() => setMenuAberto(false)}
       />
       <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0">
-        <ClienteContext.Provider value={{ cliente, recarregar }}>
+        <ClienteContext.Provider value={{ cliente, recarregar, naoLidas, recarregarNotificacoes }}>
           {children}
         </ClienteContext.Provider>
       </main>
