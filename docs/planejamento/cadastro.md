@@ -40,6 +40,13 @@ Não existe provedor de e-mail real. O cadastro funciona assim:
 3. Para abrir o cadastro na demonstração: App Settings, `CADASTRO_DEMO=1`, e reiniciar o app.
 4. Para fechar de novo: remover a configuração.
 
+## Validação em produção
+
+- Migração 006 aplicada e `CADASTRO_DEMO=1` ligado nas App Settings. O fluxo funcionou no site publicado: código na tela, conta criada com saldo zero.
+- Antes de ligar a configuração, o formulário respondia "O cadastro está indisponível no momento" (503), como previsto.
+- Existe uma conta de teste em produção, `antonio@tuxcoin.com`, criada só para ajustes da documentação e capturas de tela. Tem saldo zero. Remover quando a documentação estiver pronta.
+- Depois das capturas e das apresentações, remover `CADASTRO_DEMO` das App Settings e reiniciar, para o cadastro voltar a ficar fechado.
+
 ## Fora deste passo
 
 - CPF fictício validado, cifrado e mascarado (precisa da chave no Key Vault).

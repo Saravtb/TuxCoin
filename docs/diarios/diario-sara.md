@@ -285,3 +285,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - 10 testes novos, 88 no total, passando com o usuário administrador e com `tuxcoin_app`.
 - Fluxo completo no navegador (dev): criar conta, ver a recusa de senha fraca, criar com senha boa, voltar ao login e entrar com o e-mail em maiúsculas.
+
+### Validação em produção (cadastro)
+
+- Migração 006 aplicada pelo SSH e `CADASTRO_DEMO=1` ligado. Antes disso o formulário respondeu 503, como previsto.
+- Cadastro testado no site publicado com a conta `antonio@tuxcoin.com`, criada só para a documentação (saldo zero, remover depois).
+- Pendências: desligar `CADASTRO_DEMO` fora das apresentações, purga de `cadastros_pendentes` vencidos, CPF cifrado e MFA obrigatório (Key Vault e TOTP).
