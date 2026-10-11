@@ -31,5 +31,11 @@ planejamento e os diários.
 3. Cada pessoa mantém o próprio diário em `diarios/diario-<nome>.md`.
 4. Commits só de documentação levam `[skip ci]` na mensagem, para não
    acionar o deploy.
-5. Ao mover ou renomear um arquivo, procure o nome antigo com
+5. Ninguém publica direto na `main`. Toda mudança vai numa branch e entra
+   por Pull Request, com outra pessoa olhando antes do merge. Tudo que cai
+   na `main` publica em produção no Azure pelo deploy automático, então um
+   push sem revisão pode derrubar o site ou subir algo errado. Mudança só
+   de documentação entra por PR com `[skip ci]` e pode ser mergeada sem
+   esperar revisão.
+6. Ao mover ou renomear um arquivo, procure o nome antigo com
    `git grep "nome-antigo"` e corrija os links.
