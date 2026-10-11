@@ -15,8 +15,19 @@ test.before(async () => {
   const { migrar } = require('../db/migrar');
   c = new Client({ connectionString: ADMIN }); await c.connect(); await migrar(c);
   ({ remover } = require('../db/removerConta'));
+  // Reproduz a producao: logs_auditoria e append-only no banco. So vale para as
+  // linhas marcadas por este teste, para nao atrapalhar os outros arquivos.
+  await c.query(`CREATE OR REPLACE FUNCTION teste_log_append_only() RETURNS trigger AS $$
+    BEGIN RAISE EXCEPTION 'logs_auditoria e append-only (% bloqueado)', TG_OP; END; $$ LANGUAGE plpgsql`);
+  await c.query('DROP TRIGGER IF EXISTS teste_log_append_only ON logs_auditoria');
+  await c.query(`CREATE TRIGGER teste_log_append_only BEFORE UPDATE OR DELETE ON logs_auditoria
+    FOR EACH ROW WHEN (OLD.detalhes ->> 'append_only_teste' = 'true') EXECUTE FUNCTION teste_log_append_only()`);
 });
-test.after(async () => { if (c) await c.end(); });
+test.after(async () => {
+  if (!c) return;
+  await c.query('DROP TRIGGER IF EXISTS teste_log_append_only ON logs_auditoria');
+  await c.end();
+});
 
 async function conta({ termos = true } = {}) {
   const email = `r${crypto.randomUUID()}@tuxcoin.test`;
@@ -25,7 +36,7 @@ async function conta({ termos = true } = {}) {
     [email, await bcrypt.hash('x', 4), termos ? new Date() : null]);
   const { rows: [k] } = await c.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'C') RETURNING id`, [cli.id]);
   await c.query(`INSERT INTO notificacoes (cliente_id, tipo, titulo, corpo) VALUES ($1, 'teste', 'a', 'b')`, [cli.id]);
-  await c.query(`INSERT INTO logs_auditoria (cliente_id, acao) VALUES ($1, 'login')`, [cli.id]);
+  await c.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes) VALUES ($1, 'login', '{"append_only_teste": true}')`, [cli.id]);
   return { email, id: cli.id, contaId: k.id };
 }
 
@@ -37,16 +48,24 @@ test('simulacao nao apaga nada', { skip: pular }, async () => {
   assert.equal((await c.query('SELECT 1 FROM contas WHERE id = $1', [a.contaId])).rowCount, 1);
 });
 
-test('confirmar apaga a conta e mantem a auditoria sem o vinculo', { skip: pular }, async () => {
+test('confirmar anonimiza o cliente, apaga o resto e preserva a auditoria', { skip: pular }, async () => {
   const a = await conta();
   const r = await remover(c, a.email, true);
   assert.equal(r.aplicado, true);
-  for (const [t, col] of [['clientes', 'id'], ['contas', 'cliente_id'], ['notificacoes', 'cliente_id']]) {
+  for (const [t, col] of [['contas', 'cliente_id'], ['notificacoes', 'cliente_id']]) {
     assert.equal((await c.query(`SELECT 1 FROM ${t} WHERE ${col} = $1`, [a.id])).rowCount, 0, t);
   }
-  assert.equal(r.contagem.logs_auditoria_desvinculados, 1);
-  const { rows } = await c.query(`SELECT detalhes FROM logs_auditoria WHERE acao = 'conta_removida' ORDER BY id DESC LIMIT 1`);
+  const { rows: [cli] } = await c.query('SELECT nome, email, senha_hash FROM clientes WHERE id = $1', [a.id]);
+  assert.equal(cli.nome, 'Conta removida');
+  assert.notEqual(cli.email, a.email);
+  assert.equal(cli.senha_hash, '!removida');
+  // A linha antiga da auditoria continua apontando para o cliente.
+  assert.equal((await c.query(`SELECT 1 FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'login'`, [a.id])).rowCount, 1);
+  const { rows } = await c.query(`SELECT detalhes FROM logs_auditoria WHERE acao = 'conta_removida' AND cliente_id = $1`, [a.id]);
+  assert.equal(rows.length, 1);
   assert.ok(!JSON.stringify(rows[0].detalhes).includes(a.email), 'e-mail nao fica inteiro no log');
+  // O e-mail original fica livre e a conta nao entra mais.
+  assert.equal((await c.query('SELECT 1 FROM clientes WHERE email = $1', [a.email])).rowCount, 0);
 });
 
 test('recusa conta sem aceite de termos (seed)', { skip: pular }, async () => {

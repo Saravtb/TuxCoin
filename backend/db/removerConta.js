@@ -1,10 +1,12 @@
-// Remove uma conta criada pelo cadastro (uso: contas de teste):
+// Encerra uma conta criada pelo cadastro (uso: contas de teste):
 //   npm run conta:remover -- <email>              (so mostra o que seria apagado)
 //   npm run conta:remover -- <email> --confirmar  (apaga)
 // Recusa contas do seed (sem aceite de termos) e contas com movimentacao no
-// livro-razao, que e imutavel. A auditoria e mantida: as linhas de
-// logs_auditoria perdem so o vinculo com o cliente (cliente_id vira NULL) e
-// um registro "conta_removida" fica gravado. Rodar com o administrador.
+// livro-razao, que e imutavel. A tabela logs_auditoria e append-only no banco
+// (UPDATE e DELETE bloqueados), entao o cliente nao pode ser apagado: a linha
+// fica ANONIMIZADA (nome e e-mail trocados, senha inutilizada) e o resto dos
+// dados dele e apagado. Um registro "conta_removida" fica gravado. Rodar com o
+// administrador.
 require('dotenv').config();
 const { Client } = require('pg');
 const { configCliente } = require('./migrar');
@@ -40,14 +42,17 @@ async function remover(c, email, confirmar) {
       const r = await c.query(`DELETE FROM ${t} WHERE ${onde}`, [cli.id]);
       contagem[t] = r.rowCount;
     }
-    const aud = await c.query('UPDATE logs_auditoria SET cliente_id = NULL WHERE cliente_id = $1', [cli.id]);
-    contagem.logs_auditoria_desvinculados = aud.rowCount;
-    await c.query('DELETE FROM clientes WHERE id = $1', [cli.id]);
-    contagem.clientes = 1;
+    // Anonimiza em vez de apagar: a auditoria continua apontando para a linha.
+    // Hash que nenhuma senha gera, para a conta nao ser mais acessivel.
+    await c.query(
+      `UPDATE clientes SET nome = 'Conta removida', email = $2, senha_hash = '!removida', avatar_url = NULL
+        WHERE id = $1`,
+      [cli.id, `removida-${cli.id}@removida.invalid`]);
+    contagem.clientes_anonimizados = 1;
     const [local, dominio] = email.split('@');
     await c.query(
-      `INSERT INTO logs_auditoria (acao, detalhes) VALUES ('conta_removida', $1)`,
-      [JSON.stringify({ email: `${local.slice(0, 1)}***@${dominio}`, clienteId: cli.id })]);
+      `INSERT INTO logs_auditoria (cliente_id, acao, detalhes) VALUES ($1, 'conta_removida', $2)`,
+      [cli.id, JSON.stringify({ email: `${local.slice(0, 1)}***@${dominio}` })]);
     if (!confirmar) { await c.query('ROLLBACK'); return { aplicado: false, contagem }; }
     await c.query('COMMIT');
     return { aplicado: true, contagem };
@@ -68,7 +73,7 @@ if (require.main === module) {
     await c.connect();
     try {
       const r = await remover(c, email, args.includes('--confirmar'));
-      console.log(r.aplicado ? 'Conta removida.' : 'Simulacao (nada foi apagado). Use --confirmar para apagar.');
+      console.log(r.aplicado ? 'Conta encerrada (cliente anonimizado).' : 'Simulacao (nada foi apagado). Use --confirmar para apagar.');
       console.log(r.contagem);
     } finally {
       await c.end();

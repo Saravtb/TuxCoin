@@ -47,13 +47,14 @@ Não existe provedor de e-mail real. O cadastro funciona assim:
 - Existe uma conta de teste em produção, `antonio@tuxcoin.com`, criada só para ajustes da documentação e capturas de tela. Tem saldo zero. Remover quando a documentação estiver pronta.
 - Depois das capturas e das apresentações, remover `CADASTRO_DEMO` das App Settings e reiniciar, para o cadastro voltar a ficar fechado.
 
-## Remover uma conta de teste
+## Encerrar uma conta de teste
 
-`npm run conta:remover -- <email>` mostra o que seria apagado (nada é alterado). Com `--confirmar` apaga. Roda com o usuário administrador, pelo SSH do App Service, em `/home/site/wwwroot`.
+`npm run conta:remover -- <email>` mostra o que seria alterado (nada é gravado). Com `--confirmar` aplica. Roda com o usuário administrador, pelo SSH do App Service, em `/home/site/wwwroot`.
 
 - Recusa contas do seed (sem aceite de termos) e contas com movimentação no livro-razão, que é imutável.
-- Apaga sessões, dispositivos, notificações, eventos de risco, a conta e o cliente.
-- A auditoria fica: as linhas perdem só o vínculo com o cliente e um registro `conta_removida` é gravado, com o e-mail mascarado.
+- Apaga sessões, dispositivos, notificações, eventos de risco e a conta corrente.
+- **O cliente não é apagado, é anonimizado** (nome "Conta removida", e-mail `removida-<id>@removida.invalid`, senha inutilizável). Motivo: `logs_auditoria` é append-only no banco de produção (UPDATE e DELETE bloqueados), então as linhas de auditoria precisam continuar apontando para o cliente. O e-mail original fica livre para novo cadastro.
+- Grava um registro `conta_removida` com o e-mail mascarado.
 
 ## Fora deste passo
 
