@@ -204,3 +204,32 @@ Fechar uma lacuna das sessões: quando a senha muda, os outros dispositivos prec
 - Key Vault e troca da `DATABASE_URL` para `tuxcoin_app` (fecha o WB-19).
 - MFA adaptativo e motor de risco (4.3), ou o cadastro (4.1).
 - Conferir no Portal as condições do alerta de orçamento.
+
+## 11/10/2026: Motor de risco em modo observação
+
+### Objetivo
+
+Começar o 4.3 do roadmap pela parte que não depende de segundo fator: um motor que pontua cada login e cada transferência e registra o que decidiria, sem bloquear ninguém.
+
+### O que foi feito, com o motor e o motivo
+
+- **Motor** (PR #14): 13 sinais medidos no servidor, soma em faixas (permite, segundo fator, nega) e uma regra dura para quem trocou a senha nas últimas 24 horas e tenta uma transferência de R$ 1.000 ou mais. Em observação, a decisão devolvida é sempre "permitir" e a que teria sido tomada fica registrada. Quando a decisão sombra seria "negar", o cliente recebe um aviso de atividade incomum, sem pontuação no texto.
+- **Banco:** migração 005 (`eventos_risco`), aplicada pelo SSH depois do deploy. Relatório com `npm run risco:relatorio` e retenção de 90 dias com `npm run risco:purgar`.
+- **Teste no site publicado:** um login normal e uma transferência deram zero pontos. Uma janela anônima apareceu como `dispositivo_novo` na faixa de segundo fator. O login funcionou, como esperado em observação.
+
+### Problemas encontrados no caminho
+
+- Um teste de integração falhou só com o usuário de privilégio mínimo. A causa era isolamento: o banco de teste tinha falhas de login recentes do mesmo IP, e o motor as leu, corretamente, como força bruta. O teste agora limpa essas linhas antes.
+
+### Limitações (o que isso não prova)
+
+- Sem fingerprint do navegador, listas de Tor e datacenter, honeypot nem geolocalização real, então a viagem impossível só funciona nos testes.
+- Sem segundo fator, a faixa "pede MFA" não tem o que pedir. Por isso a imposição continua desligada.
+- Os pesos são de partida e ainda não foram calibrados com uso real.
+
+### Próximos passos
+
+- Criar o Key Vault. Ele destrava o TOTP (a chave que cifra o segredo ficará lá), a troca da `DATABASE_URL` para `tuxcoin_app` (WB-19) e a identidade gerenciada (WB-18).
+- Parte 2 do 4.3: TOTP, códigos de recuperação e step-up, depois do Key Vault.
+- Tela de notificações no front.
+- Usar o app por alguns dias e rodar o relatório para calibrar os pesos.
