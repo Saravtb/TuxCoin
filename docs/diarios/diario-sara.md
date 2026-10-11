@@ -233,3 +233,32 @@ Começar o 4.3 do roadmap pela parte que não depende de segundo fator: um motor
 - Parte 2 do 4.3: TOTP, códigos de recuperação e step-up, depois do Key Vault.
 - Tela de notificações no front.
 - Usar o app por alguns dias e rodar o relatório para calibrar os pesos.
+
+## 11/10/2026: Tela de notificações
+
+### Objetivo
+
+Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada, dispositivo novo, atividade incomum, sessão encerrada por segurança), que até então ninguém via.
+
+### O que foi feito, com o motivo
+
+- **API** (PR #16): lista com paginação por cursor, contador, marcar uma e marcar todas como lidas. Toda consulta filtra pelo cliente da sessão, e marcar a notificação de outro cliente responde 404, igual a uma que não existe.
+- **Tela** `/notificacoes`: ícone por tipo, avisos de segurança em vermelho, "Ver mais antigas" e "Marcar todas como lidas". Selo de não lidas no menu, atualizado ao carregar, ao trocar de página e a cada minuto com a aba visível.
+- **Textos com acento:** os avisos novos saem com acento. Os que já estavam no banco continuam sem, porque não foram reescritos.
+- **Teste no site publicado:** a tela mostrou os avisos de senha alterada e de dispositivo novo gerados nos testes anteriores, com o selo em 6.
+
+### Problemas encontrados no caminho
+
+- O teste automatizado falhou na primeira vez porque o próprio login gera um aviso de dispositivo novo, que o teste não previa. O teste agora o descarta.
+- O ESLint recusou chamar `setState` de forma síncrona dentro de um efeito. A função de carregar passou a mudar o estado só depois da resposta.
+
+### Limitações (o que isso não prova)
+
+- O selo só atualiza a cada minuto. Um aviso novo não aparece na hora para quem está com o app aberto.
+- Não há envio por e-mail, só a central dentro do app.
+
+### Próximos passos
+
+- Cadastro de cliente (4.1).
+- Key Vault, que destrava o TOTP, a troca para o usuário `tuxcoin_app` (WB-19) e a identidade gerenciada (WB-18).
+- Apagar pelo GitHub as branches já mergeadas.
