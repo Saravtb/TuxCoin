@@ -15,9 +15,9 @@ tempo com um item de produto.
    `helmet` para headers de segurança padrão (CSP incluso — mitiga em parte
    o risco de token JWT em `localStorage`, ver observação mais abaixo).
 2. **Fluxo de cadastro de cliente** (hoje só existe seed manual,
-   `backend/db/seed.js`). Incluir: validação de força de senha no servidor
-   (hoje não existe nenhuma), confirmação de senha e validação de formato de
-   email no formulário, e um checkbox simples de consentimento (exercício de
+   `backend/db/seed.js`). Incluir: reaproveitar a política de senha de
+   `backend/src/senha.js` (já usada na troca de senha), confirmação de senha e
+   validação de formato de email no formulário, e um checkbox simples de consentimento (exercício de
    LGPD, não precisa ser jurídico de verdade).
 3. **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
    destinatário por email (hoje previsível, `nome@tuxcoin.test`) na rota
@@ -84,6 +84,8 @@ tempo com um item de produto.
 15. **Fluxo de "esqueci minha senha"** (pode ser simulado, sem email de
     verdade) — hoje nem existia porque não havia cadastro; com cadastro
     chegando, alguém vai esquecer senha de teste.
+    A troca de senha com a senha atual já existe (10/10/2026); falta só a
+    recuperação para quem esqueceu.
 
 ## Decisões a documentar explicitamente (não são lacunas, são escolhas conscientes)
 

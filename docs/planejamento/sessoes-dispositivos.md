@@ -34,6 +34,9 @@ Desenho e decisões: `docs/planejamento/roadmap-funcionalidades.md`, item 4.2.
   precisa ser o próprio site; e toda requisição que altera dados precisa do
   cabeçalho `X-CSRF-Token`, que é um HMAC do id da sessão. O front guarda esse
   token só em memória e o recupera em `GET /api/auth/sessao`.
+  Abas do mesmo navegador dividem os cookies: se outra aba entrar de novo, a
+  sessão muda e o token em memória fica velho. Ao receber 403 com código
+  `CSRF`, o front busca o token atual e repete a requisição uma vez.
 - **Timing do login (WB-06):** quando o e-mail não existe, o servidor compara
   com um hash falso, para o tempo de resposta não revelar a conta.
 - **LGPD:** do IP só a faixa (/24 ou /64) é guardada. O navegador vira um nome
