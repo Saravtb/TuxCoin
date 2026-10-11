@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Search, CheckCircle, FileText, ArrowRight, Send, Zap, Clock, ChevronRight } from "lucide-react";
 import { api, type Transacao } from "@/lib/api";
 import { formatarReais } from "@/lib/utils";
@@ -61,6 +61,7 @@ export default function TransferirPage() {
   const [erroBusca, setErroBusca]       = useState("");
   const [valor, setValor]               = useState("");
   const [transferindo, setTransferindo] = useState(false);
+  const intencao = useRef<{ chave: string; email: string; centavos: number } | null>(null);
   const [erroTransf, setErroTransf]     = useState("");
   const [resultado, setResultado]       = useState<Resultado | null>(null);
   const [valorEnviado, setValorEnviado] = useState(0);
@@ -99,7 +100,14 @@ export default function TransferirPage() {
     setErroTransf("");
     try {
       const centavos = Math.round(valorReais * 100);
-      const res = await api.transferir(email.trim(), centavos);
+      // Mesma chave enquanto for a mesma transferencia (destino e valor): se a
+      // resposta se perder e o usuario tentar de novo, o servidor nao duplica.
+      const alvo = email.trim();
+      if (!intencao.current || intencao.current.email !== alvo || intencao.current.centavos !== centavos) {
+        intencao.current = { chave: crypto.randomUUID(), email: alvo, centavos };
+      }
+      const res = await api.transferir(alvo, centavos, intencao.current.chave);
+      intencao.current = null;
       setResultado(res);
       setValorEnviado(centavos);
       setEtapa("sucesso");
@@ -113,6 +121,7 @@ export default function TransferirPage() {
   function nova() {
     setEtapa("busca"); setEmail(""); setValor("");
     setDestinatario(null); setResultado(null);
+    intencao.current = null;
     setErroBusca(""); setErroTransf("");
   }
 

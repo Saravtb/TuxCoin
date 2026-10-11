@@ -93,9 +93,14 @@ export const api = {
   getResumo: (desde?: string) =>
     request<ResumoTransacoes>(`/transacoes/resumo${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`),
 
-  transferir: (emailDestino: string, valorCentavos: number) =>
+  // A chave de idempotencia identifica UMA intencao do usuario: repetir a
+  // chamada com a mesma chave (clique duplo, nova tentativa apos timeout)
+  // nao transfere duas vezes. Quem chama deve reaproveitar a chave ao tentar
+  // de novo a mesma transferencia.
+  transferir: (emailDestino: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
     request<{ comprovante_url_temporaria?: string }>("/transacoes/transferir", {
       method: "POST",
+      headers: { "Idempotency-Key": chaveIdempotencia },
       body: JSON.stringify({ emailDestino, valorCentavos }),
     }),
 

@@ -1,10 +1,10 @@
 // Popula o banco com os 5 clientes ficticios e um deposito inicial de cada.
 // Uso: npm run seed  (depois de ter DATABASE_URL configurado)
 require('dotenv').config();
-const fs = require('fs');
-const path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../src/db');
+const { moverSaldo } = require('../src/ledger');
+const { migrar } = require('./migrar');
 
 const CLIENTES = [
   { nome: 'Sara Antunes', email: 'sara@tuxcoin.test', senha: 'tuxcoin123' },
@@ -15,40 +15,47 @@ const CLIENTES = [
 ];
 
 async function main() {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-    await client.query(schema);
+  // Schema base e migracoes (idempotentes) antes de popular.
+  const admin = await pool.connect();
+  try { await migrar(admin); } finally { admin.release(); }
 
+  const { rows: [tes] } = await pool.query(
+    `SELECT id FROM contas WHERE tipo = 'sistema' AND nome = 'Tesouraria'`);
+  const depositoInicial = 100000; // R$ 1.000,00 de saldo inicial para demonstracao
+
+  try {
     for (const c of CLIENTES) {
       const hash = await bcrypt.hash(c.senha, 10);
-      const depositoInicial = 100000; // R$ 1.000,00 de saldo inicial para demonstracao
-      const res = await client.query(
-        `INSERT INTO clientes (nome, email, senha_hash, saldo_centavos)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (email) DO NOTHING
-         RETURNING id`,
-        [c.nome, c.email, hash, depositoInicial]
-      );
-      if (res.rows[0]) {
-        await client.query(
-          `INSERT INTO transacoes (cliente_id, tipo, valor_centavos, saldo_apos_centavos, descricao)
-           VALUES ($1, 'deposito', $2, $2, 'Deposito inicial de boas-vindas')`,
-          [res.rows[0].id, depositoInicial]
-        );
-      }
+      const res = await pool.query(
+        `INSERT INTO clientes (nome, email, senha_hash) VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO NOTHING RETURNING id`, [c.nome, c.email, hash]);
+      if (!res.rows[0]) continue; // ja existia: nao mexe em saldo
+      const clienteId = res.rows[0].id;
+      const { rows: [conta] } = await pool.query(
+        `INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente') RETURNING id`,
+        [clienteId]);
+      // Saldo inicial pelo caminho oficial: tesouraria -> conta, no livro-razao.
+      const r = await moverSaldo({
+        origemContaId: Number(tes.id), destinoContaId: Number(conta.id),
+        valorCentavos: depositoInicial, tipo: 'saldo_inicial',
+      }, {
+        interno: true,
+        auditoria: async () => {},
+        dentroDaTransacao: async (cx, { operacaoId, saldoDestinoApos }) => {
+          await cx.query(
+            `INSERT INTO transacoes (cliente_id, tipo, valor_centavos, saldo_apos_centavos, descricao, operacao_id)
+             VALUES ($1, 'deposito', $2, $3, 'Deposito inicial de boas-vindas', $4)`,
+            [clienteId, depositoInicial, saldoDestinoApos, operacaoId]);
+        },
+      });
+      void r;
     }
-
-    await client.query('COMMIT');
     console.log('Seed concluido: 5 clientes prontos.');
     console.log('Login de teste: sara@tuxcoin.test / tuxcoin123 (e assim para os demais).');
   } catch (err) {
-    await client.query('ROLLBACK');
     console.error('Erro no seed:', err);
     process.exitCode = 1;
   } finally {
-    client.release();
     await pool.end();
   }
 }

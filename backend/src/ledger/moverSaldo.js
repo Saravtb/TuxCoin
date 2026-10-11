@@ -84,6 +84,7 @@ async function moverSaldo(args, opts = {}) {
     const hash = hashRequisicao(args);
     const c = await pool.connect();
     let resultado;
+    let extra;
     try {
       await c.query('BEGIN');
 
@@ -160,6 +161,11 @@ async function moverSaldo(args, opts = {}) {
       }
 
       resultado = { operacaoId, valorCentavos, tipo, saldoOrigemApos: novoOrigem };
+      // Gancho para gravar dados da propria funcionalidade (ex.: linhas do
+      // extrato) na MESMA transacao do dinheiro: ou tudo vale, ou nada.
+      if (opts.dentroDaTransacao) {
+        extra = await opts.dentroDaTransacao(c, { operacaoId, origem, destino, saldoOrigemApos: novoOrigem, saldoDestinoApos: novoDestino });
+      }
       await c.query(
         `UPDATE operacoes SET estado = 'concluida', resposta = $2, atualizada_em = now() WHERE id = $1`,
         [operacaoId, JSON.stringify(resultado)]);
@@ -179,7 +185,7 @@ async function moverSaldo(args, opts = {}) {
       detalhes: { operacaoId: resultado.operacaoId, tipo, valorCentavos, origemContaId, destinoContaId },
       ip: opts.ip || null,
     });
-    return { ...resultado, repetida: false };
+    return { ...resultado, repetida: false, extra };
   } catch (err) {
     if (err instanceof ErroMover) {
       await auditar(opts, {

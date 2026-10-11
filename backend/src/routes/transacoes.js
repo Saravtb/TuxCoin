@@ -5,6 +5,7 @@ const { registrarAuditoria } = require('../auditoria');
 const { gerarComprovantePDF } = require('../comprovante');
 const blob = require('../blob');
 const { limitarTransferencias } = require('../rateLimit');
+const { moverSaldo, ErroMover } = require('../ledger');
 
 const router = express.Router();
 
@@ -149,85 +150,121 @@ router.get('/:id/comprovante', exigirAutenticacao, async (req, res) => {
   }
 });
 
+// Texto livre aparece no extrato de OUTRA pessoa (WB-12): so texto simples,
+// sem caracteres de controle, com tamanho maximo.
+function limparDescricao(valor) {
+  if (valor === undefined || valor === null || valor === '') return { ok: true, texto: null };
+  if (typeof valor !== 'string') return { ok: false };
+  const texto = valor.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (texto.length > 140) return { ok: false };
+  return { ok: true, texto: texto || null };
+}
+
+const HTTP_POR_CODIGO = {
+  VALOR_INVALIDO: [400, 'Informe um valor valido.'],
+  LIMITE_OPERACAO: [400, 'Valor acima do limite por transferencia.'],
+  LIMITE_DIARIO: [400, 'Limite diario de transferencias atingido.'],
+  SALDO_INSUFICIENTE: [400, 'Saldo insuficiente.'],
+  CHAVE_INVALIDA: [400, 'Requisicao sem chave de idempotencia valida. Recarregue a pagina e tente de novo.'],
+  IDEMPOTENCIA_CONFLITO: [409, 'Esta tentativa ja foi usada com outros dados. Recarregue a pagina.'],
+  CONTA_INVALIDA: [404, 'Cliente de destino nao encontrado.'],
+  STEPUP_NECESSARIO: [403, 'Confirmacao adicional necessaria.'],
+  RISCO_NEGADO: [403, 'Operacao nao autorizada.'],
+};
+
 // Transferencia entre dois clientes da propria plataforma (Pix simulado).
-// Gera o comprovante em PDF de forma sincrona, ja no retorno desta
-// chamada, como decidido pela equipe.
+// O dinheiro so se move por moverSaldo (livro-razao, idempotencia, limites).
+// O cabecalho Idempotency-Key identifica UMA intencao do usuario: repetir a
+// chamada (clique duplo, nova tentativa apos timeout) nao transfere de novo.
+// Gera o comprovante em PDF de forma sincrona, ja no retorno desta chamada.
 router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req, res) => {
   const { emailDestino, valorCentavos, descricao } = req.body || {};
-  const valor = paraInteiro(valorCentavos);
-  if (!emailDestino || !Number.isFinite(valor) || valor <= 0) {
-    return res.status(400).json({ erro: 'Informe emailDestino e valorCentavos (> 0).' });
+  if (typeof emailDestino !== 'string' || !emailDestino || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
+    return res.status(400).json({ erro: 'Informe emailDestino e valorCentavos (inteiro > 0).' });
   }
+  const desc = limparDescricao(descricao);
+  if (!desc.ok) return res.status(400).json({ erro: 'Descricao invalida (texto de ate 140 caracteres).' });
 
-  const client = await pool.connect();
-  let transacaoOrigem;
+  const chave = req.get('Idempotency-Key');
+
   let origem;
   let destino;
+  let contaOrigem;
+  let contaDestino;
   try {
-    await client.query('BEGIN');
-
-    const origemRes = await client.query('SELECT * FROM clientes WHERE id = $1 FOR UPDATE', [
-      req.cliente.id,
-    ]);
-    origem = origemRes.rows[0];
-
-    const destinoRes = await client.query(
-      'SELECT * FROM clientes WHERE email = $1 FOR UPDATE',
-      [emailDestino]
-    );
-    destino = destinoRes.rows[0];
-
-    if (!destino) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
-    }
-    if (destino.id === origem.id) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ erro: 'Nao e possivel transferir para si mesmo.' });
-    }
-
-    const saldoOrigemAtual = paraInteiro(origem.saldo_centavos);
-    const saldoDestinoAtual = paraInteiro(destino.saldo_centavos);
-
-    if (saldoOrigemAtual < valor) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ erro: 'Saldo insuficiente.' });
-    }
-
-    const novoSaldoOrigem = saldoOrigemAtual - valor;
-    const novoSaldoDestino = saldoDestinoAtual + valor;
-
-    await client.query('UPDATE clientes SET saldo_centavos = $1 WHERE id = $2', [
-      novoSaldoOrigem,
-      origem.id,
-    ]);
-    await client.query('UPDATE clientes SET saldo_centavos = $1 WHERE id = $2', [
-      novoSaldoDestino,
-      destino.id,
-    ]);
-
-    const origemTxRes = await client.query(
-      `INSERT INTO transacoes (cliente_id, cliente_destino_id, tipo, valor_centavos, saldo_apos_centavos, descricao)
-       VALUES ($1, $2, 'transferencia_enviada', $3, $4, $5)
-       RETURNING *`,
-      [origem.id, destino.id, valor, novoSaldoOrigem, descricao || `Transferencia para ${destino.nome}`]
-    );
-    transacaoOrigem = origemTxRes.rows[0];
-
-    await client.query(
-      `INSERT INTO transacoes (cliente_id, cliente_destino_id, tipo, valor_centavos, saldo_apos_centavos, descricao)
-       VALUES ($1, $2, 'transferencia_recebida', $3, $4, $5)`,
-      [destino.id, origem.id, valor, novoSaldoDestino, descricao || `Transferencia de ${origem.nome}`]
-    );
-
-    await client.query('COMMIT');
+    const clientes = await pool.query(
+      `SELECT c.*, k.id AS conta_id FROM clientes c
+         JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
+        WHERE c.id = $1 OR c.email = $2`, [req.cliente.id, emailDestino]);
+    origem = clientes.rows.find((c) => c.id === req.cliente.id);
+    destino = clientes.rows.find((c) => c.email === emailDestino);
   } catch (err) {
-    await client.query('ROLLBACK');
     console.error(err);
     return res.status(500).json({ erro: 'Erro ao processar transferencia.' });
-  } finally {
-    client.release();
   }
+  if (!origem) return res.status(404).json({ erro: 'Cliente de origem sem conta.' });
+  if (!destino) return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
+  if (destino.id === origem.id) {
+    return res.status(400).json({ erro: 'Nao e possivel transferir para si mesmo.' });
+  }
+  contaOrigem = Number(origem.conta_id);
+  contaDestino = Number(destino.conta_id);
+
+  let resultado;
+  try {
+    resultado = await moverSaldo({
+      origemContaId: contaOrigem,
+      destinoContaId: contaDestino,
+      valorCentavos,
+      tipo: 'transferencia',
+      clienteId: origem.id,
+      chaveIdempotencia: chave,
+    }, {
+      ip: req.ip,
+      // As duas linhas do extrato entram na mesma transacao do dinheiro.
+      dentroDaTransacao: async (c, { operacaoId, saldoOrigemApos, saldoDestinoApos }) => {
+        const enviada = await c.query(
+          `INSERT INTO transacoes (cliente_id, cliente_destino_id, tipo, valor_centavos, saldo_apos_centavos, descricao, operacao_id)
+           VALUES ($1, $2, 'transferencia_enviada', $3, $4, $5, $6) RETURNING *`,
+          [origem.id, destino.id, valorCentavos, saldoOrigemApos, desc.texto || `Transferencia para ${destino.nome}`, operacaoId]);
+        await c.query(
+          `INSERT INTO transacoes (cliente_id, cliente_destino_id, tipo, valor_centavos, saldo_apos_centavos, descricao, operacao_id)
+           VALUES ($1, $2, 'transferencia_recebida', $3, $4, $5, $6)`,
+          [destino.id, origem.id, valorCentavos, saldoDestinoApos, desc.texto || `Transferencia de ${origem.nome}`, operacaoId]);
+        return { transacaoOrigem: enviada.rows[0] };
+      },
+    });
+  } catch (err) {
+    if (err instanceof ErroMover && HTTP_POR_CODIGO[err.codigo]) {
+      const [status, erro] = HTTP_POR_CODIGO[err.codigo];
+      return res.status(status).json({ erro });
+    }
+    console.error(err);
+    return res.status(500).json({ erro: 'Erro ao processar transferencia.' });
+  }
+
+  // Repeticao da mesma tentativa: devolve o resultado ja gravado, sem
+  // gerar outro comprovante nem outra auditoria de transferencia.
+  if (resultado.repetida) {
+    const { rows } = await pool.query(
+      `SELECT id, comprovante_url FROM transacoes
+        WHERE operacao_id = $1 AND cliente_id = $2 AND tipo = 'transferencia_enviada'`,
+      [resultado.operacaoId, origem.id]);
+    const tx = rows[0];
+    let url = null;
+    if (tx && tx.comprovante_url) {
+      url = `/api/media/${assinarTokenMidia({
+        clienteId: origem.id, container: blob.CONTAINERS.COMPROVANTES, arquivo: tx.comprovante_url })}`;
+    }
+    return res.status(200).json({
+      saldo_centavos: resultado.saldoOrigemApos,
+      transacaoId: tx ? tx.id : null,
+      comprovante_url_temporaria: url,
+      repetida: true,
+    });
+  }
+
+  const transacaoOrigem = resultado.extra.transacaoOrigem;
 
   // Comprovante e gerado depois do commit: se a geracao/upload falhar, a
   // transferencia em si ja esta valida e persistida (nao vale a pena
@@ -254,12 +291,12 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
   await registrarAuditoria({
     clienteId: origem.id,
     acao: 'transferencia',
-    detalhes: { transacaoId: transacaoOrigem.id, destinoId: destino.id, valorCentavos: valor },
+    detalhes: { transacaoId: transacaoOrigem.id, operacaoId: resultado.operacaoId, destinoId: destino.id, valorCentavos },
     ip: req.ip,
   });
 
   res.status(201).json({
-    saldo_centavos: paraInteiro(origem.saldo_centavos) - valor,
+    saldo_centavos: resultado.saldoOrigemApos,
     transacaoId: transacaoOrigem.id,
     comprovante_url_temporaria: comprovanteUrlTemporaria,
   });

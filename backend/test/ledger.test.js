@@ -219,3 +219,15 @@ test('lancamentos sao imutaveis para a aplicacao', { skip: pular }, async () => 
   await assert.rejects(app.query('UPDATE lancamentos SET valor_centavos = 1'));
   await assert.rejects(app.query('DELETE FROM lancamentos'));
 });
+
+test('gancho dentro da transacao: se falhar, o dinheiro nao se move', { skip: pular }, async () => {
+  const a = await criar(5000); const b = await criar(0);
+  await mover(a, b, 1000);
+  const antes = await saldo(a.contaId);
+  await assert.rejects(L.moverSaldo({
+    origemContaId: a.contaId, destinoContaId: b.contaId, valorCentavos: 500,
+    tipo: 'transferencia', clienteId: a.clienteId, chaveIdempotencia: chave(),
+  }, { ...opts, dentroDaTransacao: async () => { throw new Error('falha do extrato'); } }), /falha do extrato/);
+  assert.equal(await saldo(a.contaId), antes);
+  assert.deepEqual((await L.reconciliar(admin)).divergencias, []);
+});
