@@ -296,3 +296,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - O teste local mostrou cerca de 1,3 ms de diferença entre e-mail novo e e-mail existente. O ramo do e-mail existente passou a fazer as mesmas consultas e o passo 1 responde depois de pelo menos 150 ms. Nova medição: 153,6 ms nos dois casos.
 - Limite: com envio de e-mail real acima de 150 ms o piso precisa subir ou o envio sair do caminho da resposta.
+
+### Remoção da conta de teste
+
+- O script `conta:remover` rodou em produção em modo de simulação e com `--confirmar`, e foi recusado: `logs_auditoria e append-only (UPDATE bloqueado)`. A transação foi desfeita e nada foi apagado, a conta continuou acessível.
+- O gatilho que bloqueia a alteração da auditoria existe só no banco de produção. Não há migração dele no repositório. Anotado no WB-17.
+- Correção: o script passou a anonimizar o cliente em vez de apagá-lo, mantendo a auditoria intacta. O teste agora reproduz o gatilho.
