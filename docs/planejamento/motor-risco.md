@@ -1,0 +1,120 @@
+# Motor de risco (roadmap 4.3, primeira parte)
+
+Estado: implementado em **modo observação**. O motor pontua cada login e cada
+transferência, grava o resultado e avisa o cliente quando a decisão sombra
+seria "negar", mas **não bloqueia ninguém**. O segundo fator (TOTP) e o
+step-up de verdade são a segunda parte do 4.3 e ainda não existem.
+
+## O que ele faz
+
+1. Em cada login (depois da senha correta) e em cada transferência, o motor
+   coleta os sinais que o servidor consegue medir e soma os pesos.
+2. A soma cai em uma faixa: 0 a 29 permite, 30 a 59 pede segundo fator,
+   60 ou mais nega. Regras duras podem negar mesmo com soma baixa.
+3. Em `observacao` (padrão) a decisão devolvida é sempre `permitir`; a que
+   teria sido tomada fica em `decisaoSombra`. Em `imposicao`
+   (`RISCO_MODO=imposicao`) a decisão real é aplicada.
+4. Cada avaliação vira uma linha em `eventos_risco`. Quando a sombra não é
+   `permitir`, também vai para a auditoria (`risco_avaliacao`).
+5. Se a sombra for `negar`, o cliente recebe uma notificação "Atividade
+   incomum na sua conta", no máximo uma por hora. O texto não mostra
+   pontuação, sinal nem limite.
+
+O cliente nunca vê os motivos: a resposta de uma operação negada é só
+`Operacao nao autorizada.`
+
+## Onde está
+
+| Arquivo | Papel |
+|---|---|
+| `backend/src/risco/config.js` | pesos, limiares, janelas |
+| `backend/src/risco/sinais.js` | coleta dos sinais (só lê o banco) |
+| `backend/src/risco/pontuacao.js` | soma e faixa (função pura) |
+| `backend/src/risco/motor.js` | `avaliar`, gravação, auditoria, aviso |
+| `backend/src/risco/contexto.js` | monta o contexto a partir da requisição |
+| `backend/src/contratos/risco.js` | contrato que o resto do código usa |
+| `backend/db/migrations/005_eventos_risco.sql` | tabela de eventos |
+| `backend/db/relatorioRisco.js` | `npm run risco:relatorio -- <dias>` |
+| `backend/db/purgarRisco.js` | `npm run risco:purgar` (retenção de 90 dias) |
+
+Chamadores: `POST /api/auth/login` e `moverSaldo` (transferência e
+pagamento de QR). Operações internas (rendimento, saldo inicial, estorno) e
+tipos que não movem dinheiro do cliente não são avaliados.
+
+## Sinais implementados
+
+| Sinal | Quando dispara | Peso |
+|---|---|---|
+| `dispositivo_novo` | cookie ausente, desconhecido ou revogado (cliente com histórico) | 40 |
+| `ip_faixa_nova` | faixa /24 nunca vista nos últimos 90 dias | 20 |
+| `agente_diferente` | navegador nunca visto nos últimos 90 dias | 10 |
+| `horario_fora_padrao` | a hora fica a mais de 3 h de qualquer login anterior (mínimo de 5 logins) | 10 |
+| `falhas_recentes` | 2 ou mais senhas erradas da conta em 15 min | 25 |
+| `sucesso_apos_falhas_ip` | 3 ou mais falhas do mesmo IP em 15 min | 30 |
+| `credential_stuffing` | 5 ou mais e-mails distintos errados do mesmo IP em 10 min | 30 |
+| `viagem_impossivel` | mais de 100 km a mais de 900 km/h desde o último evento com localização | 40 |
+| `destinatario_novo` | primeira transferência para essa conta | 15 |
+| `valor_perto_do_limite` | valor a partir de 80% do limite e outra operação assim nas últimas 24 h | 10 |
+| `velocidade_nao_humana` | transferência menos de 10 s depois de criar a sessão | 15 |
+| `sessao_navegador_mudou` | o navegador da requisição difere do da sessão | 40 |
+| `sessao_ip_mudou` | a faixa de IP da requisição difere da da sessão | 20 |
+
+Regra dura: senha trocada nas últimas 24 h e transferência de R$ 1.000,00 ou
+mais nega, qualquer que seja a soma (`credencial_recente_valor_alto`).
+
+No primeiro acesso de um cliente não há padrão para comparar, então
+dispositivo, rede, navegador e horário novos não pontuam.
+
+O peso de `sessao_ip_mudou` (20) é menor que o do roadmap (40) porque a
+faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
+
+## O que ainda não existe
+
+- **Fingerprint inconsistente:** depende de coletar atributos no navegador.
+- **IP de Tor ou datacenter:** depende de listas externas.
+- **Honeypot:** não há campo armadilha nos formulários.
+- **Geolocalização real:** `geo.localizar` só funciona em desenvolvimento
+  (cabeçalho `X-Teste-Geo`). Em produção devolve nulo, então
+  `viagem_impossivel` não dispara até existir um provedor.
+- **Segundo fator:** sem TOTP, a faixa "pede MFA" não tem o que pedir. Por
+  isso a imposição só deve ser ligada depois da parte 2.
+
+## Falha do próprio motor
+
+Na observação, um erro libera a operação e registra no log (o motor não pode
+derrubar login nem transferência). Na imposição, um erro vira "pede segundo
+fator": nunca libera nem nega às cegas.
+
+## Privacidade (LGPD)
+
+Finalidade: prevenção a fraude. `eventos_risco` guarda só a faixa do IP e uma
+localização arredondada a 1 casa decimal (cerca de 11 km), com retenção de
+90 dias (`npm run risco:purgar`, rodado com o administrador, pois o usuário
+da aplicação não tem DELETE). Limitação conhecida: os sinais de falha de
+login leem o IP inteiro de `logs_auditoria`, que já o guardava antes do motor.
+
+## Como subir e como calibrar
+
+1. **Depois do deploy** (o arquivo da migração só chega ao servidor com ele),
+   aplicar a migração no SSH do App Service (Application):
+   `cd /home/site/wwwroot && node db/migrar.js`. Se a pasta `/node_modules`
+   estiver vazia, reiniciar o app antes. Entre o deploy e a migração o motor
+   falha de forma segura (libera e loga `Falha no motor de risco`), e nada é
+   registrado até a tabela existir.
+2. Se a aplicação já usar o usuário `tuxcoin_app`, rodar `npm run papeis`
+   de novo para dar `SELECT, INSERT` em `eventos_risco`.
+3. Deixar em `observacao`, usar o app normalmente (e simular ataques de teste).
+4. `npm run risco:relatorio -- 7` mostra quantas avaliações cairiam em cada
+   faixa e quais sinais mais disparam. Se um sinal dispara demais em uso
+   normal, baixar o peso em `config.js`.
+5. Só depois de calibrar, e com o TOTP pronto, ligar `RISCO_MODO=imposicao`.
+
+## Como foi testado
+
+- `pontuacao.test.js`: faixas, soma, regra dura, distância e hora circular.
+- `risco.test.js` (Postgres de verdade): primeiro acesso, login conhecido,
+  dispositivo e rede novos, modo imposição, aviso único por janela, falhas e
+  stuffing, viagem impossível (com e sem), destinatário novo, sessão em outro
+  navegador, valor perto do limite, regra dura, operação interna, falha do
+  motor e integração HTTP (login e transferência geram evento; a negação não
+  vaza pontuação). Passa com o usuário administrador e com `tuxcoin_app`.

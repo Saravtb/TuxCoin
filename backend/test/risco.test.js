@@ -1,0 +1,257 @@
+// Motor de risco contra um Postgres de verdade (roadmap 4.3).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { Pool, Client } = require('pg');
+const { Navegador } = require('./helpers/navegador');
+
+const ADMIN = process.env.TEST_ADMIN_URL;
+const APP = process.env.TEST_APP_URL || ADMIN;
+const pular = ADMIN ? false : 'defina TEST_ADMIN_URL para rodar os testes de banco';
+const SENHA = 'senha-forte-de-teste-123';
+const UA = 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537';
+const UA2 = 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/605';
+const AMBIENTE = { ...process.env };
+
+let admin; let appPool; let sessao; let L; let motor; let tesouraria; let servidor;
+const semAuditoria = async () => {};
+
+async function cliente(saldo = 0) {
+  const email = `r${crypto.randomUUID()}@tuxcoin.test`;
+  const { rows: [c] } = await admin.query(
+    `INSERT INTO clientes (nome, email, senha_hash) VALUES ('Teste Risco', $1, $2) RETURNING id`,
+    [email, await bcrypt.hash(SENHA, 4)]);
+  const { rows: [k] } = await admin.query(
+    `INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'C') RETURNING id`, [c.id]);
+  // O limite por operacao vale tambem para o saldo inicial: financia em parcelas.
+  for (let resta = saldo; resta > 0; resta -= 500000) {
+    await L.moverSaldo({ origemContaId: tesouraria, destinoContaId: Number(k.id), valorCentavos: Math.min(resta, 500000), tipo: 'saldo_inicial' },
+      { pool: appPool, interno: true, auditoria: semAuditoria });
+  }
+  return { id: c.id, email, conta: Number(k.id) };
+}
+
+// Cliente que ja entrou antes: tem dispositivo, faixa de IP e navegador conhecidos.
+async function comHistorico(ip = '200.9.23.5', ua = UA) {
+  const c = await cliente(1000000);
+  const s = await sessao.criarSessao({ clienteId: c.id, ip, userAgent: ua }, appPool);
+  return { ...c, cookie: s.cookieDispositivo, sessaoId: s.sessaoId, ip, ua };
+}
+
+const deps = (extra = {}) => ({ pool: appPool, auditoria: semAuditoria, ...extra });
+const ctxLogin = (c, extra = {}) => ({
+  momento: 'login', clienteId: c.id, ip: c.ip, userAgent: c.ua, cookieDispositivo: c.cookie, ...extra });
+const nomes = (r) => [...r.motivos].sort();
+
+test.before(async () => {
+  if (!ADMIN) return;
+  process.env.NODE_ENV = 'test';
+  process.env.LOGIN_MAX_FALHAS = '1000';
+  process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
+  process.env.DATABASE_URL = APP;
+  process.env.DATABASE_ADMIN_URL = ADMIN;
+  const { migrar } = require('../db/migrar');
+  const c = new Client({ connectionString: ADMIN }); await c.connect(); await migrar(c); await c.end();
+  admin = new Pool({ connectionString: ADMIN, max: 4 });
+  appPool = require('../src/db').pool;
+  sessao = require('../src/sessao');
+  L = require('../src/ledger');
+  motor = require('../src/risco/motor');
+  tesouraria = Number((await admin.query(`SELECT id FROM contas WHERE tipo='sistema' AND nome='Tesouraria'`)).rows[0].id);
+  const app = require('../server');
+  await new Promise((ok) => { servidor = app.listen(0, '127.0.0.1', ok); });
+  Navegador.base = `http://127.0.0.1:${servidor.address().port}`;
+});
+test.afterEach(() => { process.env.RISCO_MODO = AMBIENTE.RISCO_MODO; if (!AMBIENTE.RISCO_MODO) delete process.env.RISCO_MODO; });
+test.after(async () => { if (!ADMIN) return; await new Promise((ok) => servidor.close(ok)); await appPool.end(); await admin.end(); });
+
+const eventos = async (id) => (await admin.query(
+  'SELECT * FROM eventos_risco WHERE cliente_id=$1 ORDER BY id', [id])).rows;
+
+test('primeiro acesso: sem historico, novidade nao pontua', { skip: pular }, async () => {
+  const c = await cliente();
+  const r = await motor.avaliar({ momento: 'login', clienteId: c.id, ip: '200.9.23.5', userAgent: UA }, deps());
+  assert.equal(r.pontos, 0);
+  assert.equal(r.decisao, 'permitir');
+});
+
+test('login conhecido (mesmo dispositivo, rede e navegador): zero pontos', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(c), deps());
+  assert.equal(r.pontos, 0);
+  assert.deepEqual(r.motivos, []);
+});
+
+test('dispositivo novo em rede nova: sombra nega, mas a observacao nao bloqueia e grava o evento', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'cookie-desconhecido', ip: '189.1.2.3' }), deps());
+  assert.deepEqual(nomes(r), ['dispositivo_novo', 'ip_faixa_nova']);
+  assert.equal(r.pontos, 60);
+  assert.equal(r.decisaoSombra, 'negar');
+  assert.equal(r.decisao, 'permitir', 'observacao nunca bloqueia');
+  assert.equal(r.modo, 'observacao');
+  const ev = (await eventos(c.id)).at(-1);
+  assert.equal(ev.decisao, 'permitir'); assert.equal(ev.decisao_sombra, 'negar');
+  assert.equal(ev.ip_faixa, '189.1.2.0/24'); assert.equal(ev.pontos, 60);
+  assert.deepEqual(ev.motivos.map((m) => m.sinal).sort(), ['dispositivo_novo', 'ip_faixa_nova']);
+});
+
+test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
+  process.env.RISCO_MODO = 'imposicao';
+  const c = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro', ip: '189.1.2.3' }), deps());
+  assert.equal(r.decisao, 'negar');
+  const so = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro' }), deps());
+  assert.equal(so.pontos, 40); assert.equal(so.decisao, 'stepup');
+});
+
+test('sombra negar notifica o cliente uma vez por janela, sem mostrar pontuacao', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const notificacoes = require('../src/contratos/notificacoes');
+  const forte = ctxLogin(c, { cookieDispositivo: 'x', ip: '189.1.2.3' });
+  await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
+  await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
+  const { rows } = await admin.query(`SELECT * FROM notificacoes WHERE cliente_id=$1 AND tipo='atividade_incomum'`, [c.id]);
+  assert.equal(rows.length, 1);
+  assert.doesNotMatch(`${rows[0].titulo} ${rows[0].corpo}`, /pontos?|\d{2,}|risco|negar/i);
+  // Sombra so de step-up nao notifica.
+  const d = await comHistorico();
+  await motor.avaliar(ctxLogin(d, { cookieDispositivo: 'x' }), deps({ notificar: notificacoes.enviar }));
+  assert.equal((await admin.query(`SELECT 1 FROM notificacoes WHERE cliente_id=$1`, [d.id])).rowCount, 0);
+});
+
+test('falhas recentes, sucesso apos falhas do IP e credential stuffing', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const falha = (cid, ip, email) => admin.query(
+    `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou',$2,$3)`,
+    [cid, JSON.stringify({ email }), ip]);
+  const ipAtacante = `45.7.${Math.floor(Math.random() * 200) + 1}.9`;
+  for (let i = 0; i < 2; i += 1) await falha(c.id, ipAtacante, c.email);
+  const r1 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
+  assert.ok(r1.motivos.includes('falhas_recentes'));
+  assert.ok(!r1.motivos.includes('sucesso_apos_falhas_ip'), 'so 2 do IP');
+  await falha(null, ipAtacante, 'outro1@x.test');
+  const r2 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
+  assert.ok(r2.motivos.includes('sucesso_apos_falhas_ip'));
+  assert.ok(!r2.motivos.includes('credential_stuffing'), 'so 3 e-mails distintos');
+  for (const e of ['a', 'b', 'c']) await falha(null, ipAtacante, `${e}@x.test`);
+  const r3 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
+  assert.ok(r3.motivos.includes('credential_stuffing'));
+});
+
+test('viagem impossivel: Sao Paulo e depois Toquio 10 minutos depois', { skip: pular }, async () => {
+  const c = await comHistorico();
+  await admin.query(
+    `INSERT INTO eventos_risco (cliente_id, momento, pontos, decisao, decisao_sombra, modo, geo_pais, geo_lat, geo_lon, criado_em)
+     VALUES ($1,'login',0,'permitir','permitir','observacao','BR',-23.5,-46.6, now() - interval '10 minutes')`, [c.id]);
+  const longe = await motor.avaliar(ctxLogin(c, { geo: { pais: 'JP', lat: 35.68, lon: 139.69 } }), deps());
+  assert.ok(longe.motivos.includes('viagem_impossivel'));
+  const d = await comHistorico();
+  await admin.query(
+    `INSERT INTO eventos_risco (cliente_id, momento, pontos, decisao, decisao_sombra, modo, geo_pais, geo_lat, geo_lon, criado_em)
+     VALUES ($1,'login',0,'permitir','permitir','observacao','BR',-23.5,-46.6, now() - interval '10 minutes')`, [d.id]);
+  const perto = await motor.avaliar(ctxLogin(d, { geo: { pais: 'BR', lat: -23.55, lon: -46.63 } }), deps());
+  assert.ok(!perto.motivos.includes('viagem_impossivel'));
+  const gravado = (await eventos(c.id)).at(-1);
+  assert.equal(gravado.geo_lat, 35.7, 'localizacao arredondada a 1 casa');
+});
+
+test('acao: destinatario novo pontua, e deixa de pontuar depois de pagar essa conta', { skip: pular }, async () => {
+  const a = await comHistorico(); const b = await cliente();
+  const ctx = { momento: 'acao', acao: 'transferencia', clienteId: a.id, ip: a.ip, userAgent: a.ua,
+    valorCentavos: 1000, destinoContaId: b.conta, origemContaId: a.conta };
+  assert.ok((await motor.avaliar(ctx, deps())).motivos.includes('destinatario_novo'));
+  await L.moverSaldo({ origemContaId: a.conta, destinoContaId: b.conta, valorCentavos: 1000, tipo: 'transferencia',
+    clienteId: a.id, chaveIdempotencia: crypto.randomBytes(12).toString('hex') },
+  { pool: appPool, auditoria: semAuditoria, risco: { avaliar: async () => ({ decisao: 'permitir', motivos: [] }) } });
+  assert.ok(!(await motor.avaliar(ctx, deps())).motivos.includes('destinatario_novo'));
+});
+
+test('acao: sessao em outro navegador e outra rede, e velocidade nao humana', { skip: pular }, async () => {
+  const a = await comHistorico(); const b = await cliente();
+  const base = { momento: 'acao', acao: 'transferencia', clienteId: a.id, sessaoId: a.sessaoId,
+    valorCentavos: 500, destinoContaId: b.conta };
+  const igual = await motor.avaliar({ ...base, ip: a.ip, userAgent: a.ua }, deps());
+  assert.ok(!igual.motivos.includes('sessao_navegador_mudou') && !igual.motivos.includes('sessao_ip_mudou'));
+  const outro = await motor.avaliar({ ...base, ip: '189.5.5.5', userAgent: UA2 }, deps());
+  assert.ok(outro.motivos.includes('sessao_navegador_mudou'));
+  assert.ok(outro.motivos.includes('sessao_ip_mudou'));
+  assert.ok(outro.motivos.includes('velocidade_nao_humana'), 'a sessao acabou de ser criada');
+  await admin.query(`UPDATE sessoes SET criada_em = now() - interval '5 minutes' WHERE id=$1`, [a.sessaoId]);
+  const calmo = await motor.avaliar({ ...base, ip: a.ip, userAgent: a.ua }, deps());
+  assert.ok(!calmo.motivos.includes('velocidade_nao_humana'));
+});
+
+test('acao: valor perto do limite so pontua na repeticao', { skip: pular }, async () => {
+  const a = await comHistorico(); const b = await cliente();
+  const alto = 450000; // 90% do limite por operacao
+  const ctx = { momento: 'acao', acao: 'transferencia', clienteId: a.id, ip: a.ip, userAgent: a.ua,
+    valorCentavos: alto, destinoContaId: b.conta };
+  assert.ok(!(await motor.avaliar(ctx, deps())).motivos.includes('valor_perto_do_limite'));
+  await L.moverSaldo({ origemContaId: a.conta, destinoContaId: b.conta, valorCentavos: alto, tipo: 'transferencia',
+    clienteId: a.id, chaveIdempotencia: crypto.randomBytes(12).toString('hex') },
+  { pool: appPool, auditoria: semAuditoria, risco: { avaliar: async () => ({ decisao: 'permitir', motivos: [] }) } });
+  assert.ok((await motor.avaliar(ctx, deps())).motivos.includes('valor_perto_do_limite'));
+});
+
+test('regra dura: senha trocada nas ultimas 24 h + valor alto nega, qualquer que seja a soma', { skip: pular }, async () => {
+  process.env.RISCO_MODO = 'imposicao';
+  const a = await comHistorico(); const b = await cliente();
+  await admin.query(`UPDATE sessoes SET criada_em = now() - interval '1 hour' WHERE id=$1`, [a.sessaoId]);
+  await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'troca_senha','{}',$2)`, [a.id, a.ip]);
+  const base = { momento: 'acao', acao: 'transferencia', clienteId: a.id, sessaoId: a.sessaoId, ip: a.ip,
+    userAgent: a.ua, destinoContaId: b.conta };
+  const alto = await motor.avaliar({ ...base, valorCentavos: 100000 }, deps());
+  assert.equal(alto.decisao, 'negar');
+  assert.ok(alto.motivos.includes('credencial_recente_valor_alto'));
+  const baixo = await motor.avaliar({ ...base, valorCentavos: 99999 }, deps());
+  assert.notEqual(baixo.decisao, 'negar');
+});
+
+test('operacao interna e acao nao avaliada nao geram evento', { skip: pular }, async () => {
+  const c = await cliente();
+  const sem = await motor.avaliar({ momento: 'acao', acao: 'rendimento', clienteId: null }, deps());
+  assert.deepEqual(sem.motivos, ['operacao_interna']);
+  const outra = await motor.avaliar({ momento: 'acao', acao: 'resgate', clienteId: c.id }, deps());
+  assert.deepEqual(outra.motivos, ['acao_nao_avaliada']);
+  assert.equal((await eventos(c.id)).length, 0);
+});
+
+test('falha do motor: observacao libera; imposicao pede segundo fator', { skip: pular }, async () => {
+  const quebrado = { query: async () => { throw new Error('banco fora'); } };
+  const c = { momento: 'login', clienteId: 1 };
+  const log = console.error; console.error = () => {};
+  try {
+    const obs = await motor.avaliar(c, { pool: quebrado });
+    assert.equal(obs.decisao, 'permitir'); assert.deepEqual(obs.motivos, ['erro_motor']);
+    process.env.RISCO_MODO = 'imposicao';
+    const imp = await motor.avaliar(c, { pool: quebrado });
+    assert.equal(imp.decisao, 'stepup');
+  } finally { console.error = log; }
+});
+
+test('integracao HTTP: login e transferencia geram eventos; negacao nao vaza pontuacao', { skip: pular }, async () => {
+  // Outros testes deixam falhas de login do mesmo IP (127.0.0.1) no banco
+  // descartavel; sem limpar, o motor as le (corretamente) como forca bruta.
+  await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+  const a = await cliente(500000); const b = await cliente();
+  const nav = new Navegador();
+  assert.equal((await nav.login(a.email)).status, 200);
+  const ev1 = await eventos(a.id);
+  assert.equal(ev1.length, 1); assert.equal(ev1[0].momento, 'login'); assert.equal(ev1[0].pontos, 0);
+
+  const k = () => ({ 'Idempotency-Key': crypto.randomBytes(12).toString('hex') });
+  const ok = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 1000 }, headers: k() });
+  assert.equal(ok.status, 201);
+  const ev2 = await eventos(a.id);
+  assert.equal(ev2.at(-1).momento, 'acao'); assert.equal(ev2.at(-1).acao, 'transferencia');
+  assert.ok(ev2.at(-1).motivos.some((m) => m.sinal === 'destinatario_novo'));
+
+  // Regra dura em imposicao: senha trocada ha pouco + valor alto.
+  process.env.RISCO_MODO = 'imposicao';
+  await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'troca_senha','{}','1.1.1.1')`, [a.id]);
+  const neg = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 200000 }, headers: k() });
+  assert.equal(neg.status, 403);
+  assert.deepEqual(neg.json, { erro: 'Operacao nao autorizada.' });
+});
