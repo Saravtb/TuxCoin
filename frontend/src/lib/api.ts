@@ -48,10 +48,27 @@ function renovar() {
   return renovando;
 }
 
+// Abas do mesmo navegador dividem os cookies. Se outra aba entrou de novo, o
+// cookie passou a ser de uma sessao nova e o token anti-CSRF guardado aqui
+// ficou velho. Pede o token da sessao atual (o cookie manda) e tenta de novo.
+async function recuperarCsrf(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API}/auth/sessao`, { credentials: "same-origin" });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => ({}))) as { csrfToken?: string };
+    if (!data.csrfToken) return false;
+    csrfToken = data.csrfToken;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit & { corpoEhArquivo?: boolean } = {},
-  jaRenovou = false
+  jaRenovou = false,
+  jaRecuperouCsrf = false
 ): Promise<T> {
   const { corpoEhArquivo, ...fetchOptions } = options;
   const metodo = (fetchOptions.method ?? "GET").toUpperCase();
@@ -69,9 +86,12 @@ async function request<T>(
   if (res.status === 401 && data.codigo === "TOKEN_EXPIRADO" && !jaRenovou) {
     const r = await renovar();
     if (r === "concorrente") await new Promise((ok) => setTimeout(ok, 400));
-    if (r !== "falhou") return request<T>(path, options, true);
+    if (r !== "falhou") return request<T>(path, options, true, jaRecuperouCsrf);
     aoPerderSessao?.();
     throw new ErroApi("Sua sessão expirou. Entre novamente.", "SESSAO_ENCERRADA", 401);
+  }
+  if (res.status === 403 && data.codigo === "CSRF" && !jaRecuperouCsrf && (await recuperarCsrf())) {
+    return request<T>(path, options, jaRenovou, true);
   }
   if (res.status === 401 && ["SESSAO_ENCERRADA", "SEM_SESSAO", "SESSAO_INVALIDA"].includes(data.codigo ?? "")) {
     aoPerderSessao?.();
