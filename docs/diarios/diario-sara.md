@@ -139,3 +139,36 @@ cabeçalhos, CORS), antes de começar as funcionalidades novas.
   de banco, Key Vault.
 - Depois de terminar o código: aplicar o deploy por OIDC com o Giovanni,
   apagar o secret antigo e desligar a Basic Auth do SCM (WB-24).
+
+## 10/10/2026: Janela de deploy: livro-razão, sessões e dispositivos
+
+### Objetivo
+
+Publicar de uma vez as fundações (contratos, migrações, papéis de banco), o livro-razão com `moverSaldo`, a troca das transferências para o livro-razão e as sessões com dispositivos (PR #9), e validar no site publicado antes de continuar o código.
+
+### O que foi feito, com o motivo
+
+- **Backup conferido antes**: existe backup automático do Postgres (10/10/2026, 22:00). É o ponto de volta se a migração desse errado.
+- **Merge do PR #9**: o deploy rodou pelo GitHub Actions (verde). Os PRs #6 e #7 eram etapas do mesmo código, já incluídas no #9.
+- **Migração pelo SSH do App Service**: usei o SSH "Application" (o contêiner do app), não o do Kudu. Rodei `node db/migrar.js` dentro de `/home/site/wwwroot`. Resultado: migrações 001 a 004 aplicadas.
+- **Reconciliação**: `{"ok":true,"divergencias":[]}`. O saldo de cada conta bate com a soma dos lançamentos.
+- **Testes no site publicado**: login e saldo igual ao de antes, transferência pequena, comprovante em PDF, clique duplo (uma só transferência), lista de dispositivos. Tudo certo.
+
+### Problemas encontrados no caminho
+
+- `Cannot find module 'dotenv'` no SSH: o Oryx entrega os módulos compactados e só extrai ao iniciar o app. A pasta `/node_modules` estava vazia. Reiniciar o app resolveu.
+- A reconciliação falhou na primeira vez por eu estar em `/home` e não em `/home/site/wwwroot`.
+- Eu tinha aberto o terminal do Kudu sem perceber. Os dois SSH parecem iguais; o certo é o "Application".
+
+### Limitações (o que isso não prova)
+
+- Os testes foram de uso normal. Não houve reteste ofensivo, então os status ficam como CORRIGIDO até o pentest.
+- A aplicação ainda se conecta ao banco com o usuário administrador (WB-19 segue aberto).
+- O aviso do `pg` sobre `sslmode=require` indica que o WB-22 precisa de conferência.
+
+### Próximos passos
+
+- Key Vault e troca da `DATABASE_URL` para `tuxcoin_app`.
+- Tela de notificações, troca de senha (encerrando as sessões) e recuperação de conta.
+- Depois: MFA adaptativo e motor de risco (4.3) ou cadastro (4.1).
+- Deploy por OIDC com o Giovanni, só quando o código estiver terminado.
