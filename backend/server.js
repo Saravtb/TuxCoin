@@ -58,6 +58,20 @@ const origensCors = (process.env.CORS_ORIGINS || 'http://localhost:3000')
 app.use(cors({ origin: origensCors }));
 app.use(express.json());
 
+// Defesa em profundidade contra CSRF: requisicoes que alteram dados vindas de
+// um navegador trazem o cabecalho Origin, e ele precisa ser o proprio site
+// (ou uma origem liberada em CORS_ORIGINS). Chamadas sem Origin (curl,
+// testes) passam por aqui, mas continuam exigindo o token X-CSRF-Token.
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origem = req.get('Origin');
+  if (!origem) return next();
+  let host;
+  try { host = new URL(origem).host; } catch { host = null; }
+  if (host && (host === req.get('Host') || origensCors.includes(origem))) return next();
+  return res.status(403).json({ erro: 'Origem nao permitida.', codigo: 'ORIGEM' });
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/clientes', clienteRoutes);
 app.use('/api/transacoes', transacaoRoutes);
@@ -90,11 +104,17 @@ app.use((err, _req, res, _next) => {
 
 const PORT = process.env.PORT || 3001;
 
-blob
-  .garantirContainers()
-  .catch((err) => console.error('Nao foi possivel garantir os containers do Blob Storage:', err.message))
-  .finally(() => {
-    app.listen(PORT, () => {
-      console.log(`TuxCoin API rodando na porta ${PORT}`);
+// O app e exportado para os testes subirem numa porta propria; so inicia
+// sozinho quando executado direto (npm start).
+if (require.main === module) {
+  blob
+    .garantirContainers()
+    .catch((err) => console.error('Nao foi possivel garantir os containers do Blob Storage:', err.message))
+    .finally(() => {
+      app.listen(PORT, () => {
+        console.log(`TuxCoin API rodando na porta ${PORT}`);
+      });
     });
-  });
+}
+
+module.exports = app;

@@ -33,7 +33,10 @@ router.get('/buscar', exigirAutenticacao, async (req, res) => {
 router.get('/me', exigirAutenticacao, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      'SELECT id, nome, email, saldo_centavos, avatar_url, criado_em FROM clientes WHERE id = $1',
+      `SELECT c.id, c.nome, c.email, k.saldo_centavos, c.avatar_url, c.criado_em
+         FROM clientes c
+         JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
+        WHERE c.id = $1`,
       [req.cliente.id]
     );
     if (!rows[0]) return res.status(404).json({ erro: 'Cliente nao encontrado.' });

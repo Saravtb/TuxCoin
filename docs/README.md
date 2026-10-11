@@ -10,9 +10,9 @@ planejamento e os diários.
 |---|---|---|
 | `projeto/` | Escopo, equipe, acessos e custo | `divisao-equipe.md`, `matriz-acesso.md`, `custo-estimado.md` |
 | `seguranca/` | Achados do pentest white box (WB-xx) | `pontos-pentest-whitebox.md` |
-| `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `melhorias-futuras.md` |
+| `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `melhorias-futuras.md`, `cutover-saldo.md` |
 | `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
-| `infra/` | Procedimentos de infraestrutura e deploy | `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
+| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
 
 ## Por onde começar
 

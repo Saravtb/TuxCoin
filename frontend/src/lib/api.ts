@@ -1,32 +1,93 @@
 const API = "/api";
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("tuxcoin_token");
+// A sessao vive em cookies HttpOnly (o JavaScript da pagina nao enxerga o
+// token). O unico segredo em memoria e o token anti-CSRF, que se perde ao
+// recarregar a pagina e e pedido de novo em /auth/sessao.
+let csrfToken: string | null = null;
+
+// Versoes antigas guardavam o JWT em localStorage (WB-21). Se sobrou algum,
+// apaga: o token agora so existe em cookie HttpOnly.
+if (typeof window !== "undefined") {
+  try { localStorage.removeItem("tuxcoin_token"); } catch { /* sem acesso ao storage */ }
 }
 
-export function setToken(t: string) {
-  localStorage.setItem("tuxcoin_token", t);
+export class ErroApi extends Error {
+  constructor(mensagem: string, public codigo?: string, public status?: number) {
+    super(mensagem);
+  }
 }
 
-export function clearToken() {
-  localStorage.removeItem("tuxcoin_token");
+let aoPerderSessao: (() => void) | null = null;
+// O layout registra aqui o que fazer quando a sessao acaba (ir para o login).
+export function registrarPerdaDeSessao(cb: (() => void) | null) {
+  aoPerderSessao = cb;
 }
 
-async function request<T>(path: string, options: RequestInit & { corpoEhArquivo?: boolean } = {}): Promise<T> {
-  const token = getToken();
+let renovando: Promise<"ok" | "concorrente" | "falhou"> | null = null;
+
+// Renova o acesso com o cookie de refresh. Varias chamadas ao mesmo tempo
+// compartilham uma unica renovacao.
+function renovar() {
+  if (!renovando) {
+    renovando = (async () => {
+      try {
+        const res = await fetch(`${API}/auth/refresh`, { method: "POST", credentials: "same-origin" });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          csrfToken = (data as { csrfToken?: string }).csrfToken ?? null;
+          return "ok" as const;
+        }
+        return (data as { codigo?: string }).codigo === "REFRESH_CONCORRENTE" ? ("concorrente" as const) : ("falhou" as const);
+      } catch {
+        return "falhou" as const;
+      } finally {
+        setTimeout(() => { renovando = null; }, 0);
+      }
+    })();
+  }
+  return renovando;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { corpoEhArquivo?: boolean } = {},
+  jaRenovou = false
+): Promise<T> {
   const { corpoEhArquivo, ...fetchOptions } = options;
+  const metodo = (fetchOptions.method ?? "GET").toUpperCase();
   const res = await fetch(`${API}${path}`, {
     ...fetchOptions,
+    credentials: "same-origin",
     headers: {
       ...(corpoEhArquivo ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(metodo !== "GET" && csrfToken ? { "X-CSRF-Token": csrfToken } : {}),
       ...(fetchOptions.headers ?? {}),
     },
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { erro?: string }).erro || "Erro na requisição.");
-  return data as T;
+  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string };
+
+  if (res.status === 401 && data.codigo === "TOKEN_EXPIRADO" && !jaRenovou) {
+    const r = await renovar();
+    if (r === "concorrente") await new Promise((ok) => setTimeout(ok, 400));
+    if (r !== "falhou") return request<T>(path, options, true);
+    aoPerderSessao?.();
+    throw new ErroApi("Sua sessão expirou. Entre novamente.", "SESSAO_ENCERRADA", 401);
+  }
+  if (res.status === 401 && ["SESSAO_ENCERRADA", "SEM_SESSAO", "SESSAO_INVALIDA"].includes(data.codigo ?? "")) {
+    aoPerderSessao?.();
+  }
+  if (!res.ok) throw new ErroApi(data.erro || "Erro na requisição.", data.codigo, res.status);
+  return data as unknown as T;
+}
+
+export interface Dispositivo {
+  id: string;
+  nome: string;
+  criadoEm: string;
+  ultimoUsoEm: string;
+  faixaIp: string | null;
+  ativo: boolean;
+  atual: boolean;
 }
 
 export interface Cliente {
@@ -70,10 +131,39 @@ export interface ResumoTransacoes {
 }
 
 export const api = {
-  login: (email: string, senha: string) =>
-    request<{ token: string }>("/auth/login", {
+  login: async (email: string, senha: string) => {
+    const r = await request<{ cliente: { id: number; nome: string; email: string }; csrfToken: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, senha }),
+    });
+    csrfToken = r.csrfToken;
+    return r;
+  },
+
+  // Confere se ha sessao (pelos cookies) e recupera o token anti-CSRF.
+  sessao: async () => {
+    const r = await request<{ cliente: { id: number; nome: string; email: string }; csrfToken: string }>("/auth/sessao");
+    csrfToken = r.csrfToken;
+    return r;
+  },
+
+  logout: async () => {
+    try { await request<{ ok: boolean }>("/auth/logout", { method: "POST", body: JSON.stringify({}) }); }
+    finally { csrfToken = null; }
+  },
+
+  dispositivos: () => request<{ itens: Dispositivo[] }>("/auth/dispositivos"),
+
+  revogarDispositivo: (id: string, senha: string) =>
+    request<{ ok: boolean }>(`/auth/dispositivos/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ senha }),
+    }),
+
+  encerrarOutrasSessoes: (senha: string) =>
+    request<{ ok: boolean; encerradas: number }>("/auth/sessoes/encerrar-outras", {
+      method: "POST",
+      body: JSON.stringify({ senha }),
     }),
 
   getMe: () => request<Cliente>("/clientes/me"),
@@ -93,9 +183,14 @@ export const api = {
   getResumo: (desde?: string) =>
     request<ResumoTransacoes>(`/transacoes/resumo${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`),
 
-  transferir: (emailDestino: string, valorCentavos: number) =>
+  // A chave de idempotencia identifica UMA intencao do usuario: repetir a
+  // chamada com a mesma chave (clique duplo, nova tentativa apos timeout)
+  // nao transfere duas vezes. Quem chama deve reaproveitar a chave ao tentar
+  // de novo a mesma transferencia.
+  transferir: (emailDestino: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
     request<{ comprovante_url_temporaria?: string }>("/transacoes/transferir", {
       method: "POST",
+      headers: { "Idempotency-Key": chaveIdempotencia },
       body: JSON.stringify({ emailDestino, valorCentavos }),
     }),
 

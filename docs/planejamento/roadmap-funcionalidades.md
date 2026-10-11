@@ -407,3 +407,15 @@ real por IP, agendamento (última prioridade).
 ## Histórico
 
 - 10/10/2026: documento criado a partir das decisões dos pontos 1 a 7.
+- 10/10/2026: Fase 0 iniciada na branch `feat/fundacoes`: contratos entre os
+  blocos (`backend/src/contratos/`), migrações (`backend/db/migrations/`),
+  `npm run migrar` e `npm run papeis` (usuário `tuxcoin_app` sem DDL).
+- 10/10/2026: `moverSaldo` implementado em `backend/src/ledger/` (idempotência,
+  trava em ordem de id, limites, estorno e `reconciliar`), com 17 testes de
+  banco (concorrência incluída). Ainda não está ligado às rotas: a troca de
+  `/transferir` para `moverSaldo` e a cópia dos saldos para `contas` são a
+  próxima etapa (cutover).
+- 10/10/2026: sessões e dispositivos (4.2) implementados na branch
+  `feat/sessoes`: cookies HttpOnly, refresh rotativo, limite de 3
+  dispositivos, CSRF e tela de dispositivos. Detalhes e efeitos no deploy em
+  `docs/planejamento/sessoes-dispositivos.md`.
