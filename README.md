@@ -176,6 +176,19 @@ npm install --omit=dev
 npm run seed
 ```
 
+### Comandos de manutenção em produção
+
+O console usado hoje é o **SSH da aplicação** (Portal → `tuxcoin-app` → SSH),
+sempre a partir de `/home/site/wwwroot`. Se `/node_modules` estiver vazio,
+reinicie o app antes. Os scripts de banco usam o usuário administrador.
+
+| Comando | Para que serve |
+|---|---|
+| `node db/migrar.js` | Aplica as migrações novas. Rodar depois de todo deploy que adiciona uma. |
+| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias. |
+| `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias. |
+| `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste do cadastro. Com `--confirmar`, aplica (apaga os dados e anonimiza o cliente). Ver `docs/planejamento/cadastro.md`. |
+
 ## Segurança do upload de avatar
 
 Como o avatar é a única entrada de arquivo binário vinda direto do

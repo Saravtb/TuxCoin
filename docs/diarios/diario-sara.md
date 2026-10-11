@@ -302,3 +302,12 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - O script `conta:remover` rodou em produção em modo de simulação e com `--confirmar`, e foi recusado: `logs_auditoria e append-only (UPDATE bloqueado)`. A transação foi desfeita e nada foi apagado, a conta continuou acessível.
 - O gatilho que bloqueia a alteração da auditoria existe só no banco de produção. Não há migração dele no repositório. Anotado no WB-17.
 - Correção: o script passou a anonimizar o cliente em vez de apagá-lo, mantendo a auditoria intacta. O teste agora reproduz o gatilho.
+
+### Fechamento do dia (11/10/2026)
+
+- **Conta de teste encerrada:** `antonio@tuxcoin.com` foi encerrada em produção e o login passou a falhar. O cliente ficou anonimizado, não apagado, porque a auditoria é append-only.
+- **Sequência de PRs do dia:** #18 cadastro, #19 e #20 documentação, #21 resultado do teste do WB-30, #22 piso de tempo, #23 e #24 ferramenta de encerramento de conta.
+- **Ferramentas novas:** `conta:remover` (simula por padrão, `--confirmar` aplica).
+- **Achados:** gatilho de append-only não versionado (WB-17); aviso de SSL do `pg` visto em produção (WB-22); diferença de tempo do cadastro corrigida (WB-30).
+- **Aprendizado:** o teste local passou e a produção falhou, porque o banco local não tinha o gatilho. O teste agora reproduz o gatilho.
+- **Pendências:** desligar `CADASTRO_DEMO` fora das apresentações, purga de `cadastros_pendentes`, versionar o gatilho (precisa da saída de `\d+ logs_auditoria`), e tudo que depende do Key Vault (TOTP, CPF cifrado, usuário `tuxcoin_app`, identidade gerenciada).

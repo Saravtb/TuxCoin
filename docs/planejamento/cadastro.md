@@ -44,8 +44,8 @@ Não existe provedor de e-mail real. O cadastro funciona assim:
 
 - Migração 006 aplicada e `CADASTRO_DEMO=1` ligado nas App Settings. O fluxo funcionou no site publicado: código na tela, conta criada com saldo zero.
 - Antes de ligar a configuração, o formulário respondia "O cadastro está indisponível no momento" (503), como previsto.
-- Existe uma conta de teste em produção, `antonio@tuxcoin.com`, criada só para ajustes da documentação e capturas de tela. Tem saldo zero. Remover quando a documentação estiver pronta.
-- Depois das capturas e das apresentações, remover `CADASTRO_DEMO` das App Settings e reiniciar, para o cadastro voltar a ficar fechado.
+- A conta de teste `antonio@tuxcoin.com`, criada só para a documentação, foi encerrada em produção com `conta:remover --confirmar` (11/10/2026). O login com ela passou a falhar. A primeira tentativa foi recusada pelo gatilho de append-only da auditoria e nada foi apagado, o que levou à anonimização (seção abaixo).
+- **Pendente:** depois das capturas e das apresentações, remover `CADASTRO_DEMO` das App Settings e reiniciar, para o cadastro voltar a ficar fechado.
 
 ## Encerrar uma conta de teste
 
