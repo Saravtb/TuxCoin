@@ -232,3 +232,19 @@ test('no banco so ficam hashes: cookie de dispositivo e refresh nunca em claro',
     assert.equal(d.length + r.length, 0);
   }
 });
+
+test('troca de senha: encerra as outras sessoes, mantem a atual e a senha nova entra', { skip: pular }, async () => {
+  const c = await novoCliente(); const a = new Navegador(); const b = new Navegador('Mozilla/5.0 (Macintosh) Safari/605');
+  await a.login(c.email); await b.login(c.email);
+  const NOVA = 'outra-senha-bem-longa-9';
+  assert.equal((await a.req('POST', '/api/auth/senha', { corpo: { senhaAtual: 'errada-errada', novaSenha: NOVA } })).status, 403);
+  assert.equal((await a.req('POST', '/api/auth/senha', { corpo: { senhaAtual: SENHA, novaSenha: 'curta' } })).json.codigo, 'SENHA_FRACA');
+  assert.equal((await a.req('POST', '/api/auth/senha', { corpo: { senhaAtual: SENHA, novaSenha: NOVA } })).status, 200);
+  assert.equal((await a.req('GET', '/api/clientes/me')).status, 200, 'quem trocou continua logado');
+  assert.equal((await b.req('GET', '/api/clientes/me')).status, 401, 'a outra sessao caiu');
+  assert.equal((await new Navegador().login(c.email, SENHA)).status, 401, 'senha antiga nao serve');
+  assert.equal((await new Navegador().login(c.email, NOVA)).status, 200);
+  const { rows } = await admin.query(`SELECT count(*)::int n FROM sessoes WHERE cliente_id=$1 AND motivo_encerramento='troca_senha'`, [c.id]);
+  assert.equal(rows[0].n, 1);
+  assert.equal((await new Navegador().req('POST', '/api/auth/senha', { corpo: { senhaAtual: SENHA, novaSenha: NOVA }, csrf: false })).status, 401);
+});

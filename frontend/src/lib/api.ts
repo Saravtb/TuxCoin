@@ -166,6 +166,12 @@ export const api = {
       body: JSON.stringify({ senha }),
     }),
 
+  trocarSenha: (senhaAtual: string, novaSenha: string) =>
+    request<{ ok: boolean; encerradas: number }>("/auth/senha", {
+      method: "POST",
+      body: JSON.stringify({ senhaAtual, novaSenha }),
+    }),
+
   getMe: () => request<Cliente>("/clientes/me"),
 
   buscarCliente: (email: string) =>
