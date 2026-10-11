@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const { CFG, COOKIES, lerCookie, validarSessao } = require('./sessao');
 
 // Sem fallback: se JWT_SECRET nao existir ou for um valor de exemplo, o app
 // nao sobe. Antes, um segredo conhecido publico no repositorio deixava
@@ -22,33 +23,72 @@ const ISSUER = 'tuxcoin';
 const AUD_SESSAO = 'tuxcoin:sessao';
 const AUD_MIDIA = 'tuxcoin:midia';
 
-function assinarToken(cliente) {
+// Token de ACESSO: curto (10 min), viaja so em cookie HttpOnly e carrega o id
+// da sessao no `jti`. Quem manda de verdade e a linha em `sessoes`: se a
+// sessao foi encerrada, o token deixa de valer na proxima requisicao.
+function assinarToken(cliente, sessaoId) {
   return jwt.sign({ id: cliente.id, nome: cliente.nome, email: cliente.email }, SECRET, {
     algorithm: ALG,
     issuer: ISSUER,
     audience: AUD_SESSAO,
-    expiresIn: '8h',
+    expiresIn: `${CFG.ACESSO_MIN}m`,
+    jwtid: sessaoId,
   });
 }
 
-// Middleware: exige um token valido e garante que o cliente so acesse os
+// Token anti-CSRF preso a sessao (HMAC do jti com chave propria). O front
+// guarda em memoria e manda no cabecalho X-CSRF-Token nas requisicoes que
+// alteram dados; um site de terceiros nao consegue le-lo.
+const SECRET_CSRF = crypto.createHmac('sha256', SECRET).update('tuxcoin:csrf').digest();
+
+function csrfDaSessao(sessaoId) {
+  return crypto.createHmac('sha256', SECRET_CSRF).update(String(sessaoId)).digest('base64url');
+}
+
+function csrfValido(req, sessaoId) {
+  const enviado = req.get('X-CSRF-Token');
+  if (!enviado) return false;
+  const a = Buffer.from(enviado);
+  const b = Buffer.from(csrfDaSessao(sessaoId));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const METODOS_SEGUROS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// Middleware: exige sessao ativa e garante que o cliente so acesse os
 // proprios dados. Esta e a "autorizacao no servidor da aplicacao" pedida no
 // enunciado (em vez de RBAC do Azure, que e so para os 5 operadores).
-function exigirAutenticacao(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+async function exigirAutenticacao(req, res, next) {
+  const token = lerCookie(req, COOKIES.ACESSO);
   if (!token) {
-    return res.status(401).json({ erro: 'Token ausente. Faca login novamente.' });
+    return res.status(401).json({ erro: 'Sessao ausente. Faca login novamente.', codigo: 'SEM_SESSAO' });
+  }
+  let payload;
+  try {
+    payload = jwt.verify(token, SECRET, { algorithms: [ALG], issuer: ISSUER, audience: AUD_SESSAO });
+  } catch (err) {
+    const expirado = err.name === 'TokenExpiredError';
+    return res.status(401).json({
+      erro: expirado ? 'Sessao precisa ser renovada.' : 'Sessao invalida.',
+      codigo: expirado ? 'TOKEN_EXPIRADO' : 'SESSAO_INVALIDA',
+    });
   }
   try {
-    req.cliente = jwt.verify(token, SECRET, {
-      algorithms: [ALG],
-      issuer: ISSUER,
-      audience: AUD_SESSAO,
-    });
-    next();
+    const sessao = payload.jti ? await validarSessao(payload.jti, payload.id) : null;
+    if (!sessao) {
+      return res.status(401).json({ erro: 'Sessao encerrada. Faca login novamente.', codigo: 'SESSAO_ENCERRADA' });
+    }
+    if (!METODOS_SEGUROS.has(req.method) && !csrfValido(req, sessao.sessaoId)) {
+      return res.status(403).json({ erro: 'Requisicao recusada (verificacao CSRF).', codigo: 'CSRF' });
+    }
+    req.cliente = {
+      id: payload.id, nome: payload.nome, email: payload.email,
+      sessaoId: sessao.sessaoId, dispositivoId: sessao.dispositivoId,
+    };
+    return next();
   } catch (err) {
-    return res.status(401).json({ erro: 'Token invalido ou expirado.' });
+    console.error('Falha ao validar sessao:', err.message);
+    return res.status(500).json({ erro: 'Erro ao validar a sessao.' });
   }
 }
 
@@ -74,4 +114,6 @@ function verificarTokenMidia(token) {
   });
 }
 
-module.exports = { assinarToken, exigirAutenticacao, assinarTokenMidia, verificarTokenMidia };
+module.exports = {
+  assinarToken, exigirAutenticacao, csrfDaSessao, assinarTokenMidia, verificarTokenMidia,
+};

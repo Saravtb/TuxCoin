@@ -4,10 +4,11 @@
 //
 // Em producao o provedor simulado so liga com EMAIL_PROVIDER=simulado
 // explicito, e o conteudo do codigo nunca vai para o log.
+const { emDesenvolvimento } = require('../ambiente');
 const caixaDeSaida = [];
 
 function permitido() {
-  if (process.env.NODE_ENV !== 'production') return true;
+  if (emDesenvolvimento()) return true;
   return process.env.EMAIL_PROVIDER === 'simulado';
 }
 
@@ -18,7 +19,7 @@ async function enviarCodigo(email, codigo, { assunto = 'Codigo de verificacao Tu
   const msg = { email, assunto, codigo, enviadaEm: new Date().toISOString() };
   caixaDeSaida.push(msg);
   if (caixaDeSaida.length > 200) caixaDeSaida.shift();
-  if (process.env.NODE_ENV === 'production') {
+  if (!emDesenvolvimento()) {
     console.log(`[email simulado] enviado para ${email}: ${assunto}`);
   } else {
     console.log(`[email simulado] para ${email}: ${assunto} codigo=${codigo}`);

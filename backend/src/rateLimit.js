@@ -1,6 +1,13 @@
 // Limites de requisicao das rotas sensiveis (login e transferencia). O
 // limite de upload de avatar continua em src/avatar.js.
 const rateLimit = require('express-rate-limit');
+const { emDesenvolvimento } = require('./ambiente');
+
+// Os testes automatizados fazem muitos logins do mesmo IP; so em
+// desenvolvimento o teto de falhas pode ser aumentado por LOGIN_MAX_FALHAS.
+// Em producao o valor e sempre 10.
+const MAX_FALHAS_LOGIN = emDesenvolvimento() && Number(process.env.LOGIN_MAX_FALHAS) > 0
+  ? Number(process.env.LOGIN_MAX_FALHAS) : 10;
 
 // No App Service o X-Forwarded-For chega como "ip:porta", entao req.ip
 // tambem vem com a porta. Sem tirar, cada conexao nova do mesmo cliente
@@ -13,7 +20,7 @@ function ipDoCliente(req) {
 // acerta a senha nao e penalizado por usar o app normalmente.
 const limitarLogin = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: MAX_FALHAS_LOGIN,
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: true,
@@ -31,4 +38,16 @@ const limitarTransferencias = rateLimit({
   message: { erro: 'Muitas transferencias em pouco tempo. Tente novamente mais tarde.' },
 });
 
-module.exports = { limitarLogin, limitarTransferencias };
+// Acoes sensiveis que pedem a senha de novo (encerrar dispositivos): so as
+// tentativas que falham contam, por cliente autenticado.
+const limitarSensiveis = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => (req.cliente ? String(req.cliente.id) : ipDoCliente(req)),
+  message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
+});
+
+module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis };

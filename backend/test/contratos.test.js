@@ -75,3 +75,19 @@ test('notificacoes: valida os argumentos antes de tocar no banco', async () => {
   await assert.rejects(enviar('1', { tipo: 'x', titulo: 'y' }), /obrigatorios/);
   await assert.rejects(enviar(1, { tipo: 'x' }), /obrigatorios/);
 });
+
+test('ambiente: sem NODE_ENV conta como producao (falha fechado)', async () => {
+  const { emDesenvolvimento, emProducao } = require('../src/ambiente');
+  delete process.env.NODE_ENV;
+  assert.equal(emDesenvolvimento(), false);
+  assert.equal(emProducao(), true);
+  for (const v of ['development', 'test']) { process.env.NODE_ENV = v; assert.equal(emDesenvolvimento(), true, v); }
+  process.env.NODE_ENV = 'Development'; assert.equal(emDesenvolvimento(), false);
+
+  // com NODE_ENV ausente: step-up bloqueia e o cabecalho de geo e ignorado
+  delete process.env.NODE_ENV;
+  let status;
+  carregar('stepup').exigirStepUp('x')({}, { status(s) { status = s; return this; }, json() {} }, () => {});
+  assert.equal(status, 403);
+  assert.equal(await carregar('geo').localizar('1.1.1.1', { headers: { 'x-teste-geo': 'BR,1,1' } }), null);
+});

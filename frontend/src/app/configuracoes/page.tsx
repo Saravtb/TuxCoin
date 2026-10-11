@@ -2,6 +2,7 @@
 import { Settings } from "lucide-react";
 import { useCliente } from "@/components/ClientLayout";
 import { ProfileCard } from "@/components/ProfileCard";
+import { DispositivosCard } from "@/components/DispositivosCard";
 
 export default function ConfiguracoesPage() {
   const { cliente, recarregar } = useCliente();
@@ -14,11 +15,12 @@ export default function ConfiguracoesPage() {
         </div>
         <div>
           <h2 className="text-xl font-bold text-[#111]">Configurações</h2>
-          <p className="text-sm text-[#888]">Seus dados e a foto do perfil.</p>
+          <p className="text-sm text-[#888]">Seus dados, a foto do perfil e os dispositivos conectados.</p>
         </div>
       </div>
 
       <ProfileCard cliente={cliente} onAvatarAtualizado={recarregar} />
+      <DispositivosCard />
     </>
   );
 }

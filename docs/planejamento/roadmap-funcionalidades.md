@@ -415,3 +415,7 @@ real por IP, agendamento (última prioridade).
   banco (concorrência incluída). Ainda não está ligado às rotas: a troca de
   `/transferir` para `moverSaldo` e a cópia dos saldos para `contas` são a
   próxima etapa (cutover).
+- 10/10/2026: sessões e dispositivos (4.2) implementados na branch
+  `feat/sessoes`: cookies HttpOnly, refresh rotativo, limite de 3
+  dispositivos, CSRF e tela de dispositivos. Detalhes e efeitos no deploy em
+  `docs/planejamento/sessoes-dispositivos.md`.

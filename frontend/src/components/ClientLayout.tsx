@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
-import { api, clearToken, type Cliente } from "@/lib/api";
+import { api, registrarPerdaDeSessao, type Cliente } from "@/lib/api";
 import { Sidebar } from "@/components/Sidebar";
 
 const PUBLIC_PATHS = ["/"];
@@ -30,8 +30,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   const sair = useCallback(() => {
-    clearToken();
-    router.push("/");
+    api.logout().catch(() => {}).finally(() => router.push("/"));
   }, [router]);
 
   const recarregar = useCallback(
@@ -41,9 +40,11 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (isPublic) return;
-    const token = localStorage.getItem("tuxcoin_token");
-    if (!token) { router.push("/"); return; }
-    recarregar();
+    // A sessao esta em cookies HttpOnly: a pagina pergunta ao servidor se
+    // ela existe (e recupera o token anti-CSRF, que so fica em memoria).
+    registrarPerdaDeSessao(() => router.push("/"));
+    api.sessao().then(recarregar).catch(() => router.push("/"));
+    return () => registrarPerdaDeSessao(null);
   }, [isPublic, router, recarregar]);
 
   if (isPublic) return <>{children}</>;

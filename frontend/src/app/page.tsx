@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, Smartphone, Zap } from "lucide-react";
-import { api, setToken } from "@/lib/api";
+import { api } from "@/lib/api";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -29,8 +29,7 @@ export default function LoginPage() {
     setErro("");
     setLoading(true);
     try {
-      const { token } = await api.login(email, senha);
-      setToken(token);
+      await api.login(email, senha);
       router.push("/dashboard");
     } catch (err) {
       setErro((err as Error).message);

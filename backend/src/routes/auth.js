@@ -1,45 +1,211 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
-const { assinarToken } = require('../auth');
+const { assinarToken, exigirAutenticacao, csrfDaSessao } = require('../auth');
 const { registrarAuditoria } = require('../auditoria');
-const { limitarLogin } = require('../rateLimit');
+const { limitarLogin, limitarSensiveis } = require('../rateLimit');
+const { risco, notificacoes } = require('../contratos');
+const sessao = require('../sessao');
 
 const router = express.Router();
+const { COOKIES, ErroSessao } = sessao;
+
+// Hash de uma senha qualquer, usado quando o e-mail nao existe, para o
+// tempo de resposta nao revelar se a conta existe (WB-06).
+const HASH_FALSO = bcrypt.hashSync('senha-que-nunca-sera-usada', 10);
+
+function respostaSessao(res, cliente, s, status = 200) {
+  sessao.definirCookiesSessao(res, {
+    acesso: assinarToken(cliente, s.sessaoId),
+    refresh: s.refresh,
+    refreshExpiraEm: s.refreshExpiraEm,
+  });
+  return res.status(status).json({
+    cliente: { id: cliente.id, nome: cliente.nome, email: cliente.email },
+    csrfToken: csrfDaSessao(s.sessaoId),
+  });
+}
 
 router.post('/login', limitarLogin, async (req, res) => {
   const { email, senha } = req.body || {};
-  if (!email || !senha) {
+  if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {
     return res.status(400).json({ erro: 'Informe email e senha.' });
   }
   try {
     const { rows } = await pool.query('SELECT * FROM clientes WHERE email = $1', [email]);
     const cliente = rows[0];
-    if (!cliente) {
-      await registrarAuditoria({ acao: 'login_falhou', detalhes: { email }, ip: req.ip });
-      return res.status(401).json({ erro: 'Credenciais invalidas.' });
-    }
-    const ok = await bcrypt.compare(senha, cliente.senha_hash);
-    if (!ok) {
+    const ok = await bcrypt.compare(senha, cliente ? cliente.senha_hash : HASH_FALSO);
+    if (!cliente || !ok) {
       await registrarAuditoria({
-        clienteId: cliente.id,
-        acao: 'login_falhou',
-        detalhes: { email },
-        ip: req.ip,
+        clienteId: cliente ? cliente.id : null, acao: 'login_falhou', detalhes: { email }, ip: req.ip,
       });
       return res.status(401).json({ erro: 'Credenciais invalidas.' });
     }
 
-    const token = assinarToken(cliente);
-    await registrarAuditoria({ clienteId: cliente.id, acao: 'login', ip: req.ip });
+    const avaliacao = await risco.avaliar({ momento: 'login', clienteId: cliente.id, ip: req.ip });
+    if (avaliacao.decisao === 'negar') {
+      await registrarAuditoria({
+        clienteId: cliente.id, acao: 'login_negado_risco', detalhes: { motivos: avaliacao.motivos }, ip: req.ip,
+      });
+      return res.status(403).json({ erro: 'Acesso nao autorizado. Tente novamente mais tarde.' });
+    }
 
-    res.json({
-      token,
-      cliente: { id: cliente.id, nome: cliente.nome, email: cliente.email },
+    let s;
+    try {
+      s = await sessao.criarSessao({
+        clienteId: cliente.id,
+        cookieDispositivo: sessao.lerCookie(req, COOKIES.DISPOSITIVO),
+        ip: req.ip,
+        userAgent: req.get('User-Agent'),
+      });
+    } catch (err) {
+      if (err instanceof ErroSessao && err.codigo === 'LIMITE_DISPOSITIVOS') {
+        await registrarAuditoria({ clienteId: cliente.id, acao: 'login_bloqueado_limite_dispositivos', ip: req.ip });
+        await notificacoes.enviar(cliente.id, {
+          tipo: 'login_bloqueado',
+          titulo: 'Tentativa de acesso em um dispositivo novo bloqueada',
+          corpo: 'Sua conta ja esta no limite de dispositivos. Se nao foi voce, troque a senha.',
+        });
+        return res.status(err.status).json({ erro: err.message, codigo: err.codigo });
+      }
+      throw err;
+    }
+
+    if (s.novoDispositivo) {
+      sessao.definirCookieDispositivo(res, s.cookieDispositivo);
+      await notificacoes.enviar(cliente.id, {
+        tipo: 'dispositivo_novo',
+        titulo: 'Novo dispositivo conectado',
+        corpo: `${sessao.nomeDoDispositivo(req.get('User-Agent'))}. Se nao foi voce, encerre o dispositivo e troque a senha.`,
+      });
+    }
+    await registrarAuditoria({
+      clienteId: cliente.id, acao: 'login',
+      detalhes: { sessaoId: s.sessaoId, dispositivoNovo: s.novoDispositivo, risco: avaliacao.decisaoSombra },
+      ip: req.ip,
     });
+    return respostaSessao(res, cliente, s);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ erro: 'Erro ao autenticar.' });
+    return res.status(500).json({ erro: 'Erro ao autenticar.' });
+  }
+});
+
+// Renova o acesso. Usa so o cookie de refresh (caminho /api/auth), que gira a
+// cada uso. Se um refresh ja usado voltar a aparecer, a sessao e encerrada.
+router.post('/refresh', async (req, res) => {
+  try {
+    const r = await sessao.rotacionarRefresh(sessao.lerCookie(req, COOKIES.REFRESH));
+    const { rows } = await pool.query('SELECT id, nome, email FROM clientes WHERE id = $1', [r.clienteId]);
+    if (!rows[0]) throw new ErroSessao('REFRESH_INVALIDO', 'Sessao invalida.');
+    return respostaSessao(res, rows[0], r);
+  } catch (err) {
+    if (err instanceof ErroSessao) {
+      if (err.codigo === 'REFRESH_REUSADO') {
+        await registrarAuditoria({
+          clienteId: err.clienteId, acao: 'refresh_reusado',
+          detalhes: { sessaoId: err.sessaoId }, ip: req.ip,
+        });
+        await notificacoes.enviar(err.clienteId, {
+          tipo: 'sessao_encerrada_seguranca',
+          titulo: 'Uma sessao foi encerrada por seguranca',
+          corpo: 'Detectamos o uso repetido de uma credencial de sessao. Se nao foi voce, troque a senha.',
+        });
+      }
+      if (err.codigo !== 'REFRESH_CONCORRENTE') sessao.limparCookiesSessao(res);
+      return res.status(err.status).json({ erro: err.message, codigo: err.codigo });
+    }
+    console.error(err);
+    return res.status(500).json({ erro: 'Erro ao renovar a sessao.' });
+  }
+});
+
+// Estado da sessao (usado pelo front ao abrir a pagina): devolve o cliente e
+// o token anti-CSRF, que fica so em memoria no navegador.
+router.get('/sessao', exigirAutenticacao, (req, res) => {
+  res.json({
+    cliente: { id: req.cliente.id, nome: req.cliente.nome, email: req.cliente.email },
+    csrfToken: csrfDaSessao(req.cliente.sessaoId),
+  });
+});
+
+router.post('/logout', exigirAutenticacao, async (req, res) => {
+  try {
+    await sessao.encerrarSessao(req.cliente.sessaoId, 'logout');
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'logout', detalhes: { sessaoId: req.cliente.sessaoId }, ip: req.ip,
+    });
+    sessao.limparCookiesSessao(res);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao encerrar a sessao.' });
+  }
+});
+
+// ---- dispositivos ------------------------------------------------------------
+// Gerenciar dispositivos so de dentro de uma sessao ja aberta e com a senha
+// de novo (reautenticacao). Quando o MFA existir, a senha da lugar ao step-up.
+async function conferirSenha(req, res, next) {
+  const { senha } = req.body || {};
+  if (typeof senha !== 'string' || !senha) {
+    return res.status(400).json({ erro: 'Confirme sua senha.' });
+  }
+  try {
+    const { rows } = await pool.query('SELECT senha_hash FROM clientes WHERE id = $1', [req.cliente.id]);
+    const ok = rows[0] && (await bcrypt.compare(senha, rows[0].senha_hash));
+    if (!ok) {
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'reautenticacao_falhou', ip: req.ip });
+      return res.status(403).json({ erro: 'Senha incorreta.', codigo: 'SENHA_INCORRETA' });
+    }
+    return next();
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ erro: 'Erro ao confirmar a senha.' });
+  }
+}
+
+router.get('/dispositivos', exigirAutenticacao, async (req, res) => {
+  try {
+    res.json({ itens: await sessao.listarDispositivos(req.cliente.id, req.cliente.sessaoId) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao listar dispositivos.' });
+  }
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+router.delete('/dispositivos/:id', exigirAutenticacao, limitarSensiveis, conferirSenha, async (req, res) => {
+  const { id } = req.params;
+  if (!UUID.test(id)) return res.status(404).json({ erro: 'Dispositivo nao encontrado.' });
+  try {
+    const atual = (await sessao.listarDispositivos(req.cliente.id, req.cliente.sessaoId)).find((d) => d.atual);
+    if (atual && atual.id === id) {
+      return res.status(400).json({ erro: 'Para sair deste dispositivo use "Sair".' });
+    }
+    const ok = await sessao.revogarDispositivo(req.cliente.id, id);
+    if (!ok) return res.status(404).json({ erro: 'Dispositivo nao encontrado.' });
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'dispositivo_revogado', detalhes: { dispositivoId: id }, ip: req.ip,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao encerrar o dispositivo.' });
+  }
+});
+
+router.post('/sessoes/encerrar-outras', exigirAutenticacao, limitarSensiveis, conferirSenha, async (req, res) => {
+  try {
+    const n = await sessao.encerrarSessoesDoCliente(req.cliente.id, 'encerrar_outras', { exceto: req.cliente.sessaoId });
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'sessoes_encerradas', detalhes: { quantidade: n }, ip: req.ip,
+    });
+    res.json({ ok: true, encerradas: n });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro ao encerrar as sessoes.' });
   }
 });
 
