@@ -1,0 +1,35 @@
+# Documentação do TuxCoin
+
+Índice da pasta `docs/`. O `README.md` da raiz explica o projeto, como rodar
+localmente e como foi o deploy. Aqui ficam as decisões, a segurança, o
+planejamento e os diários.
+
+## Estrutura
+
+| Pasta | O que tem | Arquivos |
+|---|---|---|
+| `projeto/` | Escopo, equipe, acessos e custo | `divisao-equipe.md`, `matriz-acesso.md`, `custo-estimado.md` |
+| `seguranca/` | Achados do pentest white box (WB-xx) | `pontos-pentest-whitebox.md` |
+| `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `melhorias-futuras.md` |
+| `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
+| `infra/` | Procedimentos de infraestrutura e deploy | `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
+
+## Por onde começar
+
+- Quer saber o que o projeto é e como foi decidido: `projeto/divisao-equipe.md`.
+- Quer saber quem acessa o quê no Azure: `projeto/matriz-acesso.md`.
+- Quer saber o que vem agora: `planejamento/roadmap-funcionalidades.md`.
+- Quer saber o que falta fazer por pessoa: `planejamento/melhorias-futuras.md`.
+- Vai testar ou corrigir segurança: `seguranca/pontos-pentest-whitebox.md`.
+
+## Regras para manter organizado
+
+1. Cada documento tem um assunto. Fatos ficam no documento do assunto, e os
+   outros apontam para ele com o caminho completo (`docs/pasta/arquivo.md`).
+2. Ponto novo de segurança entra em `seguranca/pontos-pentest-whitebox.md`
+   com o próximo número `WB-NN`.
+3. Cada pessoa mantém o próprio diário em `diarios/diario-<nome>.md`.
+4. Commits só de documentação levam `[skip ci]` na mensagem, para não
+   acionar o deploy.
+5. Ao mover ou renomear um arquivo, procure o nome antigo com
+   `git grep "nome-antigo"` e corrija os links.

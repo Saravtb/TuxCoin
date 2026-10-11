@@ -118,7 +118,7 @@ tempo com um item de produto.
   `avatar.js`, `auditoria.js`, `db.js`, `comprovante.js`, `schema.sql`,
   `seed.js`, `server.js`, `.env.example`, `docker-compose.yml`,
   `deploy.yml`, `api.ts`, `ClientLayout.tsx`, `TransferForm.tsx`, mais os
-  docs `divisao-equipe.md` e `custo-estimado.md`. Nada de novo encontrado em
+  docs `docs/projeto/divisao-equipe.md` e `docs/projeto/custo-estimado.md`. Nada de novo encontrado em
   `blob.js`, `avatar.js` e `auditoria.js` — já estão bem implementados.
 
 ---
@@ -126,10 +126,10 @@ tempo com um item de produto.
 # Melhorias futuras — um checklist por pessoa
 
 Ideias de evolução do projeto, organizadas pela mesma divisão de
-responsabilidade da `matriz-acesso.md` (cada um mexe principalmente na
+responsabilidade da `docs/projeto/matriz-acesso.md` (cada um mexe principalmente na
 própria área, mas nada aqui é obrigatório pro aceite da sprint — é lista
 de próximos passos, não pendência). Alguns itens já estavam registrados
-como "deferred" em `docs/divisao-equipe.md`; outros são ideias novas.
+como "deferred" em `docs/projeto/divisao-equipe.md`; outros são ideias novas.
 
 Prioridade sugerida: os itens marcados **(segurança)** valem mais a pena
 antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
@@ -139,12 +139,12 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 - [x] **(segurança)** NSG na sub-rede `private-endpoints`: concluído em
       09/10/2026 (regras 100 e 4000, política de rede habilitada). Falta
       validar o bloqueio de forma ativa no pentest, já que o Observador de
-      Rede exige VM. Detalhes em `docs/divisao-equipe.md`.
+      Rede exige VM. Detalhes em `docs/projeto/divisao-equipe.md`.
 - [ ] Validar o NSG ativamente no pentest: tentar alcançar o Private
       Endpoint do Blob a partir da sub-rede do Postgres e confirmar a
       negação pela regra 4000. Considerar também NSG nas sub-redes
       `default` e `app-service-outbound` (WB-20 em
-      `docs/pontos-pentest-whitebox.md`).
+      `docs/seguranca/pontos-pentest-whitebox.md`).
 - [ ] **(segurança)** Revisar se dá pra também colocar o Postgres atrás de
       Managed Identity/Entra ID em vez de senha, já que a autenticação
       Entra ID foi habilitada no servidor mas a app ainda usa
@@ -166,7 +166,7 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
       Site e secrets no GitHub, feitos pela Sara em 10/10/2026). Falta
       aplicar o novo `deploy.yml`, testar na aba Actions, apagar o secret
       `AZURE_WEBAPP_PUBLISH_PROFILE` e conferir que a Basic Auth segue
-      desligada. Passo a passo em `docs/handoff-cicd-oidc.md`.
+      desligada. Passo a passo em `docs/infra/handoff-cicd-oidc.md`.
 - [ ] Adicionar Application Insights (monitoramento) no App Service, pra
       ter métricas de erro/latência sem precisar ficar lendo log bruto no
       Kudu.
@@ -197,7 +197,7 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 ## Luiz — Blob Storage (comprovantes, avatars)
 
 - [ ] **(segurança)** Refactor pra Managed Identity no Storage (plano de
-      4 passos já detalhado em `docs/divisao-equipe.md`) — tira a
+      4 passos já detalhado em `docs/projeto/divisao-equipe.md`) — tira a
       dependência da connection string com chave de conta.
 - [ ] Lifecycle policy no container `avatars`: hoje um avatar antigo fica
       pra sempre no Storage mesmo depois de trocado (`src/blob.js` não
@@ -233,10 +233,10 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 
 - [ ] **(segurança)** Trocar as credenciais de seed (`tuxcoin123` igual
       pra todo mundo) por senhas fortes e distintas — já registrado como
-      aviso em `docs/divisao-equipe.md`.
+      aviso em `docs/projeto/divisao-equipe.md`.
 - [ ] **(segurança)** Avaliar MFA nos logins dos clientes, se der tempo.
-- [ ] Cada um criar e manter o próprio `docs/diario-<nome>.md`.
-- [ ] Manter `docs/pontos-pentest-whitebox.md`: todo ponto novo que o time
+- [ ] Cada um criar e manter o próprio `docs/diarios/diario-<nome>.md`.
+- [ ] Manter `docs/seguranca/pontos-pentest-whitebox.md`: todo ponto novo que o time
       achar entra lá com o próximo número `WB-NN`.
 
 ## Transversais — não são de uma pessoa só
@@ -251,7 +251,7 @@ decidir quem puxa cada um.
       em vez de aberto pra qualquer origem.
 - [ ] **(segurança)** Corrigir a lista de origens do CORS em `server.js`:
       ela aponta para `https://tuxcoin-app.azurewebsites.net`, mas o domínio
-      real do App Service tem sufixo aleatório (ver `docs/divisao-equipe.md`).
+      real do App Service tem sufixo aleatório (ver `docs/projeto/divisao-equipe.md`).
 - [ ] **(segurança)** Adicionar `helmet` (`npm install helmet`) —
       configura de uma vez vários headers HTTP de segurança
       (`X-Content-Type-Options`, `X-Frame-Options` etc.) que hoje faltam.
