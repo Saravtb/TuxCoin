@@ -129,6 +129,8 @@ Tela `/`. O formulário chama `POST /api/auth/login` com e-mail e senha.
 4. O servidor resolve o dispositivo (seção 4.5) e cria a sessão. Se o dispositivo é novo, grava o cookie de dispositivo e envia a notificação "Novo dispositivo conectado". Se a conta já tem 3 dispositivos ativos e o dispositivo é desconhecido, responde `403 LIMITE_DISPOSITIVOS` e notifica "Tentativa de acesso em um dispositivo novo bloqueada".
 5. Sucesso: grava `login`, define os cookies de sessão e responde `200` com `cliente` (`id`, `nome`, `email`) e `csrfToken`. O front guarda o token CSRF em memória e vai para `/dashboard`.
 
+**Com segundo fator ativo (TOTP, seção 4.14),** o passo 3 em diante só acontece depois do código. A senha correta responde `200 { mfaNecessario: true, desafio, expiraEmSegundos: 300 }`, **sem sessão e sem cookie**, e grava `login_senha_ok_mfa_pendente`. A tela mostra o campo do código e chama `POST /api/auth/login/mfa` com `desafio` e `codigo` (ou `recuperacao`). O desafio vale 5 minutos, 5 tentativas e uso único; é guardado só como hash. Código certo: o servidor consome o desafio e segue os passos 3 a 5 (o `login` registra o `fator`: `totp` ou `recuperacao`). Sem chave de cifra configurada em produção, quem tem MFA ativo recebe `503 MFA_INDISPONIVEL`: falha fechado, nunca entra só com a senha.
+
 ### 4.3 Sessão a cada requisição
 
 Toda rota protegida passa por `exigirAutenticacao` (`backend/src/auth.js`):
@@ -238,6 +240,19 @@ Cada ação relevante grava uma linha em `logs_auditoria` (banco) e uma linha de
 
 Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
 
+### 4.14 Segundo fator (TOTP)
+
+Cartão "Verificação em duas etapas" em Configurações (`frontend/src/components/MfaCard.tsx`). Opcional por enquanto; a obrigatoriedade no cadastro vem depois.
+
+- **Ativar:** pede a senha, o servidor gera um segredo de 20 bytes e devolve `segredo` e a `uri` `otpauth://`; o QR é desenhado no navegador (biblioteca `qrcode-generator`, sem dependências), então o segredo não passa por terceiros. O segredo fica **inativo** até o primeiro código válido; então o servidor responde com 10 códigos de recuperação (`xxxx-xxxx-xxxx`, uso único), que aparecem uma só vez.
+- **Código:** RFC 6238 (HMAC-SHA1, 6 dígitos, 30 s), janela de ±1 passo, implementação própria em `backend/src/mfa/totp.js` conferida com os vetores das RFC 6238 e 4226. Comparação em tempo constante. **Reuso:** o último passo aceito fica em `ultimo_passo`, atualizado sob `SELECT ... FOR UPDATE`; um código de passo igual ou anterior é recusado. **Força bruta:** depois de 5 falhas, atraso de 30 s que dobra até 15 min (não bloqueia a conta para sempre).
+- **Cifra:** `backend/src/mfa/cifra.js`. AES-256-GCM, formato `v1.<iv>.<tag>.<texto>`, dado associado `tuxcoin:mfa:<clienteId>` (o segredo de uma conta não funciona na linha de outra). Chaves por versão em `MFA_CHAVE_V<n>`, o que permite rotação sem perder segredos antigos.
+- **Códigos de recuperação:** guardados como HMAC-SHA256 com chave derivada da chave do MFA; entram no lugar do código do app no login, em desativar e em regenerar. Usar um deles notifica e audita.
+- **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
+- **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
+- **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
+- **Ainda não feito:** step-up (`backend/src/contratos/stepup.js` segue falhando fechado), troca de dispositivo com TOTP, MFA obrigatório no cadastro.
+
 ## 5. Referência da API
 
 Todas as rotas ficam sob `/api`. O corpo é JSON, exceto o upload de avatar (`multipart/form-data`). Erros voltam como `{ "erro": "mensagem" }`, às vezes com `codigo`. Valores em dinheiro são sempre **centavos inteiros**.
@@ -260,6 +275,12 @@ Legenda das colunas de proteção:
 | `DELETE /dispositivos/:id` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true }` |
 | `POST /sessoes/encerrar-outras` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true, encerradas: n }` |
 | `POST /senha` | sim | sim | 10 falhas por 15 min por cliente | `senhaAtual`, `novaSenha` | `200` `{ ok: true, encerradas: n }` |
+| `POST /login/mfa` | não (usa o desafio) | não | 10 falhas por 15 min por IP, e 5 por desafio | `desafio`, `codigo` ou `recuperacao` | `200` igual ao login, com cookies de sessão |
+| `GET /mfa` | sim | não | nenhum | nenhum | `200` `{ configurado, ativo, ativadoEm, codigosRestantes }` |
+| `POST /mfa/iniciar` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ segredo, uri }` (o segredo só vale depois de `ativar`) |
+| `POST /mfa/ativar` | sim | sim | idem | `codigo` | `200` `{ ok, codigosRecuperacao: [10] }`, mostrados uma única vez |
+| `POST /mfa/desativar` | sim | sim | idem | `senha` e `codigo` ou `recuperacao` | `200` `{ ok, encerradas }` (encerra as outras sessões) |
+| `POST /mfa/codigos-recuperacao` | sim | sim | idem | `senha` e `codigo` ou `recuperacao` | `200` `{ ok, codigosRecuperacao }` (os antigos deixam de valer) |
 
 Erros relevantes:
 
@@ -267,6 +288,8 @@ Erros relevantes:
 - `POST /refresh`: `401` com `codigo` `SEM_REFRESH`, `REFRESH_INVALIDO`, `SESSAO_ENCERRADA`, `SESSAO_EXPIRADA` ou `REFRESH_REUSADO`; `409 REFRESH_CONCORRENTE`.
 - `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
+- `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
+- `/mfa/*`: `403 SENHA_INCORRETA`, `401 CODIGO_INVALIDO`, `429 MFA_BLOQUEADO`, `409` ao iniciar com MFA já ativo, `503 MFA_INDISPONIVEL`.
 
 ### 5.2 Cadastro (`/api/cadastro`)
 
@@ -357,6 +380,9 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 | `lancamentos` | 002 | Livro-razão: débitos e créditos por operação, somente inserção |
 | `eventos_risco` | 005 | Avaliações do motor de risco, retenção de 90 dias |
 | `cadastros_pendentes` | 006 | Cadastro aguardando o código de verificação |
+| `mfa_totp` | 007 | Segredo TOTP cifrado (AES-256-GCM, com a versão da chave), `ativo`, último passo usado, falhas e bloqueio |
+| `mfa_codigos_recuperacao` | 007 | 10 códigos por conta, só o HMAC, uso único |
+| `mfa_desafios` | 007 | Desafio do login em duas etapas: hash do token, tentativas, expiração, uso |
 
 ### 6.2 Garantias que o próprio banco dá
 
@@ -442,6 +468,8 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `LIMITE_DIARIO_CENTAVOS` | não | Teto diário por cliente. Padrão 1000000 (R$ 10.000,00) |
 | `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |
 | `TUXCOIN_APP_DB_PASSWORD` | só em `papeis.js` | Senha do usuário `tuxcoin_app` |
+| `MFA_CHAVE_V1` (`_V2`...) | sim, para o MFA em produção | Chave de 32 bytes em base64 que cifra o segredo TOTP e assina os códigos de recuperação. Em produção vem do segredo `dados-mfa-chave-v1` do Key Vault. Sem ela o MFA fica indisponível e falha fechado. Em desenvolvimento e teste, deriva-se uma chave do `JWT_SECRET` |
+| `MFA_CHAVE_ATUAL` | não | Número da versão que cifra os segredos novos. Padrão: a maior versão definida |
 
 Constantes de sessão (`backend/src/sessao.js`): acesso de 10 minutos, ocioso de 30 minutos, máximo absoluto de 8 horas, 3 dispositivos, dispositivo inativo conta por 90 dias, tolerância de 10 segundos entre duas abas.
 
@@ -473,7 +501,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 
 ### 10.2 Testes
 
-`cd backend && npm test` roda os testes com `node --test`. Os testes que usam banco precisam de `TEST_ADMIN_URL` apontando para um Postgres descartável; sem ela, são pulados. `TEST_APP_URL` com o usuário `tuxcoin_app` roda a mesma suíte com o menor privilégio, e as duas execuções passam. Arquivos: contratos, ledger, sessões, transferência, senha, pontuação do risco, risco, notificações, cadastro e remoção de conta. O front é verificado com `npx tsc --noEmit` e `npx eslint src`.
+`cd backend && npm test` roda os testes com `node --test`. Os testes que usam banco precisam de `TEST_ADMIN_URL` apontando para um Postgres descartável; sem ela, são pulados. `TEST_APP_URL` com o usuário `tuxcoin_app` roda a mesma suíte com o menor privilégio, e as duas execuções passam. Arquivos: contratos, ledger, sessões, transferência, senha, pontuação do risco, risco, notificações, cadastro, remoção de conta, TOTP (vetores das RFC, sem banco) e MFA (24 testes ponta a ponta). São 129 testes, com as duas execuções (administrador e `tuxcoin_app`). O front é verificado com `npx tsc --noEmit` e `npx eslint src`.
 
 ### 10.3 Deploy
 

@@ -33,6 +33,9 @@ async function remover(c, email, confirmar) {
     ['sessoes', 'cliente_id = $1'],
     ['dispositivos', 'cliente_id = $1'],
     ['notificacoes', 'cliente_id = $1'],
+    ['mfa_codigos_recuperacao', 'cliente_id = $1'],
+    ['mfa_desafios', 'cliente_id = $1'],
+    ['mfa_totp', 'cliente_id = $1'],
     ['eventos_risco', 'cliente_id = $1'],
     ['contas', 'cliente_id = $1'],
   ];

@@ -284,8 +284,11 @@ decidir quem puxa cada um.
       desligado em 11/10/2026. Religar só para apresentar.
 - [ ] Contadores de limite do cadastro em armazenamento persistente se houver
       mais de uma instância (WB-08, WB-30).
-- [ ] CPF fictício cifrado e MFA obrigatório no cadastro, depois do Key Vault
-      e do TOTP.
+- [ ] CPF fictício cifrado e MFA obrigatório no cadastro. O Key Vault e o TOTP
+      base já existem (12/10/2026); falta ligar a obrigatoriedade.
+- [ ] **(segurança)** Step-up (`exigirStepUp`) e troca de dispositivo com TOTP.
+- [ ] Script de recifragem dos segredos TOTP para rotação da chave do MFA.
+- [ ] Limpar `mfa_desafios` vencidos (purga junto com `cadastros_pendentes`).
 
 ### Key Vault e dispositivos (11/10/2026)
 

@@ -124,6 +124,8 @@ aba visível. O texto vem do servidor e nunca mostra pontuação de risco.
 
 ### Plano: associação de dispositivo mais forte (depois do TOTP)
 
+Atualização de 12/10/2026: o TOTP base está implementado (login em duas etapas, códigos de recuperação). Falta o step-up (`exigirStepUp`), que é o próximo PR e destrava o item 1 abaixo.
+
 Decidido em 11/10/2026: não mexer antes de existir o segundo fator, porque a
 troca de dispositivo sem ele abriria uma brecha (quem só tem a senha poderia
 expulsar os dispositivos do dono).

@@ -161,6 +161,28 @@ export interface ResumoTransacoes {
   recebido_centavos: number;
 }
 
+export type FatorMfa = { codigo: string } | { recuperacao: string };
+
+export interface LoginConcluido {
+  cliente: { id: number; nome: string; email: string };
+  csrfToken: string;
+}
+
+export interface LoginPendenteMfa {
+  mfaNecessario: true;
+  desafio: string;
+  expiraEmSegundos: number;
+}
+
+export type ResultadoLogin = LoginConcluido | LoginPendenteMfa;
+
+export interface MfaStatus {
+  configurado: boolean;
+  ativo: boolean;
+  ativadoEm: string | null;
+  codigosRestantes: number;
+}
+
 export const api = {
   // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
   cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
@@ -170,14 +192,45 @@ export const api = {
   cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean }) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 
-  login: async (email: string, senha: string) => {
-    const r = await request<{ cliente: { id: number; nome: string; email: string }; csrfToken: string }>("/auth/login", {
+  login: async (email: string, senha: string): Promise<ResultadoLogin> => {
+    const r = await request<ResultadoLogin | LoginConcluido>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, senha }),
+    });
+    if ("mfaNecessario" in r) return r;
+    csrfToken = r.csrfToken;
+    return r;
+  },
+
+  // Segundo passo do login: o desafio vem do passo da senha; o fator e o
+  // codigo do app ou um codigo de recuperacao.
+  loginMfa: async (desafio: string, fator: FatorMfa): Promise<LoginConcluido> => {
+    const r = await request<LoginConcluido>("/auth/login/mfa", {
+      method: "POST",
+      body: JSON.stringify({ desafio, ...fator }),
     });
     csrfToken = r.csrfToken;
     return r;
   },
+
+  mfaStatus: () => request<MfaStatus>("/auth/mfa"),
+  mfaIniciar: (senha: string) =>
+    request<{ segredo: string; uri: string }>("/auth/mfa/iniciar", { method: "POST", body: JSON.stringify({ senha }) }),
+  mfaAtivar: (codigo: string) =>
+    request<{ ok: boolean; codigosRecuperacao: string[] }>("/auth/mfa/ativar", {
+      method: "POST",
+      body: JSON.stringify({ codigo }),
+    }),
+  mfaDesativar: (senha: string, fator: FatorMfa) =>
+    request<{ ok: boolean; encerradas: number }>("/auth/mfa/desativar", {
+      method: "POST",
+      body: JSON.stringify({ senha, ...fator }),
+    }),
+  mfaRegenerar: (senha: string, fator: FatorMfa) =>
+    request<{ ok: boolean; codigosRecuperacao: string[] }>("/auth/mfa/codigos-recuperacao", {
+      method: "POST",
+      body: JSON.stringify({ senha, ...fator }),
+    }),
 
   // Confere se ha sessao (pelos cookies) e recupera o token anti-CSRF.
   sessao: async () => {

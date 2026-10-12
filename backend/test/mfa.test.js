@@ -1,0 +1,443 @@
+// Testes HTTP do segundo fator TOTP: cadastro, login em duas etapas, codigos
+// de recuperacao, abuso (reuso, forca bruta, desafio) e falha fechado.
+// Rodam so com TEST_ADMIN_URL (banco descartavel); TEST_APP_URL e o usuario
+// restrito tuxcoin_app.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { Pool, Client } = require('pg');
+const { Navegador } = require('./helpers/navegador');
+const totp = require('../src/mfa/totp');
+
+const ADMIN = process.env.TEST_ADMIN_URL;
+const APP = process.env.TEST_APP_URL || ADMIN;
+const pular = ADMIN ? false : 'defina TEST_ADMIN_URL para rodar os testes de banco';
+const SENHA = 'senha-forte-de-teste-123';
+
+let admin; let servidor; let appPool; let chaveMfa;
+
+async function novoCliente() {
+  const email = `m${crypto.randomUUID()}@tuxcoin.test`;
+  const hash = await bcrypt.hash(SENHA, 4);
+  const { rows: [c] } = await admin.query(
+    `INSERT INTO clientes (nome, email, senha_hash) VALUES ('Teste MFA', $1, $2) RETURNING id`, [email, hash]);
+  await admin.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente')`, [c.id]);
+  return { id: c.id, email };
+}
+
+const codigoAgora = (segredoB32, deslocamento = 0) =>
+  totp.hotp(totp.base32Decode(segredoB32), totp.passoDe() + deslocamento);
+// Faz de conta que o ultimo codigo aceito foi ha muito tempo: cada teste que
+// precisa de "outro login" usa isso em vez de esperar 30 segundos.
+const esquecerUltimoPasso = (id) => admin.query(
+  'UPDATE mfa_totp SET ultimo_passo = NULL, tentativas_falhas = 0, bloqueado_ate = NULL WHERE cliente_id = $1', [id]);
+
+async function entrarComSenha(b, email, senha = SENHA) {
+  return b.req('POST', '/api/auth/login', { corpo: { email, senha }, csrf: false });
+}
+async function entrarComMfa(b, desafio, fator) {
+  const r = await b.req('POST', '/api/auth/login/mfa', { corpo: { desafio, ...fator }, csrf: false });
+  if (r.status === 200) b.csrf = r.json.csrfToken;
+  return r;
+}
+
+// Cria um cliente com MFA ativo. Devolve o necessario para os testes.
+async function clienteComMfa() {
+  const c = await novoCliente(); const b = new Navegador();
+  assert.equal((await b.login(c.email)).status, 200);
+  const ini = await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } });
+  assert.equal(ini.status, 200);
+  const ativ = await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: codigoAgora(ini.json.segredo) } });
+  assert.equal(ativ.status, 200, JSON.stringify(ativ.json));
+  await esquecerUltimoPasso(c.id);
+  return { ...c, segredo: ini.json.segredo, codigos: ativ.json.codigosRecuperacao, sessaoInicial: b };
+}
+
+test.before(async () => {
+  if (!ADMIN) return;
+  chaveMfa = crypto.randomBytes(32).toString('base64');
+  process.env.NODE_ENV = 'test';
+  process.env.LOGIN_MAX_FALHAS = '1000';
+  process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
+  process.env.MFA_CHAVE_V1 = chaveMfa;
+  process.env.DATABASE_URL = APP;
+  process.env.DATABASE_ADMIN_URL = ADMIN;
+  const { migrar } = require('../db/migrar');
+  const c = new Client({ connectionString: ADMIN }); await c.connect(); await migrar(c); await c.end();
+  admin = new Pool({ connectionString: ADMIN, max: 4 });
+  const app = require('../server');
+  appPool = require('../src/db').pool;
+  await new Promise((ok) => { servidor = app.listen(0, '127.0.0.1', ok); });
+  Navegador.base = `http://127.0.0.1:${servidor.address().port}`;
+});
+test.after(async () => {
+  if (!ADMIN) return;
+  await new Promise((ok) => servidor.close(ok));
+  await appPool.end(); await admin.end();
+});
+
+test('sem MFA o login continua so com a senha', { skip: pular }, async () => {
+  const c = await novoCliente(); const b = new Navegador();
+  const r = await entrarComSenha(b, c.email);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.mfaNecessario, undefined);
+  assert.ok(r.json.csrfToken);
+  assert.deepEqual((await new Navegador().req('GET', '/api/auth/mfa')).json.codigo, 'SEM_SESSAO');
+});
+
+test('cadastro: exige senha, so ativa com codigo certo, entrega 10 codigos de recuperacao', { skip: pular }, async () => {
+  const c = await novoCliente(); const b = new Navegador(); await b.login(c.email);
+  assert.deepEqual((await b.req('GET', '/api/auth/mfa')).json, { configurado: false, ativo: false, ativadoEm: null, codigosRestantes: 0 });
+
+  assert.equal((await b.req('POST', '/api/auth/mfa/iniciar', { corpo: {} })).status, 400, 'sem senha');
+  const errada = await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: 'senha-errada-qualquer' } });
+  assert.equal(errada.status, 403);
+  assert.equal(errada.json.codigo, 'SENHA_INCORRETA');
+
+  const ini = await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } });
+  assert.equal(ini.status, 200);
+  assert.match(ini.json.segredo, /^[A-Z2-7]{32}$/);
+  assert.match(ini.json.uri, /^otpauth:\/\/totp\/TuxCoin:/);
+  assert.ok(ini.json.uri.includes(`secret=${ini.json.segredo}`));
+
+  // Ainda nao vale: o login segue so com a senha.
+  assert.equal((await entrarComSenha(new Navegador(), c.email)).json.mfaNecessario, undefined);
+  const st = (await b.req('GET', '/api/auth/mfa')).json;
+  assert.equal(st.configurado, true); assert.equal(st.ativo, false);
+
+  const ruim = await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: '000000' } });
+  assert.equal(ruim.status, 401); assert.equal(ruim.json.codigo, 'CODIGO_INVALIDO');
+  assert.equal((await b.req('POST', '/api/auth/mfa/ativar', { corpo: {} })).status, 401, 'sem codigo');
+
+  const ok = await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: codigoAgora(ini.json.segredo) } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.codigosRecuperacao.length, 10);
+  assert.equal(new Set(ok.json.codigosRecuperacao).size, 10);
+  for (const cod of ok.json.codigosRecuperacao) assert.match(cod, /^[a-hj-km-np-z2-9]{4}-[a-hj-km-np-z2-9]{4}-[a-hj-km-np-z2-9]{4}$/);
+  const st2 = (await b.req('GET', '/api/auth/mfa')).json;
+  assert.equal(st2.ativo, true); assert.equal(st2.codigosRestantes, 10);
+
+  assert.equal((await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } })).status, 409, 'ja ativo');
+  assert.equal((await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: codigoAgora(ini.json.segredo, 1) } })).status, 409);
+  const { rows } = await admin.query(`SELECT acao FROM logs_auditoria WHERE cliente_id = $1 AND acao LIKE 'mfa_%' ORDER BY id`, [c.id]);
+  assert.deepEqual(rows.map((x) => x.acao), ['mfa_iniciado', 'mfa_ativacao_falhou', 'mfa_ativacao_falhou', 'mfa_ativado'],
+    'cada tentativa errada de ativacao fica na auditoria');
+});
+
+test('segredo e codigos de recuperacao ficam cifrados e com hash no banco', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const { rows: [l] } = await admin.query('SELECT segredo_cifrado FROM mfa_totp WHERE cliente_id = $1', [c.id]);
+  assert.match(l.segredo_cifrado, /^v1\./);
+  assert.ok(!l.segredo_cifrado.includes(c.segredo));
+  const { rows: cods } = await admin.query('SELECT codigo_hash FROM mfa_codigos_recuperacao WHERE cliente_id = $1', [c.id]);
+  assert.equal(cods.length, 10);
+  for (const x of cods) {
+    assert.match(x.codigo_hash, /^[0-9a-f]{64}$/);
+    for (const cod of c.codigos) assert.notEqual(x.codigo_hash, crypto.createHash('sha256').update(cod.replace(/-/g, '')).digest('hex'), 'nao e SHA-256 simples');
+  }
+});
+
+test('login em duas etapas: a senha sozinha nao abre sessao', { skip: pular }, async () => {
+  const c = await clienteComMfa(); const b = new Navegador();
+  const r1 = await entrarComSenha(b, c.email);
+  assert.equal(r1.status, 200);
+  assert.equal(r1.json.mfaNecessario, true);
+  assert.ok(r1.json.desafio); assert.equal(r1.json.csrfToken, undefined); assert.equal(r1.json.cliente, undefined);
+  assert.equal(b.jar.size, 0, 'nenhum cookie de sessao ou dispositivo ainda');
+  assert.equal((await b.req('GET', '/api/clientes/me')).status, 401);
+
+  const r2 = await entrarComMfa(b, r1.json.desafio, { codigo: codigoAgora(c.segredo) });
+  assert.equal(r2.status, 200);
+  assert.ok(r2.json.csrfToken); assert.equal(r2.json.cliente.email, c.email);
+  assert.equal([...b.jar.keys()].length, 3, 'acesso, refresh e dispositivo');
+  assert.equal((await b.req('GET', '/api/clientes/me')).status, 200);
+  const { rows: [a] } = await admin.query(`SELECT detalhes FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'login' ORDER BY id DESC LIMIT 1`, [c.id]);
+  assert.equal(a.detalhes.fator, 'totp');
+});
+
+test('e-mail inexistente e senha errada continuam respondendo igual (MFA nao vaza)', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const a = await entrarComSenha(new Navegador(), c.email, 'senha-errada-qualquer');
+  const b = await entrarComSenha(new Navegador(), 'nao-existe@tuxcoin.test');
+  assert.equal(a.status, 401); assert.equal(b.status, 401);
+  assert.deepEqual(a.json, b.json);
+});
+
+test('o mesmo codigo nao vale duas vezes, nem o usado na ativacao', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const cod = codigoAgora(c.segredo);
+  const b1 = new Navegador();
+  const d1 = (await entrarComSenha(b1, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b1, d1, { codigo: cod })).status, 200);
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  const rep = await entrarComMfa(b2, d2, { codigo: cod });
+  assert.equal(rep.status, 401); assert.equal(rep.json.codigo, 'CODIGO_INVALIDO');
+  // O do passo seguinte ainda vale.
+  assert.equal((await entrarComMfa(b2, d2, { codigo: codigoAgora(c.segredo, 1) })).status, 200);
+});
+
+test('o codigo usado na ativacao nao serve para o primeiro login', { skip: pular }, async () => {
+  const c = await novoCliente(); const b = new Navegador(); await b.login(c.email);
+  const ini = (await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } })).json;
+  const cod = codigoAgora(ini.segredo);
+  assert.equal((await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: cod } })).status, 200);
+  const b2 = new Navegador();
+  const d = (await entrarComSenha(b2, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b2, d, { codigo: cod })).status, 401);
+});
+
+test('dois pedidos ao mesmo tempo com o mesmo codigo: so um passa', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const cod = codigoAgora(c.segredo);
+  const nav = [new Navegador(), new Navegador(), new Navegador(), new Navegador()];
+  const desafios = await Promise.all(nav.map(async (n) => (await entrarComSenha(n, c.email)).json.desafio));
+  const rs = await Promise.all(nav.map((n, i) => entrarComMfa(n, desafios[i], { codigo: cod })));
+  assert.equal(rs.filter((r) => r.status === 200).length, 1, rs.map((r) => r.status).join(','));
+});
+
+test('forca bruta: 5 erros abrem atraso que vale ate para o codigo certo', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const b = new Navegador();
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  for (let i = 0; i < 4; i++) {
+    const r = await entrarComMfa(b, d, { codigo: '000000' });
+    assert.equal(r.status, 401); assert.equal(r.json.codigo, 'CODIGO_INVALIDO');
+  }
+  const quinto = await entrarComMfa(b, d, { codigo: '000000' });
+  assert.equal(quinto.status, 401);
+  assert.ok(quinto.json.esperarSegundos >= 30);
+  // O desafio gastou as 5 tentativas.
+  const gasto = await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) });
+  assert.equal(gasto.json.codigo, 'DESAFIO_INVALIDO');
+  // Novo desafio (a senha continua certa), codigo certo, mas a conta esta em atraso.
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  const bloq = await entrarComMfa(b2, d2, { codigo: codigoAgora(c.segredo) });
+  assert.equal(bloq.status, 429); assert.equal(bloq.json.codigo, 'MFA_BLOQUEADO');
+  assert.ok(bloq.json.esperarSegundos > 0 && bloq.json.esperarSegundos <= 30);
+  assert.equal(b2.jar.size, 0);
+  // Tambem nao vale por recuperacao durante o atraso.
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: c.codigos[0] })).status, 429);
+  const { rows: n } = await admin.query(`SELECT tipo FROM notificacoes WHERE cliente_id = $1`, [c.id]);
+  assert.ok(n.some((x) => x.tipo === 'mfa_bloqueado'), 'avisa o dono da conta');
+  // Passado o atraso, volta a funcionar e zera o contador.
+  await admin.query(`UPDATE mfa_totp SET bloqueado_ate = now() - interval '1 second' WHERE cliente_id = $1`, [c.id]);
+  assert.equal((await entrarComMfa(b2, d2, { codigo: codigoAgora(c.segredo) })).status, 200);
+  const { rows: [l] } = await admin.query('SELECT tentativas_falhas, bloqueado_ate FROM mfa_totp WHERE cliente_id = $1', [c.id]);
+  assert.equal(l.tentativas_falhas, 0); assert.equal(l.bloqueado_ate, null);
+});
+
+test('o atraso dobra a cada erro e tem teto de 15 minutos', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  await admin.query('UPDATE mfa_totp SET tentativas_falhas = 5 WHERE cliente_id = $1', [c.id]);
+  const b = new Navegador();
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b, d, { codigo: '000000' })).json.esperarSegundos, 60, '6o erro: 60 s');
+  await admin.query('UPDATE mfa_totp SET tentativas_falhas = 29, bloqueado_ate = NULL WHERE cliente_id = $1', [c.id]);
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b2, d2, { codigo: '000000' })).json.esperarSegundos, 900, 'teto de 15 min');
+});
+
+test('desafio: invalido, adulterado, expirado e de uso unico', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const b = new Navegador();
+  for (const lixo of [undefined, '', 'abc', 'x'.repeat(43), 12345, { a: 1 }]) {
+    const r = await entrarComMfa(b, lixo, { codigo: codigoAgora(c.segredo) });
+    assert.equal(r.status, 401); assert.equal(r.json.codigo, 'DESAFIO_INVALIDO');
+  }
+  const { rows: [{ n: antes }] } = await admin.query('SELECT count(*)::int AS n FROM mfa_desafios');
+  void antes;
+  // expirado
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  await admin.query(`UPDATE mfa_desafios SET expira_em = now() - interval '1 second' WHERE cliente_id = $1`, [c.id]);
+  assert.equal((await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) })).json.codigo, 'DESAFIO_INVALIDO');
+  // uso unico
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b2, d2, { codigo: codigoAgora(c.segredo) })).status, 200);
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await entrarComMfa(new Navegador(), d2, { codigo: codigoAgora(c.segredo) })).json.codigo, 'DESAFIO_INVALIDO');
+  // o token nao fica em claro no banco
+  const { rows } = await admin.query('SELECT token_hash FROM mfa_desafios WHERE cliente_id = $1', [c.id]);
+  assert.ok(rows.every((x) => x.token_hash !== d2 && x.token_hash.length === 64));
+});
+
+test('desafio de uma conta nao serve para outra', { skip: pular }, async () => {
+  const a = await clienteComMfa(); const outro = await clienteComMfa();
+  const b = new Navegador();
+  const dA = (await entrarComSenha(b, a.email)).json.desafio;
+  // Codigo valido, mas do outro cliente: o desafio manda em quem esta entrando.
+  const r = await entrarComMfa(b, dA, { codigo: codigoAgora(outro.segredo) });
+  assert.equal(r.status, 401); assert.equal(r.json.codigo, 'CODIGO_INVALIDO');
+});
+
+test('codigo de recuperacao: uso unico, aceita maiusculas e sem hifen, avisa o dono', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const cod = c.codigos[3];
+  const b = new Navegador();
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  const r = await entrarComMfa(b, d, { recuperacao: cod.toUpperCase().replace(/-/g, ' ') });
+  assert.equal(r.status, 200);
+  const { rows: [a] } = await admin.query(`SELECT detalhes FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'login' ORDER BY id DESC LIMIT 1`, [c.id]);
+  assert.equal(a.detalhes.fator, 'recuperacao');
+  const { rows: n } = await admin.query(`SELECT titulo, corpo FROM notificacoes WHERE cliente_id = $1 AND tipo = 'mfa_recuperacao_usada'`, [c.id]);
+  assert.equal(n.length, 1); assert.match(n[0].corpo, /Restam 9/);
+  assert.equal((await b.req('GET', '/api/auth/mfa')).json.codigosRestantes, 9);
+  // o mesmo codigo nao volta a valer
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: cod })).status, 401);
+  // um codigo errado, parecido ou curto, tambem nao
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: 'aaaa-bbbb-cccc' })).status, 401);
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: 'aaaa' })).status, 401);
+  // outro codigo do mesmo conjunto vale
+  await esquecerUltimoPasso(c.id);
+  const b3 = new Navegador();
+  const d3 = (await entrarComSenha(b3, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b3, d3, { recuperacao: c.codigos[0] })).status, 200);
+});
+
+test('codigo de recuperacao de outra conta nao vale', { skip: pular }, async () => {
+  const a = await clienteComMfa(); const outro = await clienteComMfa();
+  const b = new Navegador();
+  const d = (await entrarComSenha(b, a.email)).json.desafio;
+  assert.equal((await entrarComMfa(b, d, { recuperacao: outro.codigos[0] })).status, 401);
+});
+
+test('regenerar codigos: pede senha e fator, os antigos deixam de valer', { skip: pular }, async () => {
+  const c = await clienteComMfa(); const b = new Navegador();
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) })).status, 200);
+  assert.equal((await b.req('POST', '/api/auth/mfa/codigos-recuperacao', { corpo: {} })).status, 400, 'sem senha');
+  assert.equal((await b.req('POST', '/api/auth/mfa/codigos-recuperacao', { corpo: { senha: SENHA } })).status, 401, 'sem fator');
+  const novos = await b.req('POST', '/api/auth/mfa/codigos-recuperacao', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo, 1) } });
+  assert.equal(novos.status, 200); assert.equal(novos.json.codigosRecuperacao.length, 10);
+  assert.equal(novos.json.codigosRecuperacao.filter((x) => c.codigos.includes(x)).length, 0);
+  assert.equal((await b.req('GET', '/api/auth/mfa')).json.codigosRestantes, 10);
+  await esquecerUltimoPasso(c.id);
+  const b2 = new Navegador();
+  const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: c.codigos[0] })).status, 401, 'antigo nao vale');
+  assert.equal((await entrarComMfa(b2, d2, { recuperacao: novos.json.codigosRecuperacao[0] })).status, 200, 'novo vale');
+});
+
+test('desativar: exige senha e fator, encerra as outras sessoes e volta ao login so com senha', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const a = new Navegador(); const outra = new Navegador('Mozilla/5.0 (X11; Linux x86_64) Firefox/120.0');
+  for (const n of [a, outra]) {
+    const d = (await entrarComSenha(n, c.email)).json.desafio;
+    assert.equal((await entrarComMfa(n, d, { codigo: codigoAgora(c.segredo) })).status, 200);
+    await esquecerUltimoPasso(c.id);
+  }
+  assert.equal((await a.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: 'errada-qualquer-coisa', codigo: codigoAgora(c.segredo) } })).status, 403);
+  assert.equal((await a.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: SENHA } })).status, 401, 'senha sem fator');
+  assert.equal((await a.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: SENHA, codigo: '000000' } })).status, 401);
+  const ok = await a.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo) } });
+  assert.equal(ok.status, 200); assert.equal(ok.json.encerradas, 2, 'a do cadastro e a outra');
+  assert.equal((await outra.req('GET', '/api/clientes/me')).status, 401, 'a outra sessao caiu');
+  assert.equal((await c.sessaoInicial.req('GET', '/api/clientes/me')).status, 401, 'a do cadastro tambem');
+  assert.equal((await a.req('GET', '/api/clientes/me')).status, 200, 'esta continua');
+  const st = (await a.req('GET', '/api/auth/mfa')).json;
+  assert.equal(st.configurado, false);
+  const { rows: [{ n }] } = await admin.query('SELECT count(*)::int AS n FROM mfa_codigos_recuperacao WHERE cliente_id = $1', [c.id]);
+  assert.equal(n, 0);
+  assert.equal((await entrarComSenha(new Navegador(), c.email)).json.mfaNecessario, undefined, 'login so com senha');
+  const { rows: notif } = await admin.query(`SELECT 1 FROM notificacoes WHERE cliente_id = $1 AND tipo = 'mfa_desativado'`, [c.id]);
+  assert.equal(notif.length, 1);
+});
+
+test('desativar com codigo de recuperacao tambem funciona', { skip: pular }, async () => {
+  const c = await clienteComMfa(); const b = new Navegador(); await b.login(c.email).catch(() => {});
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  assert.equal((await entrarComMfa(b, d, { recuperacao: c.codigos[1] })).status, 200);
+  const r = await b.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: SENHA, recuperacao: c.codigos[2] } });
+  assert.equal(r.status, 200);
+});
+
+test('rotas do MFA exigem sessao e CSRF', { skip: pular }, async () => {
+  for (const [m, p] of [['GET', '/api/auth/mfa'], ['POST', '/api/auth/mfa/iniciar'], ['POST', '/api/auth/mfa/ativar'],
+    ['POST', '/api/auth/mfa/desativar'], ['POST', '/api/auth/mfa/codigos-recuperacao']]) {
+    assert.equal((await new Navegador().req(m, p, { corpo: m === 'POST' ? {} : undefined })).status, 401, `${m} ${p}`);
+  }
+  const c = await novoCliente(); const b = new Navegador(); await b.login(c.email);
+  const r = await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA }, csrf: false });
+  assert.equal(r.status, 403); assert.equal(r.json.codigo, 'CSRF');
+});
+
+test('falha fechado: com MFA ativo e sem a chave de cifra, ninguem entra so com a senha', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const outro = await novoCliente(); const b2 = new Navegador(); await b2.login(outro.email);
+  // Em desenvolvimento e teste existe uma chave derivada do JWT_SECRET; em
+  // producao (NODE_ENV ausente tambem conta) nao existe, e e isso que se testa.
+  const envAntes = process.env.NODE_ENV;
+  delete process.env.MFA_CHAVE_V1; process.env.NODE_ENV = 'production';
+  try {
+    const b = new Navegador();
+    const r = await entrarComSenha(b, c.email);
+    assert.equal(r.status, 503); assert.equal(r.json.codigo, 'MFA_INDISPONIVEL');
+    assert.equal(r.json.csrfToken, undefined); assert.equal(b.jar.size, 0);
+    const ini = await b2.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } });
+    assert.equal(ini.status, 503); assert.equal(ini.json.codigo, 'MFA_INDISPONIVEL');
+    // Quem nao tem MFA continua entrando normalmente.
+    assert.equal((await entrarComSenha(new Navegador(), outro.email)).status, 200);
+  } finally { process.env.MFA_CHAVE_V1 = chaveMfa; process.env.NODE_ENV = envAntes; }
+});
+
+test('falha fechado: chave errada nao abre o segredo e nao cai para so senha', { skip: pular }, async () => {
+  const c = await clienteComMfa(); const b = new Navegador();
+  const d = (await entrarComSenha(b, c.email)).json.desafio;
+  process.env.MFA_CHAVE_V1 = crypto.randomBytes(32).toString('base64');
+  try {
+    const r = await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) });
+    assert.equal(r.status, 503); assert.equal(r.json.codigo, 'MFA_INDISPONIVEL');
+    assert.equal(b.jar.size, 0);
+  } finally { process.env.MFA_CHAVE_V1 = chaveMfa; }
+});
+
+test('segredo cifrado de uma conta copiado para outra nao abre', { skip: pular }, async () => {
+  const a = await clienteComMfa(); const outro = await clienteComMfa();
+  await admin.query(
+    `UPDATE mfa_totp SET segredo_cifrado = (SELECT segredo_cifrado FROM mfa_totp WHERE cliente_id = $1) WHERE cliente_id = $2`,
+    [a.id, outro.id]);
+  const b = new Navegador();
+  const d = (await entrarComSenha(b, outro.email)).json.desafio;
+  const r = await entrarComMfa(b, d, { codigo: codigoAgora(a.segredo) });
+  assert.equal(r.status, 503, 'amarrado ao id do cliente (dado associado do GCM)');
+});
+
+test('rotacao de chave: segredo antigo continua valendo e os codigos de recuperacao tambem', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  process.env.MFA_CHAVE_V2 = crypto.randomBytes(32).toString('base64');
+  try {
+    const b = new Navegador();
+    const d = (await entrarComSenha(b, c.email)).json.desafio;
+    assert.equal((await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) })).status, 200, 'segredo v1 com v2 presente');
+    const b2 = new Navegador();
+    const d2 = (await entrarComSenha(b2, c.email)).json.desafio;
+    assert.equal((await entrarComMfa(b2, d2, { recuperacao: c.codigos[5] })).status, 200, 'codigo emitido com v1');
+  } finally { delete process.env.MFA_CHAVE_V2; }
+});
+
+test('iniciar de novo antes de ativar troca o segredo; o antigo deixa de servir', { skip: pular }, async () => {
+  const c = await novoCliente(); const b = new Navegador(); await b.login(c.email);
+  const um = (await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } })).json;
+  const dois = (await b.req('POST', '/api/auth/mfa/iniciar', { corpo: { senha: SENHA } })).json;
+  assert.notEqual(um.segredo, dois.segredo);
+  assert.equal((await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: codigoAgora(um.segredo) } })).status, 401);
+  assert.equal((await b.req('POST', '/api/auth/mfa/ativar', { corpo: { codigo: codigoAgora(dois.segredo) } })).status, 200);
+});
+
+test('conta encerrada com conta:remover leva o MFA junto', { skip: pular }, async () => {
+  const { remover } = require('../db/removerConta');
+  const c = await clienteComMfa();
+  await admin.query('UPDATE clientes SET aceite_termos_em = now() WHERE id = $1', [c.id]);
+  const cx = await admin.connect();
+  try { await remover(cx, c.email, true); } finally { cx.release(); }
+  for (const t of ['mfa_totp', 'mfa_codigos_recuperacao', 'mfa_desafios']) {
+    const { rows: [{ n }] } = await admin.query(`SELECT count(*)::int AS n FROM ${t} WHERE cliente_id = $1`, [c.id]);
+    assert.equal(n, 0, t);
+  }
+});

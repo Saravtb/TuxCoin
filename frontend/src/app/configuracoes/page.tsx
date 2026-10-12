@@ -5,6 +5,7 @@ import { useCliente } from "@/components/ClientLayout";
 import { ProfileCard } from "@/components/ProfileCard";
 import { DispositivosCard } from "@/components/DispositivosCard";
 import { SenhaCard } from "@/components/SenhaCard";
+import { MfaCard } from "@/components/MfaCard";
 
 export default function ConfiguracoesPage() {
   const { cliente, recarregar } = useCliente();
@@ -18,12 +19,13 @@ export default function ConfiguracoesPage() {
         </div>
         <div>
           <h2 className="text-xl font-bold text-[#111]">Configurações</h2>
-          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, a senha e os dispositivos conectados.</p>
+          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, a senha, a verificação em duas etapas e os dispositivos conectados.</p>
         </div>
       </div>
 
       <ProfileCard cliente={cliente} onAvatarAtualizado={recarregar} />
       <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
+      <MfaCard />
       <DispositivosCard key={versao} />
     </>
   );
