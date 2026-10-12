@@ -65,7 +65,7 @@ usados: cobrem também chaves e certificados, que ainda não temos.
 | `app-storage-connection` | `AZURE_STORAGE_CONNECTION_STRING` | em uso. Copiada das App Settings |
 | `admin-database-url` | nenhuma (o app não lê) | em uso, de forma manual. Conexão do usuário administrador do Postgres (`tuxcoinadmin`), usada em migrações e scripts. Senha trocada em 12/10/2026 (seção 6.6) |
 | `app-database-url` | `DATABASE_URL` | em uso desde 12/10/2026. Usuário `tuxcoin_app`, sem DDL (WB-19 fechado). Passo a passo na seção 6.5 |
-| `dados-mfa-chave-v1` | `MFA_CHAVE_V1` | a criar com o PR do TOTP (seção 6.7). 32 bytes aleatórios em base64. Cifra o segredo TOTP e assina os códigos de recuperação |
+| `dados-mfa-chave-v1` | `MFA_CHAVE_V1` | em uso desde 12/10/2026 (seção 6.7). 32 bytes aleatórios em base64, gerados no console SSH do app e colados pelo Portal. Cifra o segredo TOTP e assina os códigos de recuperação |
 | chave de cifra do CPF | a definir | ainda não criado. Entra com o cadastro completo (4.1) |
 
 Convenção de nomes: só letras, números e hífen. Prefixo `app-` para o que o
@@ -291,15 +291,21 @@ Feito em 12/10/2026.
 Sem esta chave, o app sobe, mas o segundo fator fica indisponível: quem já o tem ativo não consegue entrar (falha fechado, `503 MFA_INDISPONIVEL`) e ninguém consegue ativá-lo.
 
 1. Liberar o seu IP no cofre (seção 6.1).
-2. Gerar e gravar sem mostrar o valor (no Cloud Shell ou em qualquer terminal com `az`):
+2. Gerar e gravar sem mostrar o valor. **Com `az` (Cloud Shell ou outro terminal):**
    ```
    az keyvault secret set --vault-name kv-tuxcoin-sv01 --name dados-mfa-chave-v1 \
      --value "$(openssl rand -base64 32)" --query id -o tsv
    ```
    O comando imprime só o endereço do segredo. **Não anotar o valor em lugar nenhum**: o cofre é a única cópia, e é isso que se quer.
+
+   **Sem acesso ao Cloud Shell (foi o caso em 12/10/2026):** abrir o console SSH do `tuxcoin-app` e rodar `node -e 'console.log(require("crypto").randomBytes(32).toString("base64"))'`. Copiar a linha inteira, **inclusive o `=` final**, e colar no Portal em Key Vault > Segredos > Gerar/Importar, com o nome `dados-mfa-chave-v1`. Fechar a aba do SSH em seguida. Sem print dessa tela.
 3. App Service > Variáveis de ambiente > adicionar `MFA_CHAVE_V1` com o valor `@Microsoft.KeyVault(VaultName=kv-tuxcoin-sv01;SecretName=dados-mfa-chave-v1)`. Aplicar (reinicia o app).
 4. Conferir no SSH sem imprimir o valor: `node -e 'console.log(Buffer.from(process.env.MFA_CHAVE_V1,"base64").length)'` deve dar `32`.
 5. Remover o IP do operador do firewall do cofre.
+
+Tropeços de 12/10/2026, para não repetir:
+- `undefined` na conferência: o console SSH tinha sido aberto antes de a variável existir. O ambiente de um console não se atualiza; abrir um novo (e o comando com `||""` imprime `0` em vez de erro).
+- Na migração, o que foi colado em `ADM` era o **identificador** do segredo (`https://kv-...vault.azure.net/secrets/...`), não o **valor**. O `migrar` tentou conectar no cofre pela porta 5432 e deu `ETIMEDOUT`. Para evitar isso, montar a URL a partir da senha do administrador, como na seção 6.6, em vez de copiar do cofre.
 
 **Perder ou apagar esta chave inutiliza todos os segredos TOTP já cadastrados** (as pessoas teriam de refazer o cadastro, e os códigos de recuperação também deixam de valer). O cofre tem proteção contra exclusão e recuperação de itens apagados; conferir que está ligada.
 
