@@ -207,7 +207,9 @@ Valores como senha e URL não vão para o chat. Os comandos abaixo usam
    ```
    TUXCOIN_APP_DB_PASSWORD='<senha>' npm run papeis
    ```
-   Esperado: `Usuario tuxcoin_app pronto (criado).`
+   Esperado: `Usuario tuxcoin_app pronto (criado).` ou `(atualizado)`, se o
+   usuário já existia. Nos dois casos a senha passa a ser a nova. O script
+   roda numa transação: se falhar, nada fica pela metade.
 4. **Criar o segredo `app-database-url`**: a mesma URL do administrador,
    trocando só o usuário por `tuxcoin_app` e a senha pela do passo 2, e
    mantendo `?sslmode=require` no final. Sem isso o app deixa de usar SSL.
