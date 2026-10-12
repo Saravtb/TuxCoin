@@ -72,6 +72,8 @@ transferência), `docs/planejamento/sessoes-dispositivos.md` (sessões).
   é o passo 7 que ainda não rodou. Rode a migração.
 - **O app não sobe:** abrir o Log stream. Se a mensagem for sobre
   `JWT_SECRET`, conferir o valor (mínimo de 32 caracteres, sem "troque").
+  Em produção o valor vem do Key Vault: conferir se a referência resolveu
+  (`docs/infra/key-vault.md`, seção 5).
 - **Voltar atrás antes do passo 7:** reverter o merge e publicar de novo. O
   banco ainda não mudou.
 - **Voltar atrás depois do passo 7:** o gatilho mantém
@@ -86,6 +88,8 @@ transferência), `docs/planejamento/sessoes-dispositivos.md` (sessões).
   WB-06, WB-09, WB-10, WB-11, WB-12 e WB-21 (token fora do `localStorage`)
   como CORRIGIDO ou PARCIAL, com a data. WB-19 continua aberto até o app
   usar o usuário `tuxcoin_app`.
+- O Key Vault foi criado em 11/10/2026 (`docs/infra/key-vault.md`) e já
+  guarda `JWT_SECRET` e `AZURE_STORAGE_CONNECTION_STRING`.
 - Próximos passos de infra: OIDC no deploy (com o Giovanni), trocar o
-  usuário do banco do app para `tuxcoin_app` (precisa do Key Vault) e
-  desligar a Basic Auth do SCM.
+  usuário do banco do app para `tuxcoin_app` (criar `app-database-url` no
+  cofre) e desligar a Basic Auth do SCM.

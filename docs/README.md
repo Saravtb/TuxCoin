@@ -13,13 +13,14 @@ planejamento e os diários.
 | `seguranca/` | Achados do pentest white box (WB-xx) | `pontos-pentest-whitebox.md` |
 | `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `melhorias-futuras.md`, `cutover-saldo.md`, `sessoes-dispositivos.md`, `motor-risco.md`, `cadastro.md` |
 | `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
-| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
+| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
 
 ## Por onde começar
 
 - Quer entender a aplicação por inteiro (fluxos, endpoints, dados, configuração): `referencia/aplicacao.md`.
 - Quer saber o que o projeto é e como foi decidido: `projeto/divisao-equipe.md`.
 - Quer saber quem acessa o quê no Azure: `projeto/matriz-acesso.md`.
+- Vai mexer nos segredos (criar, trocar, liberar acesso ao cofre): `infra/key-vault.md`.
 - Quer saber o que vem agora: `planejamento/roadmap-funcionalidades.md`.
 - Quer saber o que falta fazer por pessoa: `planejamento/melhorias-futuras.md`.
 - Vai testar ou corrigir segurança: `seguranca/pontos-pentest-whitebox.md`.

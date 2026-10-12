@@ -280,11 +280,40 @@ decidir quem puxa cada um.
 - [ ] **(segurança)** Trocar o modo demonstração do cadastro por provedor de
       e-mail real. Quando o envio passar de 150 ms, subir o piso de tempo do
       passo 1 ou tirá-lo do caminho da resposta (WB-30).
-- [ ] Desligar `CADASTRO_DEMO` nas App Settings fora das apresentações.
+- [x] Desligar `CADASTRO_DEMO` nas App Settings fora das apresentações:
+      desligado em 11/10/2026. Religar só para apresentar.
 - [ ] Contadores de limite do cadastro em armazenamento persistente se houver
       mais de uma instância (WB-08, WB-30).
 - [ ] CPF fictício cifrado e MFA obrigatório no cadastro, depois do Key Vault
       e do TOTP.
+
+### Key Vault e dispositivos (11/10/2026)
+
+- [ ] **(segurança)** Criar `app-database-url` no cofre e trocar a
+      `DATABASE_URL` para o usuário `tuxcoin_app` (fecha o WB-19). Antes,
+      rodar `npm run papeis` com a senha guardada no cofre e testar o fluxo
+      inteiro (login, transferência, cadastro, extrato).
+- [ ] **(segurança)** Identidade gerenciada no Storage e remoção da chave de
+      conta (WB-18).
+- [ ] **(segurança)** Ligar os logs de diagnóstico do cofre e um alerta de
+      leitura fora do padrão.
+- [ ] **(segurança)** Exigir MFA no Azure nas contas que têm papel no cofre.
+- [ ] Rotacionar a chave da conta de armazenamento e a nova versão do
+      segredo `app-storage-connection` (a chave antiga ficou um tempo em texto
+      nas App Settings). Serve de ensaio do processo de rotação.
+- [ ] Definir validade e rotina de rotação dos segredos, com alerta de
+      vencimento. Sem alerta, um segredo vencido derruba o app.
+- [ ] Reavaliar o ponto de extremidade privado do cofre, depois da decisão
+      de custo (cerca de US$ 7 a 8 por mês).
+- [ ] Script `npm run dispositivos:liberar -- <email>`, com simulação por
+      padrão, no molde do `conta:remover`. Hoje a liberação é um comando
+      manual no SSH (`docs/referencia/aplicacao.md`, seção 10.4).
+- [ ] **Depois do TOTP:** troca de dispositivo com step-up quando o limite
+      estiver cheio, lista de dispositivos mostrada após a senha, sinal de
+      risco para cookie com agente diferente e, no longo prazo, passkey
+      (`docs/planejamento/sessoes-dispositivos.md`).
+- [ ] Rotacionar as senhas das contas do seed (WB-01). O cofre e as
+      referências já existem, então este ponto não depende mais de infra.
 
 ### Infraestrutura como código (IaC)
 

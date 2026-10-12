@@ -159,6 +159,7 @@ Um dispositivo é um cookie HttpOnly aleatório (`tc_dispositivo`), guardado só
 - Cada dispositivo tem no máximo uma sessão ativa: um novo login no mesmo dispositivo substitui a anterior.
 - Na tela Configurações, o cartão de dispositivos lista nome, último uso e faixa de IP, e permite encerrar outro dispositivo (`DELETE /api/auth/dispositivos/:id`) ou todas as outras sessões (`POST /api/auth/sessoes/encerrar-outras`). As duas ações pedem a senha de novo e contam no limite de 10 falhas por 15 minutos por cliente. O dispositivo atual não pode ser encerrado por ali (use "Sair").
 - Dois logins do mesmo navegador (duas janelas comuns) compartilham os cookies e são o mesmo dispositivo. Para simular outro dispositivo, use janela anônima.
+- **Limite cheio.** Quem entra por um navegador novo, em janela anônima ou com os cookies limpos conta como dispositivo novo. Se a conta já tem 3 dispositivos ativos, o login responde 403 `LIMITE_DISPOSITIVOS`, e como o gerenciamento só existe dentro de uma sessão aberta, a pessoa fica sem saída. Saídas hoje: entrar pelo navegador que já é conhecido e encerrar um dispositivo na tela Configurações, ou liberar os dispositivos pelo SSH (seção 10.4). A solução definitiva depende do TOTP (`docs/planejamento/sessoes-dispositivos.md`).
 
 ### 4.6 Logout
 
@@ -423,14 +424,14 @@ Os contadores ficam **em memória**: zeram a cada reinício e não se somam entr
 
 ## 8. Configuração
 
-Variáveis lidas pelo código. Em produção ficam nas Application Settings do App Service; localmente, no `backend/.env`.
+Variáveis lidas pelo código. Em produção ficam nas Application Settings do App Service; localmente, no `backend/.env`. Desde 11/10/2026, `JWT_SECRET` e `AZURE_STORAGE_CONNECTION_STRING` são referências ao Key Vault (`@Microsoft.KeyVault(VaultName=...;SecretName=...)`), e o código continua lendo `process.env`. Como criar, trocar e conferir esses segredos: `docs/infra/key-vault.md`.
 
 | Variável | Obrigatória | Efeito |
 | --- | --- | --- |
-| `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões |
+| `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões. Em produção vem do segredo `app-jwt-secret` do Key Vault |
 | `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` na string liga o SSL |
 | `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`. Se ausente, os scripts usam `DATABASE_URL` |
-| `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado |
+| `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
 | `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
 | `PORT` | não | Porta do Express |
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
@@ -490,17 +491,28 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
+| `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
 
 `conta:remover` recusa contas do seed (sem aceite de termos) e contas com movimentação. O cliente é **anonimizado**, não apagado, porque a auditoria é append-only e continua apontando para ele. Detalhes em `docs/planejamento/cadastro.md`.
+
+**Liberar os dispositivos de um cliente (manual, ainda sem comando próprio).** Usado quando a conta bateu o limite de 3 dispositivos e a pessoa não tem mais nenhum navegador conhecido. Rodar em `/home/site/wwwroot`, trocando o e-mail pelo da conta (o mesmo que se digita no login):
+
+```
+node -e 'const {Pool}=require("pg");const p=new Pool({connectionString:process.env.DATABASE_URL});p.query("UPDATE dispositivos SET revogado_em=now() WHERE revogado_em IS NULL AND cliente_id=(SELECT id FROM clientes WHERE email=$1)",[process.argv[1]]).then(r=>{console.log("revogados:",r.rowCount);return p.end()})' email@exemplo
+```
+
+Imprime quantos dispositivos foram revogados. Com `revogados: 0` o e-mail não bate com nenhuma conta, e nada foi alterado. O aviso longo de SSL que aparece antes do resultado é o WB-22. Este comando só deve ser usado por quem opera a infra, porque tira o limite de quem o roda. Um `npm run dispositivos:liberar` com simulação por padrão está previsto em `docs/planejamento/melhorias-futuras.md`.
 
 ## 11. Limitações conhecidas
 
 O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segurança correspondente quando existe:
 
-- **Sem segundo fator.** TOTP, códigos de recuperação e step-up real dependem do Key Vault. Por isso o motor de risco fica em observação.
+- **Sem segundo fator.** TOTP, códigos de recuperação e step-up real ainda não foram implementados (o Key Vault já existe, o que falta é o código). Por isso o motor de risco fica em observação.
 - **Sem e-mail real.** O cadastro funciona em modo demonstração: a posse do e-mail não é provada (WB-30).
 - **Sem recuperação de senha.**
-- **Aplicação usa o usuário administrador do banco** (WB-19) e **chave da Storage nas Application Settings** (WB-18), até o Key Vault e a identidade gerenciada.
+- **Aplicação usa o usuário administrador do banco** (WB-19): `DATABASE_URL` ainda está em texto e falta criar `app-database-url` no cofre e trocar para `tuxcoin_app`. O acesso ao Blob ainda é por chave de conta, agora guardada no Key Vault, até a identidade gerenciada (WB-18).
+- **Key Vault com endereço público**, fechado por firewall (sub-rede do app mais IP de operador) e por RBAC. Ponto de extremidade privado adiado por custo (`docs/infra/key-vault.md`, seção 8).
+- **Dispositivo reconhecido só pelo cookie.** Perder o cookie conta como dispositivo novo e, com o limite cheio, bloqueia o dono da conta. Plano em `docs/planejamento/sessoes-dispositivos.md`.
 - **Limites de requisição em memória** (WB-08, WB-30).
 - **Enumeração de clientes** por busca e transferência (WB-07).
 - **Credenciais fracas no seed** (WB-01).
