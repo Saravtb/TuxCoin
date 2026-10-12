@@ -26,6 +26,14 @@ const PRIVILEGIOS = [
   ['cadastros_pendentes', 'SELECT, INSERT, UPDATE, DELETE'],
 ];
 
+// Permissoes por coluna. O link do comprovante so existe depois do commit da
+// transferencia (o PDF e gerado depois), entao a transacao e gravada sem ele e
+// atualizada em seguida. O app pode mexer so nessa coluna: valor, partes e
+// data da transacao continuam imutaveis para ele.
+const PRIVILEGIOS_COLUNA = [
+  ['transacoes', 'comprovante_url', 'UPDATE'],
+];
+
 async function main() {
   const senha = process.env.TUXCOIN_APP_DB_PASSWORD;
   if (!senha || senha.length < 20) {
@@ -49,6 +57,9 @@ async function main() {
     await cliente.query(`REVOKE ALL ON ALL TABLES IN SCHEMA public FROM ${PAPEL}`);
     for (const [tabela, privs] of PRIVILEGIOS) {
       await cliente.query(`GRANT ${privs} ON ${tabela} TO ${PAPEL}`);
+    }
+    for (const [tabela, coluna, priv] of PRIVILEGIOS_COLUNA) {
+      await cliente.query(`GRANT ${priv} (${coluna}) ON ${tabela} TO ${PAPEL}`);
     }
     await cliente.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PAPEL}`);
     console.log(`Usuario ${PAPEL} pronto (${existe.rowCount ? 'atualizado' : 'criado'}).`);

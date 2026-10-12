@@ -374,7 +374,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 
 ### 6.4 Papéis do banco
 
-`backend/db/papeis.js` cria o usuário `tuxcoin_app` com o mínimo de privilégios (por exemplo, só `SELECT` e `INSERT` em `lancamentos` e `eventos_risco`, sem DDL). **Em produção a aplicação ainda usa o usuário administrador**, até o Key Vault permitir trocar o `DATABASE_URL` (WB-19). Os testes rodam com os dois usuários.
+`backend/db/papeis.js` cria o usuário `tuxcoin_app` com o mínimo de privilégios (por exemplo, só `SELECT` e `INSERT` em `lancamentos` e `eventos_risco`, sem DDL). A única escrita em coluna de `transacoes` é o `comprovante_url`: o PDF é gerado depois do commit da transferência, então o papel recebe `UPDATE` só nessa coluna (valor, partes e data seguem imutáveis para o app). **Em produção a aplicação ainda usa o usuário administrador**, até a troca do `DATABASE_URL` descrita em `docs/infra/key-vault.md` seção 6.5 (WB-19). Os testes rodam com os dois usuários.
 
 ## 7. Segurança: o que protege o quê
 

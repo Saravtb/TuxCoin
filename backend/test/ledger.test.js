@@ -231,3 +231,20 @@ test('gancho dentro da transacao: se falhar, o dinheiro nao se move', { skip: pu
   assert.equal(await saldo(a.contaId), antes);
   assert.deepEqual((await L.reconciliar(admin)).divergencias, []);
 });
+
+// O app grava o link do comprovante depois do commit da transferencia. O
+// usuario restrito (tuxcoin_app) precisa conseguir isso, e so isso, na tabela.
+test('app atualiza so comprovante_url em transacoes', { skip: pular }, async () => {
+  const a = await criar(5000);
+  const { rows: [t] } = await admin.query(
+    `INSERT INTO transacoes (cliente_id, tipo, valor_centavos, saldo_apos_centavos)
+     VALUES ($1, 'transferencia_enviada', 1000, 4000) RETURNING id`, [a.clienteId]);
+  await app.query('UPDATE transacoes SET comprovante_url=$1 WHERE id=$2', ['comprovante-teste.pdf', t.id]);
+  const { rows: [depois] } = await admin.query('SELECT comprovante_url FROM transacoes WHERE id=$1', [t.id]);
+  assert.equal(depois.comprovante_url, 'comprovante-teste.pdf');
+  if (APP !== ADMIN) {
+    await assert.rejects(app.query('UPDATE transacoes SET valor_centavos=1 WHERE id=$1', [t.id]),
+      { code: '42501' });
+    await assert.rejects(app.query('DELETE FROM transacoes WHERE id=$1', [t.id]), { code: '42501' });
+  }
+});
