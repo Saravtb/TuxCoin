@@ -65,6 +65,7 @@ usados: cobrem também chaves e certificados, que ainda não temos.
 | `app-storage-connection` | `AZURE_STORAGE_CONNECTION_STRING` | em uso. Copiada das App Settings |
 | `admin-database-url` | nenhuma (o app não lê) | em uso, de forma manual. Conexão do usuário administrador do Postgres (`tuxcoinadmin`), usada em migrações e scripts. Senha trocada em 12/10/2026 (seção 6.6) |
 | `app-database-url` | `DATABASE_URL` | em uso desde 12/10/2026. Usuário `tuxcoin_app`, sem DDL (WB-19 fechado). Passo a passo na seção 6.5 |
+| `dados-mfa-chave-v1` | `MFA_CHAVE_V1` | a criar com o PR do TOTP (seção 6.7). 32 bytes aleatórios em base64. Cifra o segredo TOTP e assina os códigos de recuperação |
 | chave de cifra do CPF | a definir | ainda não criado. Entra com o cadastro completo (4.1) |
 
 Convenção de nomes: só letras, números e hífen. Prefixo `app-` para o que o
@@ -285,6 +286,25 @@ O app não usa essa senha desde a seção 6.5, então trocá-la não derruba nad
 
 Feito em 12/10/2026.
 
+### 6.7 Criar a chave do MFA (`dados-mfa-chave-v1`)
+
+Sem esta chave, o app sobe, mas o segundo fator fica indisponível: quem já o tem ativo não consegue entrar (falha fechado, `503 MFA_INDISPONIVEL`) e ninguém consegue ativá-lo.
+
+1. Liberar o seu IP no cofre (seção 6.1).
+2. Gerar e gravar sem mostrar o valor (no Cloud Shell ou em qualquer terminal com `az`):
+   ```
+   az keyvault secret set --vault-name kv-tuxcoin-sv01 --name dados-mfa-chave-v1 \
+     --value "$(openssl rand -base64 32)" --query id -o tsv
+   ```
+   O comando imprime só o endereço do segredo. **Não anotar o valor em lugar nenhum**: o cofre é a única cópia, e é isso que se quer.
+3. App Service > Variáveis de ambiente > adicionar `MFA_CHAVE_V1` com o valor `@Microsoft.KeyVault(VaultName=kv-tuxcoin-sv01;SecretName=dados-mfa-chave-v1)`. Aplicar (reinicia o app).
+4. Conferir no SSH sem imprimir o valor: `node -e 'console.log(Buffer.from(process.env.MFA_CHAVE_V1,"base64").length)'` deve dar `32`.
+5. Remover o IP do operador do firewall do cofre.
+
+**Perder ou apagar esta chave inutiliza todos os segredos TOTP já cadastrados** (as pessoas teriam de refazer o cadastro, e os códigos de recuperação também deixam de valer). O cofre tem proteção contra exclusão e recuperação de itens apagados; conferir que está ligada.
+
+**Rotação:** criar `dados-mfa-chave-v2` com outro valor, adicionar `MFA_CHAVE_V2` e, se quiser, `MFA_CHAVE_ATUAL=2`. Segredos novos passam a ser cifrados com a v2 e os antigos continuam abrindo com a v1. Só remover a v1 depois de recifrar tudo (script ainda não existe) ou de aceitar o recadastro.
+
 ## 7. O que a referência resolve e o que não resolve
 
 Resolve:
@@ -332,6 +352,6 @@ e senha do administrador trocada.
 1. Identidade gerenciada no Storage e remoção da chave de conta (WB-18).
 2. Ligar logs de diagnóstico do cofre e um alerta de leitura anormal.
 3. Definir validade e rotina de rotação dos segredos.
-4. Criar a chave de cifra do CPF quando o cadastro completo for implementado.
+4. Criar a chave de cifra do CPF quando o cadastro completo for implementado. Criar a `dados-mfa-chave-v1` (seção 6.7) junto com o PR do TOTP.
 5. Exigir MFA nas contas com papel de dados.
 6. Reavaliar o ponto de extremidade privado.

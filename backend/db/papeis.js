@@ -24,6 +24,9 @@ const PRIVILEGIOS = [
   ['lancamentos', 'SELECT, INSERT'],
   ['eventos_risco', 'SELECT, INSERT'],
   ['cadastros_pendentes', 'SELECT, INSERT, UPDATE, DELETE'],
+  ['mfa_totp', 'SELECT, INSERT, UPDATE, DELETE'],
+  ['mfa_codigos_recuperacao', 'SELECT, INSERT, UPDATE, DELETE'],
+  ['mfa_desafios', 'SELECT, INSERT, UPDATE, DELETE'],
 ];
 
 // Permissoes por coluna. O link do comprovante so existe depois do commit da

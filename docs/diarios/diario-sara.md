@@ -337,3 +337,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Tropeços:** console SSH abre em `/home` (precisa do `cd`); `<url>` colado literalmente; a URL do segredo estava com o usuário do administrador e o primeiro teste criou a tabela `zz_teste` no banco de verdade (apagada depois); senha do `tuxcoin_app` não anotada (bastou gerar outra e rodar o `papeis`); reiniciar o Postgres não era necessário.
 - **Incidente pequeno:** a senha do administrador apareceu num print. Foi trocada depois da troca do app, e o `admin-database-url` foi atualizado. Regra nova: nada de print com URL de conexão, e o `read -s` esconde o que se cola.
 - **Pendências:** remover o IP do operador do firewall do cofre, identidade gerenciada no Storage (WB-18), logs de diagnóstico e MFA no cofre, TOTP.
+
+### TOTP (12/10/2026)
+
+- **Decisões:** primeiro PR com a base do TOTP e o código no login (ativar com QR, códigos de recuperação, código ao entrar). Step-up e troca de dispositivo ficam para o seguinte. MFA opcional agora, obrigatório depois (cadastro e contas novas).
+- **Feito no código:** TOTP próprio (RFC 6238, testado com os vetores das RFC), segredo cifrado com AES-256-GCM e chave em `dados-mfa-chave-v1`, login em duas etapas com desafio de 5 minutos, 10 códigos de recuperação, atraso progressivo, proteção contra reuso, telas de login e de configurações. 129 testes passando com o administrador e com o `tuxcoin_app`; fluxo completo conferido num navegador de verdade (ativar, entrar com código errado, entrar com recuperação, desativar).
+- **Para colocar no ar:** criar o segredo no cofre e a variável (seção 6.7 do `key-vault.md`), mesclar o PR, rodar a migração 007 com o usuário administrador (`npm run migrar`) e testar com uma conta de teste.
+- **Pendências:** step-up, troca de dispositivo, MFA obrigatório, recifragem para rotação da chave.

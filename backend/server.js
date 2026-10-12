@@ -6,6 +6,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const authRoutes = require('./src/routes/auth');
+const mfaRoutes = require('./src/routes/mfa');
 const cadastroRoutes = require('./src/routes/cadastro');
 const clienteRoutes = require('./src/routes/clientes');
 const transacaoRoutes = require('./src/routes/transacoes');
@@ -74,6 +75,7 @@ app.use('/api', (req, res, next) => {
   return res.status(403).json({ erro: 'Origem nao permitida.', codigo: 'ORIGEM' });
 });
 
+app.use('/api/auth/mfa', mfaRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/cadastro', cadastroRoutes);
 app.use('/api/clientes', clienteRoutes);

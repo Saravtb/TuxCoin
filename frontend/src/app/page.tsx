@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
-import { ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, Smartphone, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 
 const raleway = Raleway({ subsets: ["latin"] });
@@ -25,18 +25,52 @@ export default function LoginPage() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(false);
+  // Segundo passo: quando a conta tem segundo fator, a senha so abre um desafio.
+  const [desafio, setDesafio] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState("");
+  const [usarRecuperacao, setUsarRecuperacao] = useState(false);
 
   async function login() {
     setErro("");
     setLoading(true);
     try {
-      await api.login(email, senha);
+      const r = await api.login(email, senha);
+      if ("mfaNecessario" in r) {
+        setDesafio(r.desafio);
+        setCodigo("");
+        setUsarRecuperacao(false);
+        return;
+      }
       router.push("/dashboard");
     } catch (err) {
       setErro((err as Error).message);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function confirmarCodigo() {
+    if (!desafio || !codigo.trim()) return;
+    setErro("");
+    setLoading(true);
+    try {
+      await api.loginMfa(desafio, usarRecuperacao ? { recuperacao: codigo.trim() } : { codigo: codigo.replace(/\s/g, "") });
+      router.push("/dashboard");
+    } catch (err) {
+      const e = err as Error & { codigo?: string };
+      setErro(e.message);
+      // Desafio vencido ou gasto: volta para a senha.
+      if (e.codigo === "DESAFIO_INVALIDO") { setDesafio(null); setSenha(""); }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function voltar() {
+    setDesafio(null);
+    setCodigo("");
+    setSenha("");
+    setErro("");
   }
 
   return (
@@ -84,6 +118,63 @@ export default function LoginPage() {
       {/* Direita — formulário */}
       <div className="flex-1 relative flex items-center justify-center px-6 sm:px-10 py-16">
         <div className="w-full max-w-[520px]">
+          {desafio ? (
+            <>
+          <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">VERIFICAÇÃO EM DUAS ETAPAS</p>
+          <h2 className="text-4xl mb-4">
+            <span className="font-light">Confirme</span>{" "}
+            <span className="font-bold text-[#e3a943]">que é você</span>
+          </h2>
+          <p className="text-[#b9b9c0] mb-10">
+            {usarRecuperacao
+              ? "Digite um dos seus códigos de recuperação. Cada um vale uma vez só."
+              : "Digite o código de 6 dígitos do seu aplicativo autenticador."}
+          </p>
+
+          <label htmlFor="codigo" className="block text-sm mb-2">
+            {usarRecuperacao ? "Código de recuperação" : "Código do aplicativo"}
+          </label>
+          <div className="relative mb-5">
+            <ShieldCheck size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#e4e4e8] pointer-events-none" />
+            <input
+              id="codigo"
+              autoFocus
+              inputMode={usarRecuperacao ? "text" : "numeric"}
+              autoComplete="one-time-code"
+              placeholder={usarRecuperacao ? "xxxx-xxxx-xxxx" : "000000"}
+              maxLength={usarRecuperacao ? 20 : 7}
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && confirmarCodigo()}
+              className={`${CAMPO} tracking-widest`}
+            />
+          </div>
+
+          <button
+            onClick={confirmarCodigo}
+            disabled={loading || !codigo.trim()}
+            className="w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+          >
+            {loading ? "Verificando..." : <>Confirmar <ArrowRight size={18} /></>}
+          </button>
+
+          {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
+
+          <div className="mt-8 flex flex-col gap-3 text-sm">
+            <button
+              type="button"
+              onClick={() => { setUsarRecuperacao(!usarRecuperacao); setCodigo(""); setErro(""); }}
+              className="w-fit text-[#e3a943] font-semibold hover:underline"
+            >
+              {usarRecuperacao ? "Usar o código do aplicativo" : "Usar um código de recuperação"}
+            </button>
+            <button type="button" onClick={voltar} className="flex w-fit items-center gap-2 text-[#b9b9c0] hover:text-white">
+              <ArrowLeft size={16} /> Voltar
+            </button>
+          </div>
+            </>
+          ) : (
+            <>
           <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">BEM-VINDO DE VOLTA</p>
           <h2 className="text-4xl mb-4">
             <span className="font-light">Acesse</span>{" "}
@@ -147,6 +238,8 @@ export default function LoginPage() {
             Ainda não tem conta?{" "}
             <Link href="/cadastro" className="text-[#e3a943] font-semibold hover:underline">Criar conta</Link>
           </p>
+            </>
+          )}
         </div>
       </div>
     </div>
