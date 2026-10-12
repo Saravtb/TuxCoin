@@ -112,6 +112,40 @@ aba visível. O texto vem do servidor e nunca mostra pontuação de risco.
   sessão e à ação) entra com o item 4.3.
 - Falta recuperar o acesso quando o cliente perdeu todos os dispositivos
   (código por e-mail), previsto em 4.7.
+- **Limite cheio trava o dono da conta (visto em 11/10/2026).** O dispositivo
+  é reconhecido só pelo cookie aleatório. Quem entra por um navegador novo,
+  em janela anônima ou depois de limpar os cookies conta como dispositivo
+  novo. Com 3 dispositivos ativos na conta, o login responde 403
+  `LIMITE_DISPOSITIVOS` e a pessoa não consegue encerrar nenhum, porque o
+  gerenciamento só existe dentro de uma sessão aberta. Hoje a saída é entrar
+  pelo navegador conhecido ou liberar pelo SSH (`docs/referencia/aplicacao.md`,
+  seção 10.4). Trocar o `JWT_SECRET` não causa isso: o cookie de dispositivo
+  é aleatório e não deriva dele.
+
+### Plano: associação de dispositivo mais forte (depois do TOTP)
+
+Decidido em 11/10/2026: não mexer antes de existir o segundo fator, porque a
+troca de dispositivo sem ele abriria uma brecha (quem só tem a senha poderia
+expulsar os dispositivos do dono).
+
+1. **Trocar dispositivo com step-up.** Com o limite cheio, pedir código TOTP
+   ou de recuperação e revogar o dispositivo mais antigo, em vez de exigir
+   "entre num dispositivo já conhecido". Entra com a 4.3 parte 2.
+2. **Mostrar os dispositivos quando o limite estourar**, só depois de a senha
+   ser validada (nome e último uso), para a pessoa saber qual encerrar. Antes
+   da senha, não, para não vazar informação.
+3. **Sinal novo no motor de risco:** cookie conhecido mas com agente muito
+   diferente do registrado nesse dispositivo, indício de cookie roubado e
+   reutilizado em outro navegador. Hoje existem `dispositivo_novo` e
+   `agente_diferente`, que só pontuam e não resolvem o bloqueio.
+4. **Comando de manutenção** `npm run dispositivos:liberar -- <email>`, com
+   simulação por padrão e `--confirmar`, no molde do `conta:remover`.
+5. **Longo prazo:** passkey (WebAuthn) como credencial do dispositivo, presa
+   ao aparelho e resistente a roubo de cookie.
+
+Fora do plano: reconhecer dispositivo por impressão digital (IP, user agent,
+tela). É fácil de falsificar, muda o tempo todo e traz questão de privacidade.
+IP e navegador continuam sendo sinais de risco, nunca identidade.
 - O aviso de dispositivo novo vai para a central de notificações, que já tem
   tela (`/notificacoes`). Falta ainda avisar na hora as sessões que estão
   abertas (hoje o selo do menu atualiza a cada minuto e ao trocar de página).

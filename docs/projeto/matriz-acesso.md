@@ -38,6 +38,20 @@ Luiz e Laura acessam o **mesmo** recurso (a conta de Blob Storage) com
 escopos e permissões diferentes, o que é uma demonstração mais rica de
 least privilege do que um papel por recurso inteiro.
 
+## Key Vault `kv-tuxcoin-sv01` (atribuído em 11/10/2026)
+
+Modelo de permissão Azure RBAC, escopo no próprio cofre.
+
+| Quem | Papel (Portal em português) | Papel em inglês | Justificativa |
+|---|---|---|---|
+| Sara | Responsável pelos Segredos do Cofre de Chaves | Key Vault Secrets Officer | Cria e troca segredos |
+| `tuxcoin-app` (identidade gerenciada do sistema) | Usuário de Segredos do Cofre de Chaves | Key Vault Secrets User | Só lê, resolve as referências das App Settings |
+
+Pegadinhas deste cofre, detalhadas em `docs/infra/key-vault.md`: Proprietário
+(Owner) não lê segredos, porque isso é plano de dados; a atribuição tem que
+ser feita no IAM do **cofre** (no IAM do App Service as funções de segredo nem
+aparecem); e o firewall do cofre vale para todos, inclusive para o dono.
+
 ## Clientes (usuários finais do app)
 
 Autorização feita no servidor da aplicação (JWT), não no Azure:

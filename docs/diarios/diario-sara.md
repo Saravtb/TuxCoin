@@ -311,3 +311,20 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Achados:** gatilho de append-only não versionado (WB-17); aviso de SSL do `pg` visto em produção (WB-22); diferença de tempo do cadastro corrigida (WB-30).
 - **Aprendizado:** o teste local passou e a produção falhou, porque o banco local não tinha o gatilho. O teste agora reproduz o gatilho.
 - **Pendências:** desligar `CADASTRO_DEMO` fora das apresentações, purga de `cadastros_pendentes`, versionar o gatilho (precisa da saída de `\d+ logs_auditoria`), e tudo que depende do Key Vault (TOTP, CPF cifrado, usuário `tuxcoin_app`, identidade gerenciada).
+
+### Key Vault, rede e referências (11/10/2026, noite)
+
+- **Cadastro demo desligado:** `CADASTRO_DEMO` removido das App Settings e o app reiniciado. O cadastro volta a responder 503.
+- **Cofre criado:** `kv-tuxcoin-sv01`, Brazil South, Standard, RBAC, exclusão reversível e proteção contra limpeza com 90 dias. Detalhes em `docs/infra/key-vault.md`.
+- **Decisão de rede:** em vez de "todas as redes" ou ponto de extremidade privado, o cofre aceita só a sub-rede `app-service-outbound` (ponto de extremidade de serviço) mais o IP de quem trabalha. Motivo: o ponto de extremidade privado custa cerca de US$ 7 a 8 por mês e a lista de IPs de saída do App Service muda. A rede virtual e a integração do app já existiam, com "rotear tudo" ligado.
+- **Identidade e papéis:** identidade gerenciada do sistema ligada no `tuxcoin-app`. Sara como Responsável pelos Segredos e o app como Usuário de Segredos, os dois no escopo do cofre.
+- **Segredos criados:** `app-jwt-secret` (valor novo, gerado fora do chat) e `app-storage-connection`. As variáveis `JWT_SECRET` e `AZURE_STORAGE_CONNECTION_STRING` viraram referências. Conferido no SSH: `DefaultEndpo` para a do Blob e 65 para o tamanho da do JWT.
+- **Tropeços que viraram regra:**
+  - O Proprietário do Azure não lê segredos (plano de dados). Precisou do papel de Responsável.
+  - O IP que entrou no firewall foi o 192.168.x.x da rede local. Só vale o IP público, e o jeito seguro é o botão "Adicionar o endereço IP do cliente".
+  - A função de segredo não aparece no IAM do App Service. A atribuição tem que ser no IAM do cofre.
+  - O Portal mostra "não pode confirmar o status" na referência. A prova é o `printenv` no SSH.
+- **Efeito do `JWT_SECRET` novo:** as sessões caíram, como esperado. O login seguinte bateu no limite de 3 dispositivos (403 `LIMITE_DISPOSITIVOS`). Não foi causado pela troca do segredo: o cookie de dispositivo é aleatório. Foi a conta de teste, com vários navegadores, entrando por um novo. Liberado com um comando manual no SSH.
+- **Plano novo (WB-31):** associação de dispositivo mais forte, depois do TOTP: troca com step-up, lista após a senha, sinal de risco e passkey no longo prazo. Detalhes em `docs/planejamento/sessoes-dispositivos.md`.
+- **Achado (WB-32):** o `printenv` do console SSH mostra o segredo já resolvido, então a referência esconde o valor da lista de configurações, não de quem executa código no app.
+- **Pendências:** `app-database-url` e troca para `tuxcoin_app`, identidade gerenciada no Storage, logs de diagnóstico e MFA nas contas com papel no cofre, rotação da chave do Storage, `dispositivos:liberar`, purga de `cadastros_pendentes`, senhas do seed (WB-01), TOTP.

@@ -116,6 +116,12 @@ seguro para testes.
 - **Fecha:** WB-05 (revogação), WB-21 (token fora do `localStorage`),
   parte de WB-08.
 
+**Evolução prevista, depois do TOTP:** troca de dispositivo com step-up quando
+o limite de 3 estiver cheio, lista de dispositivos mostrada após a senha,
+sinal de risco para cookie com agente diferente e, a longo prazo, passkey.
+O bloqueio do dono da conta quando o limite enche foi visto em 11/10/2026.
+Plano completo em `docs/planejamento/sessoes-dispositivos.md`.
+
 ### 4.3 MFA adaptativo e motor de risco
 
 - Fatores: TOTP (RFC 6238) e 10 códigos de recuperação (uso único, em
@@ -282,7 +288,9 @@ Duas trilhas que andam em paralelo e se encontram pelos contratos da seção 3.
 **Fase 0: pré-requisitos**
 - Merge da branch `seguranca/jwt`: feito em 10/10/2026 (PR #3), já em produção.
 - Key Vault, identidade do app com papel de leitura de segredos, referências
-  nas Application Settings (Sara).
+  nas Application Settings (Sara): feito em 11/10/2026 para `JWT_SECRET` e
+  `AZURE_STORAGE_CONNECTION_STRING`. Falta o `DATABASE_URL`. Detalhes em
+  `docs/infra/key-vault.md`.
 - Dois usuários de banco (Yasmin e Sara).
 - Deploy por OIDC (Giovanni, ver o handoff). Desligar a Basic Auth do SCM
   depois que o OIDC funcionar.
@@ -421,3 +429,7 @@ real por IP, agendamento (última prioridade).
   `feat/sessoes`: cookies HttpOnly, refresh rotativo, limite de 3
   dispositivos, CSRF e tela de dispositivos. Detalhes e efeitos no deploy em
   `docs/planejamento/sessoes-dispositivos.md`.
+- 11/10/2026: Key Vault `kv-tuxcoin-sv01` criado, com rede por sub-rede,
+  identidade gerenciada do app e referências para `JWT_SECRET` (valor novo) e
+  `AZURE_STORAGE_CONNECTION_STRING`. Cadastro demo desligado. Limite de
+  dispositivos trancou a conta de teste e gerou o plano de associação.
