@@ -19,6 +19,14 @@ export class ErroApi extends Error {
   }
 }
 
+// Pedido de step-up: quando o servidor responde STEPUP_REQUERIDO, quem estiver
+// registrado aqui (o StepUpHost, no layout) pergunta o codigo ao usuario e
+// devolve o token, ou null se ele cancelar.
+let pedirStepUp: ((acao: string) => Promise<string | null>) | null = null;
+export function registrarStepUp(cb: ((acao: string) => Promise<string | null>) | null) {
+  pedirStepUp = cb;
+}
+
 let aoPerderSessao: (() => void) | null = null;
 // O layout registra aqui o que fazer quando a sessao acaba (ir para o login).
 export function registrarPerdaDeSessao(cb: (() => void) | null) {
@@ -70,7 +78,8 @@ async function request<T>(
   path: string,
   options: RequestInit & { corpoEhArquivo?: boolean } = {},
   jaRenovou = false,
-  jaRecuperouCsrf = false
+  jaRecuperouCsrf = false,
+  jaPediuStepUp = false
 ): Promise<T> {
   const { corpoEhArquivo, ...fetchOptions } = options;
   const metodo = (fetchOptions.method ?? "GET").toUpperCase();
@@ -83,17 +92,29 @@ async function request<T>(
       ...(fetchOptions.headers ?? {}),
     },
   });
-  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string };
+  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string; acao?: string };
 
   if (res.status === 401 && data.codigo === "TOKEN_EXPIRADO" && !jaRenovou) {
     const r = await renovar();
     if (r === "concorrente") await new Promise((ok) => setTimeout(ok, 400));
-    if (r !== "falhou") return request<T>(path, options, true, jaRecuperouCsrf);
+    if (r !== "falhou") return request<T>(path, options, true, jaRecuperouCsrf, jaPediuStepUp);
     aoPerderSessao?.();
     throw new ErroApi("Sua sessão expirou. Entre novamente.", "SESSAO_ENCERRADA", 401);
   }
   if (res.status === 403 && data.codigo === "CSRF" && !jaRecuperouCsrf && (await recuperarCsrf())) {
-    return request<T>(path, options, jaRenovou, true);
+    return request<T>(path, options, jaRenovou, true, jaPediuStepUp);
+  }
+  // Acao sensivel de quem tem segundo fator: pede o codigo e repete a mesma
+  // chamada (mesmo corpo, mesma chave de idempotencia) com o token. Uma vez so.
+  if (res.status === 403 && (data.codigo === "STEPUP_REQUERIDO" || data.codigo === "STEPUP_INVALIDO")
+      && data.acao && pedirStepUp && !jaPediuStepUp) {
+    const token = await pedirStepUp(data.acao);
+    if (!token) throw new ErroApi("Confirmação cancelada.", "STEPUP_CANCELADO", 403);
+    return request<T>(
+      path,
+      { ...options, headers: { ...(options.headers ?? {}), "X-StepUp-Token": token } },
+      jaRenovou, jaRecuperouCsrf, true
+    );
   }
   if (res.status === 401 && ["SESSAO_ENCERRADA", "SEM_SESSAO", "SESSAO_INVALIDA"].includes(data.codigo ?? "")) {
     aoPerderSessao?.();
@@ -212,6 +233,13 @@ export const api = {
     csrfToken = r.csrfToken;
     return r;
   },
+
+  // Troca o codigo do app (ou de recuperacao) por um token de step-up.
+  stepup: (acao: string, fator: FatorMfa) =>
+    request<{ token: string; expiraEmSegundos: number }>("/auth/mfa/stepup", {
+      method: "POST",
+      body: JSON.stringify({ acao, ...fator }),
+    }),
 
   mfaStatus: () => request<MfaStatus>("/auth/mfa"),
   mfaIniciar: (senha: string) =>

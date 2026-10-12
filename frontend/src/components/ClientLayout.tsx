@@ -4,6 +4,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { api, registrarPerdaDeSessao, type Cliente } from "@/lib/api";
 import { Sidebar } from "@/components/Sidebar";
+import { StepUpHost } from "@/components/StepUpHost";
 
 const PUBLIC_PATHS = ["/", "/cadastro"];
 
@@ -82,6 +83,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-[#f2f2f2] md:flex">
+      <StepUpHost />
       {/* Barra do topo: so em tela pequena, onde a sidebar fica escondida */}
       <header className="md:hidden sticky top-0 z-20 flex items-center justify-between bg-[#0a0a0a] px-4 py-3">
         <button

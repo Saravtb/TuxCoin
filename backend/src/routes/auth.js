@@ -9,7 +9,8 @@ const sessao = require('../sessao');
 const { validarSenhaNova } = require('../senha');
 const { contextoDaRequisicao } = require('../risco/contexto');
 const { normalizarEmail } = require('../email');
-const { conferirSenha } = require('../reautenticacao');
+const { conferirSenha, conferirSenhaNo } = require('../reautenticacao');
+const { exigirStepUp } = require('../contratos/stepup');
 const mfaServico = require('../mfa/servico');
 const cifraMfa = require('../mfa/cifra');
 
@@ -239,7 +240,7 @@ router.get('/dispositivos', exigirAutenticacao, async (req, res) => {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-router.delete('/dispositivos/:id', exigirAutenticacao, limitarSensiveis, conferirSenha, async (req, res) => {
+router.delete('/dispositivos/:id', exigirAutenticacao, limitarSensiveis, conferirSenha, exigirStepUp('revogar_dispositivo'), async (req, res) => {
   const { id } = req.params;
   if (!UUID.test(id)) return res.status(404).json({ erro: 'Dispositivo nao encontrado.' });
   try {
@@ -259,7 +260,7 @@ router.delete('/dispositivos/:id', exigirAutenticacao, limitarSensiveis, conferi
   }
 });
 
-router.post('/sessoes/encerrar-outras', exigirAutenticacao, limitarSensiveis, conferirSenha, async (req, res) => {
+router.post('/sessoes/encerrar-outras', exigirAutenticacao, limitarSensiveis, conferirSenha, exigirStepUp('encerrar_outras'), async (req, res) => {
   try {
     const n = await sessao.encerrarSessoesDoCliente(req.cliente.id, 'encerrar_outras', { exceto: req.cliente.sessaoId });
     await registrarAuditoria({
@@ -274,7 +275,7 @@ router.post('/sessoes/encerrar-outras', exigirAutenticacao, limitarSensiveis, co
 
 // Troca de senha: pede a atual, grava o hash novo e encerra todas as OUTRAS
 // sessoes na mesma transacao. A sessao de quem trocou continua aberta.
-router.post('/senha', exigirAutenticacao, limitarSensiveis, async (req, res) => {
+router.post('/senha', exigirAutenticacao, limitarSensiveis, conferirSenhaNo('senhaAtual'), exigirStepUp('trocar_senha', { semMfa: 'senha' }), async (req, res) => {
   const { senhaAtual, novaSenha } = req.body || {};
   if (typeof senhaAtual !== 'string' || !senhaAtual) {
     return res.status(400).json({ erro: 'Confirme sua senha atual.' });

@@ -124,7 +124,7 @@ Plano completo em `docs/planejamento/sessoes-dispositivos.md`.
 
 ### 4.3 MFA adaptativo e motor de risco
 
-**Status (12/10/2026):** primeira parte pronta e **em produção** (PR #31, chave no cofre, migração 007 aplicada, conta de teste conferida): TOTP com cadastro por QR, 10 códigos de recuperação, código no login em duas etapas (desafio de 5 minutos), desativar e regenerar com senha mais fator, atraso progressivo, proteção contra reuso e cifra do segredo com chave no Key Vault. MFA **opcional** por enquanto. Falta: step-up (`exigirStepUp`), troca de dispositivo com TOTP, MFA obrigatório no cadastro, pontuação do motor decidindo entre pedir o TOTP ou não. Detalhes em `docs/referencia/aplicacao.md` (4.14).
+**Status (12/10/2026):** primeira parte pronta e **em produção** (PR #31, chave no cofre, migração 007 aplicada, conta de teste conferida): TOTP com cadastro por QR, 10 códigos de recuperação, código no login em duas etapas (desafio de 5 minutos), desativar e regenerar com senha mais fator, atraso progressivo, proteção contra reuso e cifra do segredo com chave no Key Vault. MFA **opcional** por enquanto. **Step-up implementado em 12/10/2026** (PR do step-up; `docs/referencia/aplicacao.md` 4.15): token de uso único, 5 minutos, preso à sessão e à ação, ligado em trocar senha, encerrar dispositivos e transferências que o motor mandar confirmar. Falta: troca de dispositivo com TOTP, MFA obrigatório no cadastro, mais ações sensíveis (pagamento por QR, investimentos, cofrinho, aumentar limite) quando existirem. Detalhes em `docs/referencia/aplicacao.md` (4.14).
 
 - Fatores: TOTP (RFC 6238) e 10 códigos de recuperação (uso único, em
   hash). Segredo TOTP cifrado, com a versão da chave guardada junto. O

@@ -78,7 +78,9 @@ async function moverSaldo(args, opts = {}) {
     if (avaliacao.decisao === 'negar') {
       throw new ErroMover('RISCO_NEGADO', 'Operacao nao autorizada.', { motivos: avaliacao.motivos });
     }
-    if (avaliacao.decisao === 'stepup') {
+    // opts.stepupConfirmado: a rota ja consumiu um token de step-up valido para
+    // esta acao. Vale so para 'stepup'; 'negar' continua negando.
+    if (avaliacao.decisao === 'stepup' && !opts.stepupConfirmado) {
       throw new ErroMover('STEPUP_NECESSARIO', 'Confirmacao adicional necessaria.', { motivos: avaliacao.motivos });
     }
 

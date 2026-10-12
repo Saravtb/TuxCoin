@@ -7,6 +7,8 @@ const blob = require('../blob');
 const { limitarTransferencias } = require('../rateLimit');
 const { moverSaldo, ErroMover } = require('../ledger');
 const { contextoDaRequisicao } = require('../risco/contexto');
+const mfaServico = require('../mfa/servico');
+const stepupServico = require('../mfa/stepup');
 
 const router = express.Router();
 
@@ -212,6 +214,24 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
   contaOrigem = Number(origem.conta_id);
   contaDestino = Number(destino.conta_id);
 
+  // Token de step-up (cabecalho X-StepUp-Token): uso unico, preso a esta sessao
+  // e a esta acao. Se vier, e consumido aqui; o motor so o usa quando decidir
+  // pedir confirmacao.
+  let stepupConfirmado = false;
+  const tokenStepUp = req.get('X-StepUp-Token');
+  if (tokenStepUp) {
+    try {
+      stepupConfirmado = await stepupServico.consumir(tokenStepUp, {
+        clienteId: req.cliente.id, sessaoId: req.cliente.sessaoId, acao: 'transferencia' });
+    } catch (err) {
+      console.error(err);
+      return res.status(403).json({ erro: 'Confirmacao adicional indisponivel.', codigo: 'STEPUP_INDISPONIVEL' });
+    }
+    if (!stepupConfirmado) {
+      return res.status(403).json({ erro: 'Confirmacao vencida ou invalida. Confirme de novo.', codigo: 'STEPUP_INVALIDO', acao: 'transferencia' });
+    }
+  }
+
   let resultado;
   try {
     resultado = await moverSaldo({
@@ -223,6 +243,7 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
       chaveIdempotencia: chave,
     }, {
       ip: req.ip,
+      stepupConfirmado,
       contextoRisco: await contextoDaRequisicao(req),
       // As duas linhas do extrato entram na mesma transacao do dinheiro.
       dentroDaTransacao: async (c, { operacaoId, saldoOrigemApos, saldoDestinoApos }) => {
@@ -238,6 +259,18 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
       },
     });
   } catch (err) {
+    if (err instanceof ErroMover && err.codigo === 'STEPUP_NECESSARIO') {
+      // O motor pediu confirmacao. Quem tem MFA recebe o pedido do codigo; quem
+      // nao tem, a orientacao de ativar (o MFA e o que destrava esta acao).
+      let comMfa = false;
+      try { comMfa = await mfaServico.ativoParaLogin(req.cliente.id); } catch { comMfa = false; }
+      if (comMfa) {
+        return res.status(403).json({ erro: 'Confirme com o codigo do seu aplicativo.', codigo: 'STEPUP_REQUERIDO', acao: 'transferencia' });
+      }
+      return res.status(403).json({
+        erro: 'Para esta transferencia, ative a verificacao em duas etapas em Configuracoes.',
+        codigo: 'MFA_NECESSARIO', acao: 'transferencia' });
+    }
     if (err instanceof ErroMover && HTTP_POR_CODIGO[err.codigo]) {
       const [status, erro] = HTTP_POR_CODIGO[err.codigo];
       return res.status(status).json({ erro });

@@ -251,7 +251,20 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
 - **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
-- **Ainda não feito:** step-up (`backend/src/contratos/stepup.js` segue falhando fechado), troca de dispositivo com TOTP, MFA obrigatório no cadastro.
+- **Ainda não feito:** troca de dispositivo com TOTP, MFA obrigatório no cadastro.
+
+### 4.15 Step-up (confirmação extra em ações sensíveis)
+
+Implementado em `backend/src/mfa/stepup.js` e `backend/src/contratos/stepup.js` (migração 008, tabela `mfa_stepup`).
+
+- **Token:** `POST /api/auth/mfa/stepup` com `acao` e `codigo` (ou `recuperacao`) devolve um token aleatório de **uso único**, válido por **5 minutos**, **preso à sessão e a uma ação**. O banco guarda só o hash. A emissão reaproveita a conferência do login: atraso progressivo, proteção contra reuso do código e códigos de recuperação. Ações aceitas (lista fechada): `transferencia`, `trocar_senha`, `revogar_dispositivo`, `encerrar_outras`.
+- **Uso:** o front manda o token no cabeçalho `X-StepUp-Token` na chamada da ação. O servidor consome o token (uma vez só); token de outra sessão, outra conta, outra ação, vencido ou já usado dá `403 STEPUP_INVALIDO`.
+- **Quem tem MFA:** sem token, a ação responde `403 STEPUP_REQUERIDO` (com a `acao`). O front (`StepUpHost`, no layout) abre uma janela pedindo o código e repete **a mesma chamada** (mesmo corpo e mesma chave de idempotência) com o token. Não há atalho nem em desenvolvimento.
+- **Quem não tem MFA:** a ação só existe para quem ativou o segundo fator: `403 MFA_NECESSARIO` ("ative a verificação em duas etapas em Configurações"). **Exceção: trocar a senha** segue só com a senha, porque é a saída de quem acha que a conta foi invadida. Em desenvolvimento e teste (`NODE_ENV`), a ausência de MFA libera, para os testes e o desenvolvimento das telas.
+- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
+- **Ordem nas rotas:** a senha é conferida **antes** do token ser gasto, para uma senha errada não queimar o código (o mesmo código não vale duas vezes).
+- **Falha fechado:** sem sessão identificada, erro de banco ou tabela ausente (deploy antes da migração 008), a resposta é `403 STEPUP_INDISPONIVEL`, nunca liberar.
+- **Auditoria:** `stepup_emitido` e `stepup_falhou`.
 
 ## 5. Referência da API
 
@@ -275,6 +288,7 @@ Legenda das colunas de proteção:
 | `DELETE /dispositivos/:id` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true }` |
 | `POST /sessoes/encerrar-outras` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true, encerradas: n }` |
 | `POST /senha` | sim | sim | 10 falhas por 15 min por cliente | `senhaAtual`, `novaSenha` | `200` `{ ok: true, encerradas: n }` |
+| `POST /mfa/stepup` | sim | sim | 10 falhas por 15 min por cliente | `acao` e `codigo` ou `recuperacao` | `200` `{ token, expiraEmSegundos: 300 }` |
 | `POST /login/mfa` | não (usa o desafio) | não | 10 falhas por 15 min por IP, e 5 por desafio | `desafio`, `codigo` ou `recuperacao` | `200` igual ao login, com cookies de sessão |
 | `GET /mfa` | sim | não | nenhum | nenhum | `200` `{ configurado, ativo, ativadoEm, codigosRestantes }` |
 | `POST /mfa/iniciar` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ segredo, uri }` (o segredo só vale depois de `ativar`) |
@@ -289,6 +303,8 @@ Erros relevantes:
 - `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
 - `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
+- `POST /mfa/stepup`: `400 ACAO_INVALIDA`, `401 CODIGO_INVALIDO`, `409` sem MFA ativo, `429 MFA_BLOQUEADO`, `503 MFA_INDISPONIVEL`.
+- Ações com step-up: `403 STEPUP_REQUERIDO`, `403 STEPUP_INVALIDO`, `403 MFA_NECESSARIO`, `403 STEPUP_INDISPONIVEL` (seção 4.15).
 - `/mfa/*`: `403 SENHA_INCORRETA`, `401 CODIGO_INVALIDO`, `429 MFA_BLOQUEADO`, `409` ao iniciar com MFA já ativo, `503 MFA_INDISPONIVEL`.
 
 ### 5.2 Cadastro (`/api/cadastro`)
@@ -383,6 +399,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 | `mfa_totp` | 007 | Segredo TOTP cifrado (AES-256-GCM, com a versão da chave), `ativo`, último passo usado, falhas e bloqueio |
 | `mfa_codigos_recuperacao` | 007 | 10 códigos por conta, só o HMAC, uso único |
 | `mfa_desafios` | 007 | Desafio do login em duas etapas: hash do token, tentativas, expiração, uso |
+| `mfa_stepup` | 008 | Token de step-up: hash, cliente, sessão, ação, expiração e uso |
 
 ### 6.2 Garantias que o próprio banco dá
 
@@ -446,7 +463,7 @@ Os contadores ficam **em memória**: zeram a cada reinício e não se somam entr
 
 ### 7.5 Ambiente falha fechado
 
-`backend/src/ambiente.js`: só conta como desenvolvimento quem declara `NODE_ENV=development` ou `test`. **`NODE_ENV` ausente vale como produção.** O App Service não define essa variável, então os atalhos de desenvolvimento ficam desligados lá: cookies sem `Secure`, geolocalização simulada pelo cabeçalho `X-Teste-Geo`, step-up liberado, cadastro em modo demonstração sem configuração. O `JWT_SECRET` ausente, curto (menos de 32 caracteres) ou com valor de exemplo impede a aplicação de subir (WB-02). O step-up falha fechado: sem o segundo fator implementado, responde `403 STEPUP_INDISPONIVEL` fora de desenvolvimento.
+`backend/src/ambiente.js`: só conta como desenvolvimento quem declara `NODE_ENV=development` ou `test`. **`NODE_ENV` ausente vale como produção.** O App Service não define essa variável, então os atalhos de desenvolvimento ficam desligados lá: cookies sem `Secure`, geolocalização simulada pelo cabeçalho `X-Teste-Geo`, step-up liberado, cadastro em modo demonstração sem configuração. O `JWT_SECRET` ausente, curto (menos de 32 caracteres) ou com valor de exemplo impede a aplicação de subir (WB-02). O step-up falha fechado: sem sessão identificada, com erro de banco ou sem a tabela, responde `403 STEPUP_INDISPONIVEL`; quem não tem MFA recebe `403 MFA_NECESSARIO` fora de desenvolvimento (seção 4.15).
 
 ## 8. Configuração
 
@@ -501,7 +518,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 
 ### 10.2 Testes
 
-`cd backend && npm test` roda os testes com `node --test`. Os testes que usam banco precisam de `TEST_ADMIN_URL` apontando para um Postgres descartável; sem ela, são pulados. `TEST_APP_URL` com o usuário `tuxcoin_app` roda a mesma suíte com o menor privilégio, e as duas execuções passam. Arquivos: contratos, ledger, sessões, transferência, senha, pontuação do risco, risco, notificações, cadastro, remoção de conta, TOTP (vetores das RFC, sem banco) e MFA (24 testes ponta a ponta). São 129 testes, com as duas execuções (administrador e `tuxcoin_app`). O front é verificado com `npx tsc --noEmit` e `npx eslint src`.
+`cd backend && npm test` roda os testes com `node --test`. Os testes que usam banco precisam de `TEST_ADMIN_URL` apontando para um Postgres descartável; sem ela, são pulados. `TEST_APP_URL` com o usuário `tuxcoin_app` roda a mesma suíte com o menor privilégio, e as duas execuções passam. Arquivos: contratos, ledger, sessões, transferência, senha, pontuação do risco, risco, notificações, cadastro, remoção de conta, TOTP (vetores das RFC, sem banco), MFA (24 testes ponta a ponta) e step-up (21 testes). São 151 testes, com as duas execuções (administrador e `tuxcoin_app`). O front é verificado com `npx tsc --noEmit` e `npx eslint src`.
 
 ### 10.3 Deploy
 
