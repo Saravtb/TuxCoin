@@ -289,10 +289,12 @@ decidir quem puxa cada um.
 
 ### Key Vault e dispositivos (11/10/2026)
 
-- [ ] **(segurança)** Criar `app-database-url` no cofre e trocar a
-      `DATABASE_URL` para o usuário `tuxcoin_app` (fecha o WB-19). Antes,
-      rodar `npm run papeis` com a senha guardada no cofre e testar o fluxo
-      inteiro (login, transferência, cadastro, extrato).
+- [x] **(segurança)** Criar `app-database-url` no cofre e trocar a
+      `DATABASE_URL` para o usuário `tuxcoin_app` (fecha o WB-19). Feito em
+      12/10/2026. Senha do administrador trocada no mesmo dia.
+- [ ] **(segurança)** Remover o direito do `tuxcoin_app` de ler e escrever
+      onde não precisa e avaliar Entra ID no Postgres, para a conexão do app
+      deixar de ter senha (risco residual do WB-19).
 - [ ] **(segurança)** Identidade gerenciada no Storage e remoção da chave de
       conta (WB-18).
 - [ ] **(segurança)** Ligar os logs de diagnóstico do cofre e um alerta de
