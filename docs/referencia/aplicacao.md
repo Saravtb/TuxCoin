@@ -374,7 +374,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 
 ### 6.4 Papéis do banco
 
-`backend/db/papeis.js` cria o usuário `tuxcoin_app` com o mínimo de privilégios (por exemplo, só `SELECT` e `INSERT` em `lancamentos` e `eventos_risco`, sem DDL). A única escrita em coluna de `transacoes` é o `comprovante_url`: o PDF é gerado depois do commit da transferência, então o papel recebe `UPDATE` só nessa coluna (valor, partes e data seguem imutáveis para o app). **Em produção a aplicação ainda usa o usuário administrador**, até a troca do `DATABASE_URL` descrita em `docs/infra/key-vault.md` seção 6.5 (WB-19). Os testes rodam com os dois usuários.
+`backend/db/papeis.js` cria o usuário `tuxcoin_app` com o mínimo de privilégios (por exemplo, só `SELECT` e `INSERT` em `lancamentos` e `eventos_risco`, sem DDL). A única escrita em coluna de `transacoes` é o `comprovante_url`: o PDF é gerado depois do commit da transferência, então o papel recebe `UPDATE` só nessa coluna (valor, partes e data seguem imutáveis para o app). **Em produção a aplicação usa o `tuxcoin_app` desde 12/10/2026** (WB-19 fechado, `DATABASE_URL` vem do segredo `app-database-url`, passo a passo em `docs/infra/key-vault.md` seção 6.5). O administrador fica só no segredo `admin-database-url`, e os scripts de administração o recebem pela variável `DATABASE_ADMIN_URL`, passada na hora. Os testes rodam com os dois usuários.
 
 ## 7. Segurança: o que protege o quê
 
@@ -510,7 +510,7 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 - **Sem segundo fator.** TOTP, códigos de recuperação e step-up real ainda não foram implementados (o Key Vault já existe, o que falta é o código). Por isso o motor de risco fica em observação.
 - **Sem e-mail real.** O cadastro funciona em modo demonstração: a posse do e-mail não é provada (WB-30).
 - **Sem recuperação de senha.**
-- **Aplicação usa o usuário administrador do banco** (WB-19): `DATABASE_URL` ainda está em texto e falta criar `app-database-url` no cofre e trocar para `tuxcoin_app`. O acesso ao Blob ainda é por chave de conta, agora guardada no Key Vault, até a identidade gerenciada (WB-18).
+- **Quem executa código no app ainda alcança os dados da aplicação**, mesmo sem DDL: o `tuxcoin_app` lê e escreve nas tabelas dela (WB-19 fechado em 12/10/2026, risco residual descrito lá). O acesso ao Blob ainda é por chave de conta, agora guardada no Key Vault, até a identidade gerenciada (WB-18).
 - **Key Vault com endereço público**, fechado por firewall (sub-rede do app mais IP de operador) e por RBAC. Ponto de extremidade privado adiado por custo (`docs/infra/key-vault.md`, seção 8).
 - **Dispositivo reconhecido só pelo cookie.** Perder o cookie conta como dispositivo novo e, com o limite cheio, bloqueia o dono da conta. Plano em `docs/planejamento/sessoes-dispositivos.md`.
 - **Limites de requisição em memória** (WB-08, WB-30).

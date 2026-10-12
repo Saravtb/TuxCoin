@@ -2,7 +2,7 @@
 
 Como o cofre de segredos foi montado, o que está dentro dele, como o app o lê,
 como mexer nele no dia a dia e o que ele ainda não resolve. Montado em
-11/10/2026.
+11/10/2026. Atualizado em 12/10/2026 com a troca do banco do app.
 
 Os valores dos segredos nunca entram neste documento, nem no chat, nem no
 repositório.
@@ -63,8 +63,8 @@ usados: cobrem também chaves e certificados, que ainda não temos.
 |---|---|---|
 | `app-jwt-secret` | `JWT_SECRET` | em uso. Valor novo gerado em 11/10/2026 (48 bytes aleatórios em base64), não reaproveitou o antigo |
 | `app-storage-connection` | `AZURE_STORAGE_CONNECTION_STRING` | em uso. Copiada das App Settings |
-| `admin-database-url` | nenhuma (o app não lê) | ainda não criado. Guarda a conexão do usuário administrador do banco, para migrações e scripts, e serve de reversão na troca da seção 6.5 |
-| `app-database-url` | `DATABASE_URL` | ainda não criado. Entra na troca para o usuário `tuxcoin_app` (WB-19), passo a passo na seção 6.5 |
+| `admin-database-url` | nenhuma (o app não lê) | em uso, de forma manual. Conexão do usuário administrador do Postgres (`tuxcoinadmin`), usada em migrações e scripts. Senha trocada em 12/10/2026 (seção 6.6) |
+| `app-database-url` | `DATABASE_URL` | em uso desde 12/10/2026. Usuário `tuxcoin_app`, sem DDL (WB-19 fechado). Passo a passo na seção 6.5 |
 | chave de cifra do CPF | a definir | ainda não criado. Entra com o cadastro completo (4.1) |
 
 Convenção de nomes: só letras, números e hífen. Prefixo `app-` para o que o
@@ -180,70 +180,110 @@ A de leitura é "Usuário de Segredos do Cofre de Chaves". A de escrita é
 
 ### 6.5 Trocar o banco do app para o usuário `tuxcoin_app` (WB-19)
 
-Hoje o app conecta com o usuário administrador do Postgres, que cria e apaga
-tabelas. Depois desta troca, o app usa o `tuxcoin_app`, sem DDL, e o administrador
-sai das App Settings.
+Feito em 12/10/2026. O passo a passo fica aqui para refazer o usuário ou
+trocar a senha dele. Antes, o app conectava com o administrador do Postgres,
+que cria e apaga tabelas. Agora usa o `tuxcoin_app`, sem DDL, e a credencial do
+administrador saiu das App Settings.
 
-**Antes de começar**: o PR com a permissão de `comprovante_url` (coluna de
-`transacoes`) precisa estar mesclado e o deploy concluído. Sem isso o
-`tuxcoin_app` não consegue gravar o link do comprovante, e as transferências
-ficam sem PDF. O console SSH roda o código que está no ar.
-
-Valores como senha e URL não vão para o chat. Os comandos abaixo usam
-`<senha>` e `<url>` como lugares a preencher.
+Pré-requisito: o deploy com o `papeis.js` atual precisa estar no ar (o console
+SSH roda o código que está lá). Todos os comandos rodam no console SSH do app.
+Ele abre em `/home`, então sempre começar com `cd /home/site/wwwroot`. Senhas e
+URLs não vão para o chat nem para print.
 
 1. **Guardar o administrador atual (também é a reversão).** Copiar o valor
-   atual de `DATABASE_URL` nas App Settings e criar o segredo
-   `admin-database-url` com ele, como na seção 6.2 (liberar o IP antes, seção
-   6.1, e removê-lo no fim).
-2. **Gerar a senha do novo usuário** (console SSH do app, pasta
-   `/home/site/wwwroot`). Hexadecimal não precisa de escape dentro da URL:
+   atual de `DATABASE_URL` e criar o segredo `admin-database-url` com ele
+   (seção 6.2, com o IP liberado, seção 6.1).
+2. **Gerar a senha, criar ou atualizar o usuário e imprimir a URL pronta**
+   numa só execução, para não montar a URL na mão:
    ```
-   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
+   cd /home/site/wwwroot
+   export TUXCOIN_APP_DB_PASSWORD=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
+   npm run papeis 2>&1 | grep -i "pronto\|erro\|denied\|atributos"
+   node -e 'const u=new URL(process.env.DATABASE_URL);u.username="tuxcoin_app";u.password=process.env.TUXCOIN_APP_DB_PASSWORD;console.log(u.toString())'
+   unset TUXCOIN_APP_DB_PASSWORD
    ```
-   Copiar a saída.
-3. **Criar o usuário** (mesmo console). Sem `DATABASE_ADMIN_URL`, o script
-   usa a `DATABASE_URL` atual, que ainda é a do administrador:
+   Esperado: `Usuario tuxcoin_app pronto (criado)` ou `(atualizado)`, e uma
+   linha `postgresql://tuxcoin_app:...`. Copiar essa linha na hora, sem print.
+   Se a senha se perder, repetir este passo: gera outra e atualiza o usuário.
+3. **Criar o segredo `app-database-url`** (ou nova versão, se já existir)
+   com a linha impressa.
+4. **Testar a URL do segredo antes de trocar.** O `read -s` não mostra o que
+   foi colado:
    ```
-   TUXCOIN_APP_DB_PASSWORD='<senha>' npm run papeis
-   ```
-   Esperado: `Usuario tuxcoin_app pronto (criado).` ou `(atualizado)`, se o
-   usuário já existia. Nos dois casos a senha passa a ser a nova. O script
-   roda numa transação: se falhar, nada fica pela metade.
-4. **Criar o segredo `app-database-url`**: a mesma URL do administrador,
-   trocando só o usuário por `tuxcoin_app` e a senha pela do passo 2, e
-   mantendo `?sslmode=require` no final. Sem isso o app deixa de usar SSL.
-5. **Testar a URL nova antes de trocar** (console SSH). Deve mostrar o
-   usuário e negar a criação de tabela:
-   ```
-   node -e 'const {Pool}=require("pg");const p=new Pool({connectionString:process.argv[1],ssl:{rejectUnauthorized:false}});(async()=>{console.log((await p.query("select current_user")).rows[0]);try{await p.query("create table zz_teste(a int)");console.log("ERRO: criou tabela")}catch(e){console.log("DDL negado:",e.message)}await p.end()})()' '<url>'
+   read -s -p "URL do app-database-url: " NOVA; echo
+   node -e 'const {Pool}=require("pg");const p=new Pool({connectionString:process.argv[1],ssl:{rejectUnauthorized:false}});(async()=>{console.log((await p.query("select current_user")).rows[0]);try{await p.query("create table zz_teste(a int)");console.log("ERRO: criou tabela")}catch(e){console.log("DDL negado:",e.message)}await p.end()})()' "$NOVA" 2>&1 | grep -v -i "warning\|libpq\|prepare\|sslmode\|trace-warnings\|^$"
+   unset NOVA
    ```
    Esperado: `current_user: 'tuxcoin_app'` e `DDL negado: permission denied...`.
-   Se aparecer `ERRO: criou tabela`, parar e não seguir.
-6. **Trocar a variável**: em `tuxcoin-app` > Variáveis de ambiente, colocar em
-   `DATABASE_URL` a referência
+   Se aparecer `ERRO: criou tabela`, ou `current_user` for `tuxcoinadmin`, a
+   URL do segredo é a do administrador: corrigir antes de seguir, e apagar a
+   `zz_teste` com o administrador.
+5. **Trocar a variável**: em `tuxcoin-app` > Variáveis de ambiente, colocar em
+   `DATABASE_URL`
    ```
    @Microsoft.KeyVault(VaultName=kv-tuxcoin-sv01;SecretName=app-database-url)
    ```
    e aplicar (o app reinicia).
-7. **Conferir**: no console SSH, `printenv DATABASE_URL | cut -c1-24` deve
-   mostrar `postgresql://tuxcoin_app`. Depois `/api/health`, login, uma
-   transferência (confirmar que o comprovante PDF abre), uma notificação lida
-   e um cadastro de teste, se o demo estiver ligado.
-8. **Se algo quebrar**: voltar o valor do segredo `admin-database-url` para
-   `DATABASE_URL` (texto simples, temporariamente), aplicar, e me contar a
-   mensagem do erro.
+6. **Conferir**: `printenv DATABASE_URL | cut -c1-24` deve mostrar
+   `postgresql://tuxcoin_app`. Depois `/api/health`, login, uma transferência
+   (o comprovante PDF precisa abrir) e as notificações. Conferido em
+   12/10/2026.
+7. **Se algo quebrar**: voltar o valor do segredo `admin-database-url` para
+   `DATABASE_URL` (texto simples, só enquanto investiga), aplicar e anotar a
+   mensagem de erro.
 
 Depois da troca, scripts administrativos (`migrar`, `risco:purgar`,
 `risco:relatorio`, `conta:remover`) precisam do administrador passado na hora,
 já que `DATABASE_URL` agora é o `tuxcoin_app`:
 
 ```
-DATABASE_ADMIN_URL='<valor do segredo admin-database-url>' npm run migrar
+read -s -p "URL do admin-database-url: " ADM; echo
+DATABASE_ADMIN_URL="$ADM" npm run migrar
+unset ADM
 ```
 
 Não gravar `DATABASE_ADMIN_URL` nas App Settings: o objetivo é o app não ter
-essa credencial no ambiente dele.
+essa credencial no ambiente dele. Comandos que só mexem em tabelas onde o
+`tuxcoin_app` já tem permissão (como liberar dispositivos, seção 10.4 de
+`docs/referencia/aplicacao.md`) continuam funcionando com o `DATABASE_URL`.
+
+Tropeços da troca, para não repetir:
+
+- O console SSH abre em `/home`. Sem o `cd`, o `npm` não acha o `package.json`.
+- `<url>` e `<senha>` nos comandos são marcadores. Colar o texto literal gera
+  erro de endereço (`ENOTFOUND base`).
+- Se a URL colada no teste for a do administrador, o teste cria a tabela
+  `zz_teste` de verdade. Por isso a saída mostra o `current_user`: conferir
+  antes de confiar no resultado.
+- `ALTER ROLE` com `NOSUPERUSER` falha no Azure (`permission denied to alter
+  role`), porque ninguém é superusuário lá. Corrigido no `papeis.js` (PR #29).
+  O papel já existia no banco, e o administrador tem direito de administrá-lo.
+- O `tuxcoin_app` precisava de `UPDATE` na coluna `transacoes.comprovante_url`
+  (PR #28), senão as transferências ficariam sem comprovante.
+- Redefinir a senha do administrador não exige reiniciar o servidor.
+- A senha do administrador apareceu num print durante o teste. Foi trocada
+  depois (seção 6.6). Regra: nunca mandar print com URL de conexão.
+
+### 6.6 Trocar a senha do administrador do Postgres
+
+O app não usa essa senha desde a seção 6.5, então trocá-la não derruba nada.
+
+1. Portal: servidor `tuxcoin-db` > Visão geral > **Redefinir senha**. Usar
+   uma senha longa. Anotar antes de salvar.
+2. Montar a URL nova e testar numa só execução (o host e o banco vêm do
+   `DATABASE_URL`; o programa codifica caracteres especiais sozinho):
+   ```
+   cd /home/site/wwwroot
+   read -s -p "Senha nova do admin do Postgres: " PW; echo
+   ADM_PW="$PW" node -e 'const u=new URL(process.env.DATABASE_URL);u.username="tuxcoinadmin";u.password=process.env.ADM_PW;const url=u.toString();const {Pool}=require("pg");const p=new Pool({connectionString:url,ssl:{rejectUnauthorized:false}});p.query("select current_user").then(r=>{console.log("OK",r.rows[0]);console.log(url)}).catch(e=>console.log("FALHOU:",e.message)).finally(()=>p.end())' 2>&1 | grep -v -i "warning\|libpq\|prepare\|sslmode=\|trace-warnings\|^$"
+   unset PW
+   ```
+3. Se der `OK`, criar uma nova versão do `admin-database-url` com a linha
+   impressa. Se der `FALHOU`, a senha digitada não é a do Portal: redefinir de
+   novo e repetir.
+4. Remover o IP do operador do firewall do cofre (seção 6.1).
+
+Feito em 12/10/2026.
 
 ## 7. O que a referência resolve e o que não resolve
 
@@ -264,8 +304,9 @@ Não resolve:
 - A string de conexão do Blob continua sendo uma chave de conta, com poder
   total sobre o armazenamento. O ganho real vem da identidade gerenciada no
   Storage (WB-18), que elimina a chave.
-- O `DATABASE_URL` ainda está em texto nas App Settings e ainda usa o usuário
-  administrador (WB-19).
+- O `admin-database-url` guarda a credencial do administrador do Postgres. Quem
+  tiver papel de leitura de segredos no cofre a lê, por isso o cofre e as contas
+  com papel nele precisam de MFA (seção 8).
 
 ## 8. Limitações conhecidas
 
@@ -285,11 +326,12 @@ Não resolve:
 
 ## 9. Próximos passos
 
-1. Trocar `DATABASE_URL` para o usuário `tuxcoin_app` (fecha o WB-19), pelo
-   passo a passo da seção 6.5.
-2. Identidade gerenciada no Storage e remoção da chave de conta (WB-18).
-3. Ligar logs de diagnóstico do cofre e um alerta de leitura anormal.
-4. Definir validade e rotina de rotação dos segredos.
-5. Criar a chave de cifra do CPF quando o cadastro completo for implementado.
-6. Exigir MFA nas contas com papel de dados.
-7. Reavaliar o ponto de extremidade privado.
+Feito em 12/10/2026: `DATABASE_URL` no usuário `tuxcoin_app` (WB-19 fechado)
+e senha do administrador trocada.
+
+1. Identidade gerenciada no Storage e remoção da chave de conta (WB-18).
+2. Ligar logs de diagnóstico do cofre e um alerta de leitura anormal.
+3. Definir validade e rotina de rotação dos segredos.
+4. Criar a chave de cifra do CPF quando o cadastro completo for implementado.
+5. Exigir MFA nas contas com papel de dados.
+6. Reavaliar o ponto de extremidade privado.

@@ -26,10 +26,13 @@ Procedimento para trocar a transferência antiga (que mexe em
 ## Ordem na produção
 
 O banco é privado (Private Endpoint), então a migração roda de dentro do App
-Service, pelo SSH do Portal. Hoje o app ainda usa o usuário administrador do
-banco, então o `migrar` funciona sem configurar mais nada. A troca para o
-usuário `tuxcoin_app` (`npm run papeis`) é um passo separado, depois do Key
-Vault.
+Service, pelo SSH do Portal. Desde 12/10/2026 o app usa o usuário
+`tuxcoin_app`, que não tem DDL, então o `migrar` precisa do administrador
+passado na hora: `DATABASE_ADMIN_URL` com o valor do segredo
+`admin-database-url` (`docs/infra/key-vault.md`, seção 6.5). Depois de uma
+migração que cria tabela, rodar `npm run papeis` de novo para o
+`tuxcoin_app` receber permissão nela (e acrescentar a tabela em
+`backend/db/papeis.js`).
 
 1. Avisar o grupo: nenhuma transferência durante a janela.
 2. Fazer um ponto de restauração do banco (backup sob demanda ou anotar o
@@ -65,8 +68,8 @@ parado até a migração rodar.
 ## Depois do deploy
 
 - Atualizar `docs/seguranca/pontos-pentest-whitebox.md`: WB-09, WB-10,
-  WB-11 e WB-12 como CORRIGIDO (ou PARCIAL) com a data, e WB-19 continua
-  aberto até a troca para o usuário `tuxcoin_app`.
+  WB-11 e WB-12 como CORRIGIDO (ou PARCIAL) com a data. WB-19 já foi fechado
+  em 12/10/2026 com a troca para o usuário `tuxcoin_app`.
 - Rodar a reconciliação de tempos em tempos (futuro: tarefa agendada com
   alerta).
 

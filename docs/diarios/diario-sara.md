@@ -328,3 +328,12 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Plano novo (WB-31):** associação de dispositivo mais forte, depois do TOTP: troca com step-up, lista após a senha, sinal de risco e passkey no longo prazo. Detalhes em `docs/planejamento/sessoes-dispositivos.md`.
 - **Achado (WB-32):** o `printenv` do console SSH mostra o segredo já resolvido, então a referência esconde o valor da lista de configurações, não de quem executa código no app.
 - **Pendências:** `app-database-url` e troca para `tuxcoin_app`, identidade gerenciada no Storage, logs de diagnóstico e MFA nas contas com papel no cofre, rotação da chave do Storage, `dispositivos:liberar`, purga de `cadastros_pendentes`, senhas do seed (WB-01), TOTP.
+
+### Troca do banco para `tuxcoin_app` (12/10/2026)
+
+- **Revisão antes da troca:** conferi as permissões do `tuxcoin_app` contra o que o app executa. Faltava `UPDATE` em `transacoes.comprovante_url` (o PDF do comprovante é gravado depois do commit). Sem isso as transferências ficariam sem comprovante, sem erro visível. Corrigido com permissão só na coluna, com teste (PR #28).
+- **`papeis` falhou no Azure:** `permission denied to alter role`. O usuário já existia, o administrador tem direito de administrá-lo, mas `ALTER ROLE` citando `NOSUPERUSER` exige superusuário e no Azure ninguém é. Não aparecia nos testes locais porque lá o administrador era superusuário. Reproduzi com um administrador sem superusuário e corrigi, dentro de uma transação (PR #29).
+- **Troca feita:** `app-database-url` criado no cofre, `DATABASE_URL` virou referência, `current_user` é `tuxcoin_app` e `create table` é negado. Login, transferência com comprovante e notificações conferidos. WB-19 fechado.
+- **Tropeços:** console SSH abre em `/home` (precisa do `cd`); `<url>` colado literalmente; a URL do segredo estava com o usuário do administrador e o primeiro teste criou a tabela `zz_teste` no banco de verdade (apagada depois); senha do `tuxcoin_app` não anotada (bastou gerar outra e rodar o `papeis`); reiniciar o Postgres não era necessário.
+- **Incidente pequeno:** a senha do administrador apareceu num print. Foi trocada depois da troca do app, e o `admin-database-url` foi atualizado. Regra nova: nada de print com URL de conexão, e o `read -s` esconde o que se cola.
+- **Pendências:** remover o IP do operador do firewall do cofre, identidade gerenciada no Storage (WB-18), logs de diagnóstico e MFA no cofre, TOTP.

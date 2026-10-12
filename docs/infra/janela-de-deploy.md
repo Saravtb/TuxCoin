@@ -86,10 +86,12 @@ transferência), `docs/planejamento/sessoes-dispositivos.md` (sessões).
 
 - Atualizar `docs/seguranca/pontos-pentest-whitebox.md`: WB-05 (revogação),
   WB-06, WB-09, WB-10, WB-11, WB-12 e WB-21 (token fora do `localStorage`)
-  como CORRIGIDO ou PARCIAL, com a data. WB-19 continua aberto até o app
-  usar o usuário `tuxcoin_app`.
+  como CORRIGIDO ou PARCIAL, com a data. WB-19 foi fechado em 12/10/2026,
+  quando o app passou a usar o usuário `tuxcoin_app`.
 - O Key Vault foi criado em 11/10/2026 (`docs/infra/key-vault.md`) e já
   guarda `JWT_SECRET` e `AZURE_STORAGE_CONNECTION_STRING`.
-- Próximos passos de infra: OIDC no deploy (com o Giovanni), trocar o
-  usuário do banco do app para `tuxcoin_app` (criar `app-database-url` no
-  cofre) e desligar a Basic Auth do SCM.
+- O app usa o usuário `tuxcoin_app` desde 12/10/2026. Migrações e scripts de
+  administração precisam do `DATABASE_ADMIN_URL` passado na hora
+  (`docs/infra/key-vault.md`, seção 6.5).
+- Próximos passos de infra: OIDC no deploy (com o Giovanni) e desligar a Basic
+  Auth do SCM.
