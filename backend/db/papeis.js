@@ -42,12 +42,23 @@ async function main() {
   const cliente = new Client(configCliente());
   await cliente.connect();
   try {
+    await cliente.query('BEGIN');
     const existe = await cliente.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [PAPEL]);
+    // Criar aceita os atributos de seguranca. Alterar um papel existente nao
+    // pode citar SUPERUSER (nem NOSUPERUSER): o Postgres exige superusuario so
+    // por o atributo aparecer no comando, e o Azure nao da superusuario a
+    // ninguem. O papel ja nasce sem esses atributos, entao basta a senha.
+    const atributos = existe.rowCount ? '' : ' NOSUPERUSER NOCREATEDB NOCREATEROLE';
     const verbo = existe.rowCount ? 'ALTER ROLE' : 'CREATE ROLE';
     const { rows } = await cliente.query(
-      `SELECT format('${verbo} %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE', $1::text, $2::text) AS q`,
+      `SELECT format('${verbo} %I LOGIN PASSWORD %L${atributos}', $1::text, $2::text) AS q`,
       [PAPEL, senha]);
     await cliente.query(rows[0].q);
+    const { rows: [papel] } = await cliente.query(
+      'SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = $1', [PAPEL]);
+    if (papel.rolsuper || papel.rolcreatedb || papel.rolcreaterole) {
+      throw new Error(`O papel ${PAPEL} existe com atributos a mais (superuser, createdb ou createrole). Corrija antes de seguir.`);
+    }
 
     const { rows: [{ banco }] } = await cliente.query('SELECT current_database() AS banco');
     await cliente.query(`REVOKE ALL ON DATABASE "${banco}" FROM ${PAPEL}`);
@@ -62,7 +73,11 @@ async function main() {
       await cliente.query(`GRANT ${priv} (${coluna}) ON ${tabela} TO ${PAPEL}`);
     }
     await cliente.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PAPEL}`);
+    await cliente.query('COMMIT');
     console.log(`Usuario ${PAPEL} pronto (${existe.rowCount ? 'atualizado' : 'criado'}).`);
+  } catch (err) {
+    await cliente.query('ROLLBACK').catch(() => {});
+    throw err;
   } finally {
     await cliente.end();
   }
