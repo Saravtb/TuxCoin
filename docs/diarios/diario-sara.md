@@ -366,3 +366,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Produção (13/10/2026):** PR #36 mesclado e migração 009 aplicada com a URL montada a partir da senha do administrador. Validado numa conta de teste com MFA e 3 dispositivos: o quarto navegador, depois de senha e código, mostrou a lista; "Encerrar e entrar" levou ao dashboard, a sessão do dispositivo encerrado caiu e chegou a notificação de dispositivo trocado.
 - **Tropeço:** o primeiro teste deu "Credenciais invalidas" porque a senha da conta de teste tinha sido trocada no teste do step-up (e uma tentativa foi com o domínio errado). O limite de 10 falhas por 15 minutos por IP bloqueou as tentativas seguintes por um tempo. Não era defeito do código.
 - **Pendências:** MFA obrigatório no cadastro, ligar o motor de risco em imposição, purga de tokens vencidos.
+
+### Limpeza de tokens vencidos (13/10/2026)
+
+- **Feito:** `npm run tokens:purgar` (rodar com o administrador) apaga o que venceu há mais de 1 dia em `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Não mexe em `refresh_tokens` (o refresh já usado serve para detectar reuso) nem em `sessoes`. 2 testes novos; suíte 165/165.
+- **Para usar:** sem urgência, de tempos em tempos, com a URL de administrador montada como nas migrações. Não precisa de migração nem de deploy para funcionar.
+- **Pendências:** decidir a purga de `refresh_tokens` antigos, MFA obrigatório no cadastro, motor de risco em imposição.

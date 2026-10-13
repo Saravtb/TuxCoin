@@ -288,7 +288,7 @@ decidir quem puxa cada um.
       base já existem (12/10/2026); falta ligar a obrigatoriedade.
 - [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.
 - [ ] **(segurança)** Troca de dispositivo com TOTP quando o limite de 3 estiver cheio.
-- [ ] Purga de `mfa_stepup` vencidos (hoje cada emissão apaga os do próprio cliente).
+- [x] Purga de tokens vencidos (`npm run tokens:purgar`, 13/10/2026): `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Fica pendente decidir a purga de `refresh_tokens` antigos (hoje servem para detectar reuso).
 - [ ] Script de recifragem dos segredos TOTP para rotação da chave do MFA.
 - [ ] Limpar `mfa_desafios` vencidos (purga junto com `cadastros_pendentes`).
 
@@ -316,7 +316,6 @@ decidir quem puxa cada um.
       padrão, no molde do `conta:remover`. Hoje a liberação é um comando
       manual no SSH (`docs/referencia/aplicacao.md`, seção 10.4).
 - [x] Troca de dispositivo com TOTP quando o limite está cheio (12/10/2026, migração 009).
-- [ ] Purga de `troca_dispositivo` vencidos (hoje cada emissão apaga os do próprio cliente).
 - [ ] **Depois do TOTP:** sinal de
       risco para cookie com agente diferente e, no longo prazo, passkey
       (`docs/planejamento/sessoes-dispositivos.md`).
