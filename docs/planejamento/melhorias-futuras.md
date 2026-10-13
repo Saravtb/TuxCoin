@@ -315,8 +315,9 @@ decidir quem puxa cada um.
 - [ ] Script `npm run dispositivos:liberar -- <email>`, com simulação por
       padrão, no molde do `conta:remover`. Hoje a liberação é um comando
       manual no SSH (`docs/referencia/aplicacao.md`, seção 10.4).
-- [ ] **Depois do TOTP:** troca de dispositivo com step-up quando o limite
-      estiver cheio, lista de dispositivos mostrada após a senha, sinal de
+- [x] Troca de dispositivo com TOTP quando o limite está cheio (12/10/2026, migração 009).
+- [ ] Purga de `troca_dispositivo` vencidos (hoje cada emissão apaga os do próprio cliente).
+- [ ] **Depois do TOTP:** sinal de
       risco para cookie com agente diferente e, no longo prazo, passkey
       (`docs/planejamento/sessoes-dispositivos.md`).
 - [ ] Rotacionar as senhas das contas do seed (WB-01). O cofre e as

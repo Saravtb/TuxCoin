@@ -96,7 +96,7 @@ backend/
     contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
-    migrations/          001 a 008 (007 TOTP, 008 step-up)
+    migrations/          001 a 009 (007 TOTP, 008 step-up, 009 troca de dispositivo)
     migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, removerConta.js
   test/                  testes automatizados (node --test)
 frontend/
@@ -171,7 +171,7 @@ Um dispositivo é um cookie HttpOnly aleatório (`tc_dispositivo`), guardado só
 - Cada dispositivo tem no máximo uma sessão ativa: um novo login no mesmo dispositivo substitui a anterior.
 - Na tela Configurações, o cartão de dispositivos lista nome, último uso e faixa de IP, e permite encerrar outro dispositivo (`DELETE /api/auth/dispositivos/:id`) ou todas as outras sessões (`POST /api/auth/sessoes/encerrar-outras`). As duas ações pedem a senha de novo e contam no limite de 10 falhas por 15 minutos por cliente. O dispositivo atual não pode ser encerrado por ali (use "Sair").
 - Dois logins do mesmo navegador (duas janelas comuns) compartilham os cookies e são o mesmo dispositivo. Para simular outro dispositivo, use janela anônima.
-- **Limite cheio.** Quem entra por um navegador novo, em janela anônima ou com os cookies limpos conta como dispositivo novo. Se a conta já tem 3 dispositivos ativos, o login responde 403 `LIMITE_DISPOSITIVOS`, e como o gerenciamento só existe dentro de uma sessão aberta, a pessoa fica sem saída. Saídas hoje: entrar pelo navegador que já é conhecido e encerrar um dispositivo na tela Configurações, ou liberar os dispositivos pelo SSH (seção 10.4). A solução definitiva depende do TOTP (`docs/planejamento/sessoes-dispositivos.md`).
+- **Limite cheio.** Quem entra por um navegador novo, em janela anônima ou com os cookies limpos conta como dispositivo novo. Se a conta já tem 3 dispositivos ativos, o login responde 403 `LIMITE_DISPOSITIVOS`, e como o gerenciamento só existe dentro de uma sessão aberta, a pessoa fica sem saída. **Quem tem MFA ativo** resolve pela própria tela de login: depois de provar senha e código (ou código de recuperação), o 403 `LIMITE_DISPOSITIVOS` traz a lista dos dispositivos e um token de troca, e a pessoa escolhe qual encerrar (seção 4.16). **Quem não tem MFA** continua sem saída pela interface (a lista de dispositivos seria um vazamento para quem só tem a senha): entrar pelo navegador conhecido e encerrar um dispositivo em Configurações, ou liberar pelo SSH (seção 10.4).
 
 ### 4.6 Logout
 
@@ -261,7 +261,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
 - **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
-- **Ainda não feito:** troca de dispositivo com TOTP, MFA obrigatório no cadastro.
+- **Ainda não feito:** MFA obrigatório no cadastro.
+
+### 4.16 Troca de dispositivo com limite cheio
+Implementado em `backend/src/trocaDispositivo.js` e `routes/auth.js` (migração 009, tabela `troca_dispositivo`).
+
+- **Quando aparece:** só se a conta já tem 3 dispositivos ativos **e** o login provou senha **e** segundo fator (código do app ou de recuperação). Com só a senha a resposta é o 403 `LIMITE_DISPOSITIVOS` simples, sem lista nem token. Assim quem só tem a senha não consegue listar nem expulsar dispositivos do dono.
+- **Resposta do login (403):** `codigo: LIMITE_DISPOSITIVOS`, `troca` (token aleatório), `expiraEmSegundos` (300) e `dispositivos` (`id`, `nome`, `ultimoUsoEm`, `faixaIp`; nada de hash de cookie).
+- **Troca:** `POST /api/auth/login/trocar-dispositivo` com `{ troca, dispositivoId }`. O token vale 5 minutos e uma vez só, guardado só como hash. O dispositivo precisa estar na lista ativa do mesmo cliente (senão `404 DISPOSITIVO_INVALIDO` e o token **não** é gasto). Depois: o dispositivo escolhido é revogado (as sessões dele caem), grava a auditoria `dispositivo_trocado`, notifica o cliente (`dispositivo_trocado`) e o login conclui normalmente neste dispositivo (`fator: troca_dispositivo`).
+- **Erros:** `401 TROCA_INVALIDA` (token inexistente, vencido ou gasto, ou dispositivo que já tinha saído), `400 DISPOSITIVO_INVALIDO` (id mal formado), `404 DISPOSITIVO_INVALIDO`.
+- **Front:** a tela de login ganha um passo com a lista e o botão "Encerrar e entrar" por dispositivo.
+- **Migração:** se o deploy sair antes da 009, quem tem MFA e bate no limite não consegue trocar; rode `npm run migrar` com o administrador logo depois do deploy.
 
 ### 4.15 Step-up (confirmação extra em ações sensíveis)
 
@@ -299,6 +309,7 @@ Legenda das colunas de proteção:
 | `POST /sessoes/encerrar-outras` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true, encerradas: n }` |
 | `POST /senha` | sim | sim | 10 falhas por 15 min por cliente | `senhaAtual`, `novaSenha` | `200` `{ ok: true, encerradas: n }` |
 | `POST /mfa/stepup` | sim | sim | 10 falhas por 15 min por cliente | `acao` e `codigo` ou `recuperacao` | `200` `{ token, expiraEmSegundos: 300 }` |
+| `POST /login/trocar-dispositivo` | não (usa o token de troca) | não | 10 falhas por 15 min por IP | `troca`, `dispositivoId` | `200` igual ao login, com cookies de sessão |
 | `POST /login/mfa` | não (usa o desafio) | não | 10 falhas por 15 min por IP, e 5 por desafio | `desafio`, `codigo` ou `recuperacao` | `200` igual ao login, com cookies de sessão |
 | `GET /mfa` | sim | não | nenhum | nenhum | `200` `{ configurado, ativo, ativadoEm, codigosRestantes }` |
 | `POST /mfa/iniciar` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ segredo, uri }` (o segredo só vale depois de `ativar`) |
@@ -308,6 +319,7 @@ Legenda das colunas de proteção:
 
 Erros relevantes:
 
+- `POST /login/trocar-dispositivo`: `401 TROCA_INVALIDA`, `400`/`404 DISPOSITIVO_INVALIDO` (ver 4.16).
 - `POST /login`: `400` sem e-mail ou senha, `401 Credenciais invalidas.`, `403` com `codigo: LIMITE_DISPOSITIVOS` (limite de 3 dispositivos) ou "Acesso nao autorizado" (risco, só no modo imposição), `429` limite de tentativas.
 - `POST /refresh`: `401` com `codigo` `SEM_REFRESH`, `REFRESH_INVALIDO`, `SESSAO_ENCERRADA`, `SESSAO_EXPIRADA` ou `REFRESH_REUSADO`; `409 REFRESH_CONCORRENTE`.
 - `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
@@ -410,6 +422,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 | `mfa_codigos_recuperacao` | 007 | 10 códigos por conta, só o HMAC, uso único |
 | `mfa_desafios` | 007 | Desafio do login em duas etapas: hash do token, tentativas, expiração, uso |
 | `mfa_stepup` | 008 | Token de step-up: hash, cliente, sessão, ação, expiração e uso |
+| `troca_dispositivo` | 009 | Token de troca de dispositivo: hash, cliente, expiração e uso |
 
 ### 6.2 Garantias que o próprio banco dá
 
@@ -592,7 +605,9 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 | `REFRESH_CONCORRENTE` | 409 | Outra aba acabou de renovar; tentar de novo |
 | `CSRF` | 403 | Token `X-CSRF-Token` ausente ou errado |
 | `ORIGEM` | 403 | `Origin` de outro site |
-| `LIMITE_DISPOSITIVOS` | 403 | Conta já tem 3 dispositivos ativos |
+| `LIMITE_DISPOSITIVOS` | 403 | Conta já tem 3 dispositivos ativos (com MFA provado, traz lista e token de troca) |
+| `TROCA_INVALIDA` | 401/409 | Token de troca inexistente, vencido, gasto, ou dispositivo já encerrado |
+| `DISPOSITIVO_INVALIDO` | 400/404 | Id mal formado, inexistente ou de outro cliente na troca |
 | `SENHA_INCORRETA` | 403 | Reautenticação ou troca de senha com senha errada |
 | `SENHA_FRACA` | 400 | Nova senha fora da política |
 | `STEPUP_INDISPONIVEL` | 403 | Rota exige segundo fator, que ainda não existe |

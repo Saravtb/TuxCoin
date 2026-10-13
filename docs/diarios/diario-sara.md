@@ -356,3 +356,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Produção (12/10/2026, noite):** migração 008 aplicada com a URL montada a partir da senha do administrador. Validado numa conta de teste: trocar senha pede o código do app, cancelar mostra "Confirmação cancelada" e não troca, encerrar outras sessões pede o código, e a conta sem MFA recebe o aviso para ativar a verificação em duas etapas.
 - **Observação:** depois de "Encerrar outras sessões" a lista de dispositivos continua igual (a ação derruba sessões, não apaga dispositivos); houve um estranhamento que pediu recarregar a página, sem causa confirmada.
 - **Pendências:** troca de dispositivo com TOTP (resolve o travamento do dono da conta com o limite cheio), MFA obrigatório, ligar o motor em imposição.
+
+### Troca de dispositivo com TOTP (12/10/2026)
+
+- **Problema:** limite de 3 dispositivos cheio travava o dono da conta (visto em 11/10/2026).
+- **Feito:** quem prova senha **e** segundo fator recebe, no 403 `LIMITE_DISPOSITIVOS`, a lista dos dispositivos e um token de troca (5 min, uso único, só o hash no banco; migração 009). `POST /api/auth/login/trocar-dispositivo` encerra o escolhido, audita, notifica e conclui o login. Só com senha nada muda: sem lista, sem token. Quem não tem MFA continua bloqueado no limite. Tela de login com o passo de escolha. 8 testes novos; suíte 163/163 com o administrador e com o `tuxcoin_app`.
+- **Para colocar no ar:** mesclar o PR e rodar `npm run migrar` com o administrador (migração 009) logo depois do deploy.
+- **Pendências:** MFA obrigatório no cadastro, ligar o motor em imposição, purga de tokens vencidos.
