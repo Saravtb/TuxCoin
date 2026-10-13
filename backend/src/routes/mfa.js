@@ -13,6 +13,7 @@ const { notificacoes } = require('../contratos');
 const { conferirSenha } = require('../reautenticacao');
 const sessao = require('../sessao');
 const mfa = require('../mfa/servico');
+const stepup = require('../mfa/stepup');
 
 const router = express.Router();
 router.use(exigirAutenticacao);
@@ -86,6 +87,24 @@ router.post('/desativar', limitarSensiveis, conferirSenha, async (req, res) => {
     });
     res.json({ ok: true, encerradas });
   } catch (err) {
+    responderErro(res, err);
+  }
+});
+
+// Step-up: troca um segundo fator correto por um token de uso unico, valido
+// por 5 minutos, preso a esta sessao e a UMA acao (cabecalho X-StepUp-Token na
+// chamada seguinte). Nao pede a senha: a sessao ja esta autenticada e o que
+// se prova aqui e o segundo fator.
+router.post('/stepup', limitarSensiveis, async (req, res) => {
+  const acao = (req.body || {}).acao;
+  try {
+    const t = await stepup.emitir(req.cliente.id, req.cliente.sessaoId, acao, fatorDoCorpo(req));
+    await registrarAuditoria({ clienteId: req.cliente.id, acao: 'stepup_emitido', detalhes: { acao }, ip: req.ip });
+    res.json({ token: t.token, expiraEmSegundos: t.expiraEmSegundos });
+  } catch (err) {
+    if (err instanceof mfa.ErroMfa && err.codigo === 'CODIGO_INVALIDO') {
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'stepup_falhou', detalhes: { acao }, ip: req.ip });
+    }
     responderErro(res, err);
   }
 });

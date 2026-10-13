@@ -346,3 +346,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Pendências:** step-up, troca de dispositivo, MFA obrigatório, recifragem para rotação da chave.
 - **Produção (12/10/2026):** chave `dados-mfa-chave-v1` criada no cofre sem Cloud Shell (gerada no SSH do app e colada pelo Portal), variável `MFA_CHAVE_V1` como referência (conferida: 32 bytes), PR #31 mesclado, migração 007 aplicada com a URL montada a partir da senha do administrador, IP do cofre removido. Ativação do MFA, login com código e códigos de recuperação funcionando numa conta de teste.
 - **Tropeços:** console SSH antigo não enxergava a variável nova; colei o identificador do segredo em vez do valor e a migração deu `ETIMEDOUT` (a causa estava no host `vault.azure.net`).
+
+### Step-up (12/10/2026)
+
+- **Decisões:** primeiro PR com o step-up e as ações da conta; troca de dispositivo fica para o seguinte. Quem não tem MFA fica sem as ações sensíveis (exigem ativar o MFA), com uma exceção que propus e deve ser confirmada: trocar a senha continua só com a senha, para não prender quem acha que foi invadido.
+- **Feito:** token de uso único, 5 minutos, preso à sessão e à ação (migração 008); `POST /api/auth/mfa/stepup`; ligado em trocar senha, encerrar dispositivos, encerrar outras sessões e transferências que o motor mandar confirmar; janela do código no front, que repete a mesma chamada sozinha. A senha é conferida antes de gastar o token. 151 testes passando com o administrador e com o `tuxcoin_app`; janela conferida no navegador.
+- **Para colocar no ar:** mesclar o PR e rodar `npm run migrar` com o administrador (migração 008) logo depois do deploy. Entre o deploy e a migração, quem tem MFA não consegue essas ações (falha fechado).
+- **Pendências:** troca de dispositivo com TOTP, MFA obrigatório no cadastro, purga de tokens vencidos.

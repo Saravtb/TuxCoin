@@ -207,6 +207,7 @@ async function desativar(clienteId, entrada, pool = poolPadrao) {
   return conferir(clienteId, entrada, { ativo: true }, async (c) => {
     await c.query('DELETE FROM mfa_codigos_recuperacao WHERE cliente_id = $1', [clienteId]);
     await c.query('DELETE FROM mfa_desafios WHERE cliente_id = $1', [clienteId]);
+    await c.query('DELETE FROM mfa_stepup WHERE cliente_id = $1', [clienteId]);
     await c.query('DELETE FROM mfa_totp WHERE cliente_id = $1', [clienteId]);
     return null;
   }, pool);

@@ -286,7 +286,9 @@ decidir quem puxa cada um.
       mais de uma instância (WB-08, WB-30).
 - [ ] CPF fictício cifrado e MFA obrigatório no cadastro. O Key Vault e o TOTP
       base já existem (12/10/2026); falta ligar a obrigatoriedade.
-- [ ] **(segurança)** Step-up (`exigirStepUp`) e troca de dispositivo com TOTP.
+- [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.
+- [ ] **(segurança)** Troca de dispositivo com TOTP quando o limite de 3 estiver cheio.
+- [ ] Purga de `mfa_stepup` vencidos (hoje cada emissão apaga os do próprio cliente).
 - [ ] Script de recifragem dos segredos TOTP para rotação da chave do MFA.
 - [ ] Limpar `mfa_desafios` vencidos (purga junto com `cadastros_pendentes`).
 

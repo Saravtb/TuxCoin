@@ -21,21 +21,18 @@ test('risco: modo imposicao so liga com valor exato', () => {
   assert.equal(modoAtual(), 'observacao');
 });
 
-test('stepup: libera fora de producao e falha fechado em producao', () => {
+test('stepup: sem sessao identificada fecha sempre, em qualquer ambiente', async () => {
   const { exigirStepUp } = carregar('stepup');
   const mw = exigirStepUp('transferir_alto');
-  let passou = false;
-  process.env.NODE_ENV = 'development';
-  mw({}, {}, () => { passou = true; });
-  assert.equal(passou, true);
-
-  process.env.NODE_ENV = 'production';
-  let status; let corpo; let chamouNext = false;
-  const res = { status(s) { status = s; return this; }, json(c) { corpo = c; } };
-  mw({}, res, () => { chamouNext = true; });
-  assert.equal(chamouNext, false);
-  assert.equal(status, 403);
-  assert.equal(corpo.codigo, 'STEPUP_INDISPONIVEL');
+  for (const env of ['development', 'production', undefined]) {
+    if (env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = env;
+    let status; let corpo; let chamouNext = false;
+    const res = { status(s) { status = s; return this; }, json(c) { corpo = c; } };
+    await mw({}, res, () => { chamouNext = true; });
+    assert.equal(chamouNext, false, String(env));
+    assert.equal(status, 403);
+    assert.equal(corpo.codigo, 'STEPUP_INDISPONIVEL');
+  }
 });
 
 test('stepup: exige o nome da acao', () => {
@@ -84,10 +81,7 @@ test('ambiente: sem NODE_ENV conta como producao (falha fechado)', async () => {
   for (const v of ['development', 'test']) { process.env.NODE_ENV = v; assert.equal(emDesenvolvimento(), true, v); }
   process.env.NODE_ENV = 'Development'; assert.equal(emDesenvolvimento(), false);
 
-  // com NODE_ENV ausente: step-up bloqueia e o cabecalho de geo e ignorado
+  // com NODE_ENV ausente: o cabecalho de geo e ignorado
   delete process.env.NODE_ENV;
-  let status;
-  carregar('stepup').exigirStepUp('x')({}, { status(s) { status = s; return this; }, json() {} }, () => {});
-  assert.equal(status, 403);
   assert.equal(await carregar('geo').localizar('1.1.1.1', { headers: { 'x-teste-geo': 'BR,1,1' } }), null);
 });
