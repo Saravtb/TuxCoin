@@ -8,11 +8,16 @@ const blob = require('./blob');
 //
 // Nunca deixa uma falha de log derrubar a requisicao principal: auditoria e
 // importante, mas nao pode ser motivo de indisponibilidade do banco.
+
+const { sanitizar } = require('./sanitizar');
+
 async function registrarAuditoria({ clienteId = null, acao, detalhes = {}, ip = null }) {
+  const detalhesSeguros = sanitizar(detalhes);
+
   try {
     await pool.query(
       `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1, $2, $3, $4)`,
-      [clienteId, acao, JSON.stringify(detalhes), ip]
+      [clienteId, acao, JSON.stringify(detalhesSeguros), ip]
     );
   } catch (err) {
     console.error('Falha ao gravar auditoria no Postgres:', err.message);
@@ -23,7 +28,7 @@ async function registrarAuditoria({ clienteId = null, acao, detalhes = {}, ip = 
       timestamp: new Date().toISOString(),
       clienteId,
       acao,
-      detalhes,
+      detalhes: detalhesSeguros,
       ip,
     });
     await blob.anexarLog(linha);
@@ -32,4 +37,4 @@ async function registrarAuditoria({ clienteId = null, acao, detalhes = {}, ip = 
   }
 }
 
-module.exports = { registrarAuditoria };
+module.exports = { registrarAuditoria, sanitizar };
