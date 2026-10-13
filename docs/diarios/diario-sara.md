@@ -372,3 +372,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `npm run tokens:purgar` (rodar com o administrador) apaga o que venceu há mais de 1 dia em `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Não mexe em `refresh_tokens` (o refresh já usado serve para detectar reuso) nem em `sessoes`. 2 testes novos; suíte 165/165.
 - **Para usar:** sem urgência, de tempos em tempos, com a URL de administrador montada como nas migrações. Não precisa de migração nem de deploy para funcionar.
 - **Pendências:** decidir a purga de `refresh_tokens` antigos, MFA obrigatório no cadastro, motor de risco em imposição.
+
+### MFA obrigatório para contas novas (13/10/2026)
+
+- **Decisão:** vale só para contas criadas pelo cadastro (coluna `mfa_obrigatorio`, migração 010). As antigas ficam como estão, com MFA opcional.
+- **Feito:** a sessão de uma conta nova sem segundo fator só alcança as rotas do MFA, o logout e o estado da sessão (`403 MFA_CONFIGURACAO_OBRIGATORIA` no resto, vale no servidor, não só na tela). Depois de ativar, a conta não consegue desativar (`MFA_OBRIGATORIO`). Tela de ativação no lugar do app até a pessoa guardar os códigos de recuperação. 169 testes passando (4 novos); um teste do cadastro precisou tirar a exigência da conta para testar outro assunto.
+- **Para colocar no ar:** mesclar o PR e rodar `npm run migrar` com o administrador (migração 010) logo depois do deploy. Entre o deploy e a migração o cadastro novo falha.
+- **Pendências:** comando para exigir MFA de contas antigas, motor de risco em imposição.

@@ -96,7 +96,7 @@ backend/
     contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
-    migrations/          001 a 009 (007 TOTP, 008 step-up, 009 troca de dispositivo)
+    migrations/          001 a 010 (007 TOTP, 008 step-up, 009 troca de dispositivo, 010 MFA obrigatório)
     migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js
   test/                  testes automatizados (node --test)
 frontend/
@@ -261,7 +261,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
 - **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
-- **Ainda não feito:** MFA obrigatório no cadastro.
+- **MFA obrigatório para contas novas:** ver seção 4.17.
+
+### 4.17 MFA obrigatório para contas novas
+Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/auth.js`), `routes/cadastro.js` e `routes/mfa.js` (migração 010, coluna `clientes.mfa_obrigatorio`).
+
+- **Quem:** toda conta criada pelo cadastro nasce com `mfa_obrigatorio = true`. Contas anteriores (e as do seed) ficam em `false` e continuam com MFA opcional.
+- **Barreira no servidor:** enquanto a conta exige MFA e o segundo fator não está **ativo**, `exigirAutenticacao` responde `403 MFA_CONFIGURACAO_OBRIGATORIA` em tudo, exceto `/api/auth/mfa/*`, `GET /api/auth/sessao` e `POST /api/auth/logout`. O login em si funciona (só com a senha, já que ainda não há segundo fator), mas a sessão não alcança dados, transferências nem notificações.
+- **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular se faz com os códigos de recuperação (regenerar) ou pelo suporte.
+- **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
+- **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
+- **Contas antigas:** para exigir de uma conta existente, o administrador roda `UPDATE clientes SET mfa_obrigatorio = true WHERE email = '...'`. Um comando próprio fica como melhoria.
 
 ### 4.16 Troca de dispositivo com limite cheio
 Implementado em `backend/src/trocaDispositivo.js` e `routes/auth.js` (migração 009, tabela `troca_dispositivo`).
@@ -302,7 +312,7 @@ Legenda das colunas de proteção:
 | --- | --- | --- | --- | --- | --- |
 | `POST /login` | não | não | 10 falhas por 15 min por IP | `email`, `senha` | `200` `{ cliente: {id, nome, email}, csrfToken }` e cookies de sessão |
 | `POST /refresh` | cookie de refresh | não | nenhum | nenhum | `200` igual ao login, com cookies novos |
-| `GET /sessao` | sim | não | nenhum | nenhum | `200` `{ cliente, csrfToken }` |
+| `GET /sessao` | sim | não | nenhum | nenhum | `200` `{ cliente, csrfToken, mfaConfiguracaoPendente }` |
 | `POST /logout` | sim | sim | nenhum | nenhum | `200` `{ ok: true }` |
 | `GET /dispositivos` | sim | não | nenhum | nenhum | `200` `{ itens: [{ id, nome, criadoEm, ultimoUsoEm, faixaIp, ativo, atual }] }` |
 | `DELETE /dispositivos/:id` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true }` |
@@ -326,6 +336,7 @@ Erros relevantes:
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
 - `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
 - `POST /mfa/stepup`: `400 ACAO_INVALIDA`, `401 CODIGO_INVALIDO`, `409` sem MFA ativo, `429 MFA_BLOQUEADO`, `503 MFA_INDISPONIVEL`.
+- Conta nova sem MFA ativo: `403 MFA_CONFIGURACAO_OBRIGATORIA` em qualquer rota fora do MFA, e `403 MFA_OBRIGATORIO` ao tentar desativar o MFA de uma conta que o exige (seção 4.17).
 - Ações com step-up: `403 STEPUP_REQUERIDO`, `403 STEPUP_INVALIDO`, `403 MFA_NECESSARIO`, `403 STEPUP_INDISPONIVEL` (seção 4.15).
 - `/mfa/*`: `403 SENHA_INCORRETA`, `401 CODIGO_INVALIDO`, `429 MFA_BLOQUEADO`, `409` ao iniciar com MFA já ativo, `503 MFA_INDISPONIVEL`.
 
