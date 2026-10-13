@@ -42,9 +42,11 @@ App Service tuxcoin-app (Linux, Node 24)
    |-- Express: /api/*  (API)
    |-- arquivos estaticos do Next (backend/public): telas
    |
-   |-- Postgres 16 (tuxcoin-db, acesso privado pela VNet)
-   '-- Blob Storage (tuxcoinstorage, so Private Endpoint)
-        containers: avatars, comprovantes, logs-auditoria
+   |-- Postgres (tuxcoin-db, acesso privado pela VNet)
+   |-- Blob Storage (tuxcoinstorage, so Private Endpoint)
+   |    containers: avatars, comprovantes, logs-auditoria
+   '-- Key Vault (kv-tuxcoin-sv01): o app le segredos por referencia
+        nas App Settings, com identidade gerenciada (docs/infra/key-vault.md)
 ```
 
 Pontos que decidem o desenho:
@@ -52,6 +54,9 @@ Pontos que decidem o desenho:
 - **Front e API na mesma origem.** O Next é compilado como export estático (`frontend/out`), copiado para `backend/public` na hora de montar o pacote, e servido pelo próprio Express. Por isso não há CORS em produção e os cookies funcionam com `SameSite=Strict`.
 - **O navegador nunca fala com o Blob Storage.** A Storage Account não tem acesso público. Avatar e comprovante passam pelo backend, em `/api/media/:token`.
 - **O Postgres só é alcançado pelo App Service**, pela integração com a VNet.
+- **Segredos no Key Vault.** `JWT_SECRET`, `AZURE_STORAGE_CONNECTION_STRING`, `DATABASE_URL` (usuário `tuxcoin_app`, sem DDL) e `MFA_CHAVE_V1` são referências `@Microsoft.KeyVault(...)`; o código só lê `process.env`. A conexão do administrador fica no cofre mas o app não a lê.
+- **Dois usuários de banco.** O app roda como `tuxcoin_app` (só `SELECT`/`INSERT`/`UPDATE` nas tabelas de que precisa, sem DDL). Migrações e scripts rodam como administrador (seção 6.4).
+- **Segundo fator em camadas.** Login em duas etapas (4.14) e step-up em ações sensíveis (4.15), com a chave de cifra do TOTP separada do `JWT_SECRET`.
 - **Em desenvolvimento** o Next roda na porta 3000 e faz proxy de `/api` para o Express na 3001 (`frontend/next.config.ts`).
 
 Stack:
@@ -60,8 +65,8 @@ Stack:
 | --- | --- |
 | API | Node.js 24, Express 4, `pg`, `bcryptjs`, `jsonwebtoken`, `express-rate-limit`, `helmet`, `cors` |
 | Arquivos | `multer` (memória), `file-type`, `sharp`, `pdfkit`, `@azure/storage-blob` |
-| Front | Next.js 16 (export estático), React 19, TypeScript, Tailwind 4, `lucide-react` |
-| Banco | PostgreSQL 16 |
+| Front | Next.js 16 (export estático), React 19, TypeScript, Tailwind 4, `lucide-react`, `qrcode-generator` (QR do TOTP, desenhado no navegador) |
+| Banco | PostgreSQL (Azure Database for PostgreSQL; local e testes em 16) |
 | Entrega | GitHub Actions, deploy no App Service a cada push na `main` |
 
 ## 3. Mapa do repositório
@@ -70,9 +75,11 @@ Stack:
 backend/
   server.js              monta o Express, CORS, checagem de Origin, rotas e arquivos estaticos
   src/
-    routes/              auth, cadastro, clientes, transacoes, notificacoes, media, health
+    routes/              auth, mfa, cadastro, clientes, transacoes, notificacoes, media, health
     auth.js              JWT de acesso, token CSRF, token de midia, middleware exigirAutenticacao
     sessao.js            sessoes, dispositivos, refresh rotativo, cookies
+    reautenticacao.js    conferencia da senha em acoes sensiveis (middleware)
+    sanitizar.js         tira dados sensiveis dos detalhes da auditoria
     senha.js             politica de senha; senhasComuns.js e a lista de senhas comuns
     email.js             normalizacao e validacao de e-mail
     rateLimit.js         limites de requisicao
@@ -84,15 +91,18 @@ backend/
     db.js                pool do Postgres
     ledger/              livro-razao: moverSaldo, estorno, reconciliar
     risco/               motor de risco (sinais, pontuacao, contexto, geografia)
+    mfa/                 TOTP (totp.js), cifra do segredo (cifra.js), servico do segundo fator
+                         (servico.js) e token de step-up (stepup.js)
     contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
-    migrations/          001 a 006
+    migrations/          001 a 008 (007 TOTP, 008 step-up)
     migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, removerConta.js
   test/                  testes automatizados (node --test)
 frontend/
   src/app/               paginas: login, cadastro, dashboard, extrato, transferir, notificacoes, configuracoes
-  src/components/        layout, menu, cartoes e formularios
+  src/components/        layout, menu, cartoes (Senha, Dispositivos, Mfa) e formularios;
+                         StepUpHost.tsx e a janela que pede o codigo no step-up
   src/lib/api.ts         cliente HTTP da API
 docs/                    documentacao
 .github/workflows/       deploy.yml
