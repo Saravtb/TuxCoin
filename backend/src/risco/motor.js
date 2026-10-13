@@ -47,7 +47,7 @@ async function avisarSeNegar(pool, ctx, r, cfg, notificar) {
 }
 
 async function avaliar(ctx = {}, deps = {}) {
-  const modo = modoAtual();
+  const modo = modoAtual(ctx.momento);
   const cfg = deps.cfg || CFG;
   try {
     if (ctx.momento !== 'login' && ctx.momento !== 'acao') return simples(DECISOES.PERMITIR, 'contexto_invalido', modo);

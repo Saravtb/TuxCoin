@@ -85,3 +85,31 @@ test('ambiente: sem NODE_ENV conta como producao (falha fechado)', async () => {
   delete process.env.NODE_ENV;
   assert.equal(await carregar('geo').localizar('1.1.1.1', { headers: { 'x-teste-geo': 'BR,1,1' } }), null);
 });
+
+test('risco: modo por momento sobrepoe RISCO_MODO so para o seu momento', () => {
+  const { modoAtual } = carregar('risco');
+  const antes = { m: process.env.RISCO_MODO, l: process.env.RISCO_MODO_LOGIN, a: process.env.RISCO_MODO_ACAO };
+  try {
+    delete process.env.RISCO_MODO; delete process.env.RISCO_MODO_LOGIN; delete process.env.RISCO_MODO_ACAO;
+    assert.equal(modoAtual('login'), 'observacao');
+    assert.equal(modoAtual('acao'), 'observacao');
+    // So as acoes em imposicao: o login continua em observacao.
+    process.env.RISCO_MODO_ACAO = 'imposicao';
+    assert.equal(modoAtual('acao'), 'imposicao');
+    assert.equal(modoAtual('login'), 'observacao');
+    // RISCO_MODO vale para tudo, e a variavel do momento ganha dele.
+    delete process.env.RISCO_MODO_ACAO;
+    process.env.RISCO_MODO = 'imposicao';
+    assert.equal(modoAtual('login'), 'imposicao');
+    process.env.RISCO_MODO_LOGIN = 'observacao';
+    assert.equal(modoAtual('login'), 'observacao');
+    assert.equal(modoAtual('acao'), 'imposicao');
+    // Valor torto nunca liga.
+    process.env.RISCO_MODO_ACAO = 'IMPOSICAO ';
+    assert.equal(modoAtual('acao'), 'observacao');
+  } finally {
+    for (const [k, v] of [['RISCO_MODO', antes.m], ['RISCO_MODO_LOGIN', antes.l], ['RISCO_MODO_ACAO', antes.a]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
+});

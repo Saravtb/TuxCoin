@@ -381,3 +381,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Pendências:** comando para exigir MFA de contas antigas, motor de risco em imposição.
 - **Produção (13/10/2026, noite):** PR #40 mesclado e migração 010 aplicada. Validado com uma conta nova: a tela de ativação obrigatória apareceu depois do primeiro login, e a ativação (senha, QR, código, códigos de recuperação) funcionou. Para criar a conta de teste foi preciso religar `CADASTRO_DEMO=1` nas App Settings, porque o cadastro estava fechado desde 11/10 (503 "indisponível"). A variável deve ser removida de novo ao fim dos testes.
 - **Pendências:** conferir o resto do roteiro (sem botão Desativar em Configurações, login seguinte pedindo o código, barreira ao abrir páginas direto), remover `CADASTRO_DEMO`, comando para exigir MFA de contas antigas, motor de risco em imposição, `sslmode=verify-full`, proteção de branch na `main`, PR #39 aguardando a Laura.
+
+### Motor de risco por momento (13/10/2026)
+
+- **Relatório de 30 dias** (29 avaliações, quase tudo teste): login 12 permitir, 13 segundo fator, 2 negar; transferência 2 permitir. O sinal que mais dispara é `dispositivo_novo`. Os 2 `negar` do login foram erros de senha seguidos de acerto: em imposição teriam trancado a própria dona da conta, e hoje não há recuperação de acesso.
+- **Decisão (Sara):** imposição só nas transferências, login em observação.
+- **Feito:** `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` sobrepõem `RISCO_MODO` por momento. Padrão continua observação. 170 testes passando (1 novo).
+- **Para ligar:** depois do deploy, App Setting `RISCO_MODO_ACAO=imposicao` e reiniciar. Para desligar, remover a variável e reiniciar. Não precisa de migração.
+- **Atenção:** quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai. Contas novas já têm MFA obrigatório; as antigas sem MFA ficam sujeitas a isso.

@@ -240,7 +240,7 @@ Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `ava
 **Motor de risco** (`backend/src/risco/`, detalhes em `docs/planejamento/motor-risco.md`). Roda no login e em cada transferência. Soma pesos de 13 sinais (dispositivo novo, faixa de IP nova, falhas recentes, sucesso depois de falhas do mesmo IP, credential stuffing, navegador diferente, horário fora do padrão, viagem impossível, destinatário novo, valor perto do limite, velocidade não humana, mudança de navegador ou de IP na sessão) e decide: 0 a 29 permite, 30 a 59 pede segundo fator, 60 ou mais nega. Há uma regra dura: senha trocada há menos de 24 horas e transferência de R$ 1.000,00 ou mais nega.
 
 - **Modo observação (padrão):** calcula e registra em `eventos_risco`, mas a decisão devolvida é sempre "permitir". Quando teria negado, envia a notificação `atividade_incomum`, no máximo uma por hora.
-- **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. Não ligar antes de o TOTP existir, porque o "pedir segundo fator" ainda não tem como ser cumprido.
+- **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. O TOTP e o step-up já existem, então "pedir segundo fator" pode ser cumprido. O modo pode ser definido por momento: `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` valem no lugar de `RISCO_MODO` para o login e para as ações (transferência). Para impor só nas transferências, defina apenas `RISCO_MODO_ACAO=imposicao`. Atenção: na imposição, quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai.
 - O cliente nunca recebe a pontuação. Falha do próprio motor: observação permite, imposição pede segundo fator.
 - Geolocalização só é simulada em desenvolvimento. Os eventos têm retenção de 90 dias (`npm run risco:purgar`).
 
@@ -515,6 +515,7 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
 | `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
 | `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
+| `RISCO_MODO_LOGIN`, `RISCO_MODO_ACAO` | não | Sobrepõem `RISCO_MODO` só para o login ou só para as ações. Só o valor exato `imposicao` liga |
 | `LIMITE_OPERACAO_CENTAVOS` | não | Teto por operação. Padrão 500000 (R$ 5.000,00) |
 | `LIMITE_DIARIO_CENTAVOS` | não | Teto diário por cliente. Padrão 1000000 (R$ 10.000,00) |
 | `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |

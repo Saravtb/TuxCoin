@@ -110,7 +110,9 @@ login leem o IP inteiro de `logs_auditoria`, que já o guardava antes do motor.
 4. `npm run risco:relatorio -- 7` mostra quantas avaliações cairiam em cada
    faixa e quais sinais mais disparam. Se um sinal dispara demais em uso
    normal, baixar o peso em `config.js`.
-5. Só depois de calibrar, e com o TOTP pronto, ligar `RISCO_MODO=imposicao`.
+5. Só depois de calibrar, e com o TOTP pronto, ligar a imposição. Pode ser por momento: `RISCO_MODO_ACAO=imposicao` liga só as transferências e deixa o login em observação; `RISCO_MODO=imposicao` liga tudo.
+
+Relatório de 13/10/2026 (30 dias, 29 avaliações, quase tudo uso de teste): login 12 permitir, 13 segundo fator, 2 negar; ação (transferência) 2 permitir. Sinais: `dispositivo_novo` 14, `falhas_recentes` 4, `ip_faixa_nova` 2, `sucesso_apos_falhas_ip` 2, `agente_diferente` 1. Leituras: (1) no login só o `negar` tem efeito (o segundo fator do login vem do TOTP), então imposição no login só traria risco: `falhas_recentes` (25) + `sucesso_apos_falhas_ip` (30) já somam 55, e qualquer sinal extra (por exemplo um navegador novo) passa de 60 e nega quem errou a senha algumas vezes, sem recuperação de senha nem de acesso; (2) as transferências têm amostra mínima. Decisão (13/10/2026): ligar a imposição só nas transferências e manter o login em observação até haver recuperação de acesso e mais dados.
 
 Observação de calibração (11/10/2026): `dispositivo_novo` sozinho (40) já cai
 na faixa de segundo fator, que é o desejado. Mas o primeiro login de cada
