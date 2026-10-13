@@ -116,7 +116,7 @@ seguro para testes.
 - **Fecha:** WB-05 (revogação), WB-21 (token fora do `localStorage`),
   parte de WB-08.
 
-**Troca de dispositivo com TOTP (12/10/2026):** pronta, com a lista de dispositivos mostrada após senha + código quando o limite de 3 estiver cheio.
+**Troca de dispositivo com TOTP (13/10/2026):** pronta e em produção (PR #36, migração 009), com a lista de dispositivos mostrada após senha + código quando o limite de 3 estiver cheio.
 
 **Evolução prevista:** sinal de risco para cookie com agente diferente e, a longo prazo, passkey.
 O bloqueio do dono da conta quando o limite enche foi visto em 11/10/2026.

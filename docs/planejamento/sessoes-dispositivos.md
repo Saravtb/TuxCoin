@@ -130,7 +130,7 @@ Decidido em 11/10/2026: não mexer antes de existir o segundo fator, porque a
 troca de dispositivo sem ele abriria uma brecha (quem só tem a senha poderia
 expulsar os dispositivos do dono).
 
-1. **Trocar dispositivo com step-up. FEITO (12/10/2026, migração 009, seção 4.16 de `aplicacao.md`):** a lista aparece só depois de senha + segundo fator e a pessoa escolhe qual encerrar; quem não tem MFA continua bloqueado no limite. Proposta original: Com o limite cheio, pedir código TOTP
+1. **Trocar dispositivo com step-up. FEITO e validado em produção (13/10/2026, migração 009, seção 4.16 de `aplicacao.md`):** a lista aparece só depois de senha + segundo fator e a pessoa escolhe qual encerrar; quem não tem MFA continua bloqueado no limite. Proposta original: Com o limite cheio, pedir código TOTP
    ou de recuperação e revogar o dispositivo mais antigo, em vez de exigir
    "entre num dispositivo já conhecido". Entra com a 4.3 parte 2.
 2. **Mostrar os dispositivos quando o limite estourar**, só depois de a senha
