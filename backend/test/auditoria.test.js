@@ -28,3 +28,11 @@ test('preserva dados normais e trata aninhados', () => {
   assert.strictEqual(r.extra.password, '[REDIGIDO]');
   assert.strictEqual(r.extra.ok, true);
 });
+
+test('codigo de erro da recusa de mover saldo continua legivel na auditoria', () => {
+  // Qualquer chave que contenha "codigo" e redigida (pode ser codigo de MFA).
+  // O motivo da recusa usa a chave "motivo", que o filtro deixa passar.
+  const r = sanitizar({ motivo: 'SALDO_INSUFICIENTE', tipo: 'guardar', valorCentavos: 100 });
+  assert.strictEqual(r.motivo, 'SALDO_INSUFICIENTE');
+  assert.strictEqual(sanitizar({ codigo: 'SALDO_INSUFICIENTE' }).codigo, '[REDIGIDO]');
+});

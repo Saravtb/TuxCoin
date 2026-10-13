@@ -372,3 +372,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `npm run tokens:purgar` (rodar com o administrador) apaga o que venceu há mais de 1 dia em `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Não mexe em `refresh_tokens` (o refresh já usado serve para detectar reuso) nem em `sessoes`. 2 testes novos; suíte 165/165.
 - **Para usar:** sem urgência, de tempos em tempos, com a URL de administrador montada como nas migrações. Não precisa de migração nem de deploy para funcionar.
 - **Pendências:** decidir a purga de `refresh_tokens` antigos, MFA obrigatório no cadastro, motor de risco em imposição.
+
+### Revisão dos commits da Laura (13/10/2026)
+
+- **O que entrou:** filtro `sanitizar.js` na auditoria (chaves sensíveis viram `[REDIGIDO]`, e-mail mascarado, JWT e string de conexão limpos em texto livre), com testes. Revisado: correto e já ativo em produção.
+- **Pontos:** os commits foram direto na `main`, sem PR (regra 5 do `docs/README.md`), e redeployaram sem revisão. E o filtro engolia a chave `codigo` da auditoria `mover_saldo_recusado`, perdendo o motivo da recusa. Corrigido com a chave `motivo` e um teste. Regra para quem grava auditoria: nenhuma chave de `detalhes` pode conter `senha`, `token`, `codigo`, `hash`, `chave`, `cpf` e afins no nome, senão o valor some.
+- **Pendência:** ativar proteção de branch na `main` (exigir PR, bloquear push direto) e combinar o fluxo de PR com a equipe.
