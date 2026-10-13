@@ -30,6 +30,7 @@ async function remover(c, email, confirmar) {
   const contagem = {};
   const tabelas = [
     ['refresh_tokens', 'sessao_id IN (SELECT id FROM sessoes WHERE cliente_id = $1)'],
+    ['troca_dispositivo', 'cliente_id = $1'],
     ['mfa_stepup', 'cliente_id = $1'],
     ['sessoes', 'cliente_id = $1'],
     ['dispositivos', 'cliente_id = $1'],

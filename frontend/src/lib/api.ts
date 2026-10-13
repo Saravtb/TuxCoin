@@ -14,7 +14,7 @@ if (typeof window !== "undefined") {
 export type RespostaCodigo = { mensagem: string; expiraEmMinutos: number; demo?: boolean; codigoDemo?: string };
 
 export class ErroApi extends Error {
-  constructor(mensagem: string, public codigo?: string, public status?: number) {
+  constructor(mensagem: string, public codigo?: string, public status?: number, public dados?: Record<string, unknown>) {
     super(mensagem);
   }
 }
@@ -119,7 +119,7 @@ async function request<T>(
   if (res.status === 401 && ["SESSAO_ENCERRADA", "SEM_SESSAO", "SESSAO_INVALIDA"].includes(data.codigo ?? "")) {
     aoPerderSessao?.();
   }
-  if (!res.ok) throw new ErroApi(data.erro || "Erro na requisição.", data.codigo, res.status);
+  if (!res.ok) throw new ErroApi(data.erro || "Erro na requisição.", data.codigo, res.status, data as unknown as Record<string, unknown>);
   return data as unknown as T;
 }
 
@@ -195,6 +195,30 @@ export interface LoginPendenteMfa {
   expiraEmSegundos: number;
 }
 
+// Limite de dispositivos cheio, mas o usuario provou senha + segundo fator:
+// o servidor devolve a lista e um token curto para trocar um dispositivo.
+export interface DispositivoTroca {
+  id: string;
+  nome: string;
+  ultimoUsoEm: string;
+  faixaIp: string | null;
+}
+
+export interface TrocaDispositivo {
+  troca: string;
+  expiraEmSegundos: number;
+  dispositivos: DispositivoTroca[];
+}
+
+export function trocaDoErro(err: unknown): TrocaDispositivo | null {
+  const e = err as ErroApi;
+  const d = e?.dados as Partial<TrocaDispositivo> | undefined;
+  if (e?.codigo === "LIMITE_DISPOSITIVOS" && d?.troca && Array.isArray(d.dispositivos)) {
+    return { troca: d.troca, expiraEmSegundos: d.expiraEmSegundos ?? 300, dispositivos: d.dispositivos };
+  }
+  return null;
+}
+
 export type ResultadoLogin = LoginConcluido | LoginPendenteMfa;
 
 export interface MfaStatus {
@@ -229,6 +253,16 @@ export const api = {
     const r = await request<LoginConcluido>("/auth/login/mfa", {
       method: "POST",
       body: JSON.stringify({ desafio, ...fator }),
+    });
+    csrfToken = r.csrfToken;
+    return r;
+  },
+
+  // Encerra o dispositivo escolhido e conclui o login neste.
+  trocarDispositivo: async (troca: string, dispositivoId: string): Promise<LoginConcluido> => {
+    const r = await request<LoginConcluido>("/auth/login/trocar-dispositivo", {
+      method: "POST",
+      body: JSON.stringify({ troca, dispositivoId }),
     });
     csrfToken = r.csrfToken;
     return r;

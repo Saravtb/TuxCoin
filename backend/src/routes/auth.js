@@ -11,6 +11,7 @@ const { contextoDaRequisicao } = require('../risco/contexto');
 const { normalizarEmail } = require('../email');
 const { conferirSenha, conferirSenhaNo } = require('../reautenticacao');
 const { exigirStepUp } = require('../contratos/stepup');
+const trocaDispositivo = require('../trocaDispositivo');
 const mfaServico = require('../mfa/servico');
 const cifraMfa = require('../mfa/cifra');
 
@@ -60,7 +61,20 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
         titulo: 'Tentativa de acesso em um dispositivo novo bloqueada',
         corpo: 'Sua conta já está no limite de dispositivos. Se não foi você, troque a senha.',
       });
-      return res.status(err.status).json({ erro: err.message, codigo: err.codigo });
+      // Limite cheio. Quem acabou de provar senha E segundo fator (fator != null)
+      // pode escolher um dispositivo para encerrar e entrar neste. Quem so tem a
+      // senha continua bloqueado e nao ve a lista (senao a senha sozinha bastaria
+      // para mapear e derrubar os aparelhos do dono).
+      const corpo = { erro: err.message, codigo: err.codigo };
+      if (fator) {
+        const t = await trocaDispositivo.criar(cliente.id);
+        const lista = await sessao.listarDispositivos(cliente.id, null);
+        corpo.troca = t.token;
+        corpo.expiraEmSegundos = t.expiraEmSegundos;
+        corpo.dispositivos = lista.map((d) => ({ id: d.id, nome: d.nome, ultimoUsoEm: d.ultimoUsoEm, faixaIp: d.faixaIp }));
+        corpo.erro = 'Sua conta está no limite de dispositivos. Escolha um para encerrar e entrar neste.';
+      }
+      return res.status(err.status).json(corpo);
     }
     throw err;
   }
@@ -170,6 +184,45 @@ router.post('/login/mfa', limitarLogin, async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ erro: 'Erro ao autenticar.' });
+  }
+});
+
+// Troca de dispositivo: com o limite cheio, o token recebido depois de senha e
+// segundo fator encerra UM dispositivo escolhido e abre a sessao neste.
+router.post('/login/trocar-dispositivo', limitarLogin, async (req, res) => {
+  const { troca, dispositivoId } = req.body || {};
+  try {
+    const t = await trocaDispositivo.buscar(troca);
+    if (!t) return res.status(401).json({ erro: 'A troca expirou. Entre novamente.', codigo: 'TROCA_INVALIDA' });
+    if (typeof dispositivoId !== 'string' || !UUID.test(dispositivoId)) {
+      return res.status(400).json({ erro: 'Escolha um dispositivo.', codigo: 'DISPOSITIVO_INVALIDO' });
+    }
+    // So dispositivos desta conta e que contam no limite; a lista e a mesma que o
+    // cliente viu. Confere antes de gastar o token, para um engano nao queimar a troca.
+    const lista = await sessao.listarDispositivos(t.clienteId, null);
+    if (!lista.some((d) => d.id === dispositivoId)) {
+      return res.status(404).json({ erro: 'Dispositivo nao encontrado.', codigo: 'DISPOSITIVO_INVALIDO' });
+    }
+    if (!(await trocaDispositivo.consumir(t.id))) {
+      return res.status(401).json({ erro: 'A troca expirou. Entre novamente.', codigo: 'TROCA_INVALIDA' });
+    }
+    if (!(await sessao.revogarDispositivo(t.clienteId, dispositivoId))) {
+      return res.status(409).json({ erro: 'Esse dispositivo ja foi encerrado. Entre novamente.', codigo: 'TROCA_INVALIDA' });
+    }
+    const { rows } = await pool.query('SELECT * FROM clientes WHERE id = $1', [t.clienteId]);
+    if (!rows[0]) return res.status(401).json({ erro: 'A troca expirou. Entre novamente.', codigo: 'TROCA_INVALIDA' });
+    await registrarAuditoria({
+      clienteId: t.clienteId, acao: 'dispositivo_trocado', detalhes: { dispositivoEncerrado: dispositivoId }, ip: req.ip,
+    });
+    await notificacoes.enviar(t.clienteId, {
+      tipo: 'dispositivo_trocado',
+      titulo: 'Um dispositivo foi encerrado para entrar em outro',
+      corpo: `${sessao.nomeDoDispositivo(req.get('User-Agent'))} entrou depois de você confirmar com o segundo fator. Se não foi você, troque a senha.`,
+    });
+    return await concluirLogin(req, res, rows[0], { fator: 'troca_dispositivo' });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ erro: 'Erro ao trocar o dispositivo.' });
   }
 });
 

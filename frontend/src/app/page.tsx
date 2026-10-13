@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -29,6 +29,8 @@ export default function LoginPage() {
   const [desafio, setDesafio] = useState<string | null>(null);
   const [codigo, setCodigo] = useState("");
   const [usarRecuperacao, setUsarRecuperacao] = useState(false);
+  // Terceiro passo: limite de dispositivos cheio -> escolher qual encerrar.
+  const [troca, setTroca] = useState<TrocaDispositivo | null>(null);
 
   async function login() {
     setErro("");
@@ -57,6 +59,8 @@ export default function LoginPage() {
       await api.loginMfa(desafio, usarRecuperacao ? { recuperacao: codigo.trim() } : { codigo: codigo.replace(/\s/g, "") });
       router.push("/dashboard");
     } catch (err) {
+      const t = trocaDoErro(err);
+      if (t) { setTroca(t); setErro(""); setLoading(false); return; }
       const e = err as Error & { codigo?: string };
       setErro(e.message);
       // Desafio vencido ou gasto: volta para a senha.
@@ -66,7 +70,25 @@ export default function LoginPage() {
     }
   }
 
+  async function trocarPor(dispositivoId: string) {
+    if (!troca) return;
+    setErro("");
+    setLoading(true);
+    try {
+      await api.trocarDispositivo(troca.troca, dispositivoId);
+      router.push("/dashboard");
+    } catch (err) {
+      const e = err as Error & { codigo?: string };
+      setErro(e.message);
+      // Token vencido, gasto ou dispositivo ja encerrado: recomeca do login.
+      if (e.codigo === "TROCA_INVALIDA") { setTroca(null); setDesafio(null); setSenha(""); }
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function voltar() {
+    setTroca(null);
     setDesafio(null);
     setCodigo("");
     setSenha("");
@@ -118,7 +140,42 @@ export default function LoginPage() {
       {/* Direita — formulário */}
       <div className="flex-1 relative flex items-center justify-center px-6 sm:px-10 py-16">
         <div className="w-full max-w-[520px]">
-          {desafio ? (
+          {troca ? (
+            <>
+          <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">LIMITE DE DISPOSITIVOS</p>
+          <h2 className="text-4xl mb-4">
+            <span className="font-light">Qual dispositivo</span>{" "}
+            <span className="font-bold text-[#e3a943]">sair?</span>
+          </h2>
+          <p className="text-[#b9b9c0] mb-8">
+            Sua conta está no limite de dispositivos. Escolha um para encerrar e entrar neste.
+          </p>
+          <ul className="flex flex-col gap-3 mb-6">
+            {troca.dispositivos.map((d) => (
+              <li key={d.id} className="flex items-center justify-between gap-4 rounded-lg border border-[#2c2c33] bg-[#131317] p-4">
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold truncate">{d.nome}</p>
+                  <p className="text-[#b9b9c0] text-xs mt-1">
+                    Último uso: {new Date(d.ultimoUsoEm).toLocaleString("pt-BR")}
+                    {d.faixaIp ? ` · ${d.faixaIp}` : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() => trocarPor(d.id)}
+                  disabled={loading}
+                  className="shrink-0 h-10 px-4 rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] text-sm font-bold transition-colors disabled:opacity-60 disabled:pointer-events-none"
+                >
+                  Encerrar e entrar
+                </button>
+              </li>
+            ))}
+          </ul>
+          {erro && <p className="text-red-400 text-sm mb-4">{erro}</p>}
+          <button type="button" onClick={voltar} className="flex w-fit items-center gap-2 text-sm text-[#b9b9c0] hover:text-white">
+            <ArrowLeft size={16} /> Cancelar
+          </button>
+            </>
+          ) : desafio ? (
             <>
           <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">VERIFICAÇÃO EM DUAS ETAPAS</p>
           <h2 className="text-4xl mb-4">
