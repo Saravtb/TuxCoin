@@ -14,6 +14,7 @@ const { conferirSenha } = require('../reautenticacao');
 const sessao = require('../sessao');
 const mfa = require('../mfa/servico');
 const stepup = require('../mfa/stepup');
+const mfaObrigatorio = require('../mfa/obrigatorio');
 
 const router = express.Router();
 router.use(exigirAutenticacao);
@@ -74,6 +75,13 @@ router.post('/ativar', limitarSensiveis, async (req, res) => {
 // protecao da conta mudou.
 router.post('/desativar', limitarSensiveis, conferirSenha, async (req, res) => {
   try {
+    // Conta com MFA obrigatorio nao pode voltar a ficar so com a senha.
+    if (await mfaObrigatorio.obrigatorio(req.cliente.id)) {
+      return res.status(403).json({
+        erro: 'Esta conta exige verificação em duas etapas e ela não pode ser desativada.',
+        codigo: 'MFA_OBRIGATORIO',
+      });
+    }
     await mfa.desativar(req.cliente.id, fatorDoCorpo(req));
     const encerradas = await sessao.encerrarSessoesDoCliente(
       req.cliente.id, 'mfa_desativado', { exceto: req.cliente.sessaoId });

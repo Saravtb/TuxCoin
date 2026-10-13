@@ -59,7 +59,7 @@ Não existe provedor de e-mail real. O cadastro funciona assim:
 ## Fora deste passo
 
 - CPF fictício validado, cifrado e mascarado (precisa da chave no Key Vault).
-- MFA obrigatório depois do cadastro (depende do TOTP).
+- MFA obrigatório depois do cadastro: feito em 13/10/2026 para contas novas (`docs/referencia/aplicacao.md`, seção 4.17).
 - E-mail real (provedor externo).
 - Limpeza periódica de `cadastros_pendentes` vencidos: hoje a linha vencida é sobrescrita no próximo pedido do mesmo e-mail. Falta um script de purga, como o de eventos de risco.
 - Aviso de termos reais: o texto da tela é de projeto de estudo.

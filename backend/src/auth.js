@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { CFG, COOKIES, lerCookie, validarSessao } = require('./sessao');
+const mfaObrigatorio = require('./mfa/obrigatorio');
 
 // Sem fallback: se JWT_SECRET nao existir ou for um valor de exemplo, o app
 // nao sobe. Antes, um segredo conhecido publico no repositorio deixava
@@ -85,6 +86,15 @@ async function exigirAutenticacao(req, res, next) {
       id: payload.id, nome: payload.nome, email: payload.email,
       sessaoId: sessao.sessaoId, dispositivoId: sessao.dispositivoId,
     };
+    // Conta que nasceu com MFA obrigatorio e ainda nao ativou: so as rotas do
+    // proprio MFA, o logout e o estado da sessao.
+    req.cliente.mfaPendente = await mfaObrigatorio.pendente(payload.id);
+    if (req.cliente.mfaPendente && !mfaObrigatorio.rotaLiberada(req)) {
+      return res.status(403).json({
+        erro: 'Ative a verificação em duas etapas para continuar.',
+        codigo: 'MFA_CONFIGURACAO_OBRIGATORIA',
+      });
+    }
     return next();
   } catch (err) {
     console.error('Falha ao validar sessao:', err.message);

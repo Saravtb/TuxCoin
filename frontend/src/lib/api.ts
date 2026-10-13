@@ -296,7 +296,12 @@ export const api = {
 
   // Confere se ha sessao (pelos cookies) e recupera o token anti-CSRF.
   sessao: async () => {
-    const r = await request<{ cliente: { id: number; nome: string; email: string }; csrfToken: string }>("/auth/sessao");
+    const r = await request<{
+      cliente: { id: number; nome: string; email: string };
+      csrfToken: string;
+      // Conta nova que ainda nao ativou o segundo fator: so o MFA esta liberado.
+      mfaConfiguracaoPendente?: boolean;
+    }>("/auth/sessao");
     csrfToken = r.csrfToken;
     return r;
   },

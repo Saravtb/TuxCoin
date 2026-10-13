@@ -284,8 +284,9 @@ decidir quem puxa cada um.
       desligado em 11/10/2026. Religar só para apresentar.
 - [ ] Contadores de limite do cadastro em armazenamento persistente se houver
       mais de uma instância (WB-08, WB-30).
-- [ ] CPF fictício cifrado e MFA obrigatório no cadastro. O Key Vault e o TOTP
-      base já existem (12/10/2026); falta ligar a obrigatoriedade.
+- [x] MFA obrigatório no cadastro (13/10/2026, migração 010, só contas novas).
+- [ ] CPF fictício cifrado no cadastro (o Key Vault já existe).
+- [ ] Comando de manutenção para exigir MFA de contas antigas (hoje é um `UPDATE` manual) e decidir a data em que todas passam a exigir.
 - [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.
 - [ ] **(segurança)** Troca de dispositivo com TOTP quando o limite de 3 estiver cheio.
 - [x] Purga de tokens vencidos (`npm run tokens:purgar`, 13/10/2026): `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Fica pendente decidir a purga de `refresh_tokens` antigos (hoje servem para detectar reuso).

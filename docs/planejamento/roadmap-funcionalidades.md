@@ -84,7 +84,7 @@ seguro para testes.
 - Resposta idêntica para e-mail já existente (anti-enumeração, WB-07).
 - Limite de cadastros por IP e por hora. Saldo inicial zero.
 - MFA obrigatório: depois do cadastro a conta fica em estado "MFA
-  pendente" e só acessa a tela de configuração do fator.
+  pendente" e só acessa a tela de configuração do fator. **Feito em 13/10/2026** para contas novas (migração 010).
 - **Ameaças:** criação em massa de contas, enumeração de e-mails.
 - **Fecha:** WB-01 (seeds fracas, junto com a troca das credenciais),
   WB-07 (parte do cadastro).

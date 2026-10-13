@@ -23,7 +23,9 @@ function qrComoSvg(uri: string): string {
 
 // Segundo fator por aplicativo autenticador (TOTP). A validacao e toda do
 // servidor; aqui so se conduz o usuario pelos passos.
-export function MfaCard() {
+// obrigatorio: conta nova que precisa ativar antes de usar o app. Nao oferece
+// desativar, e onConcluido roda quando a pessoa confirma que guardou os codigos.
+export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: boolean; onConcluido?: () => void }) {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "repouso" });
   const [senha, setSenha] = useState("");
@@ -117,9 +119,11 @@ export function MfaCard() {
               <Button variant="outline" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "regenerar" }); }}>
                 Gerar novos códigos de recuperação
               </Button>
-              <Button variant="destructive" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "desativar" }); }}>
-                Desativar
-              </Button>
+              {!obrigatorio && (
+                <Button variant="destructive" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "desativar" }); }}>
+                  Desativar
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -173,7 +177,7 @@ export function MfaCard() {
             {etapa.codigos.map((c) => <li key={c} className="select-all">{c}</li>)}
           </ul>
           <div className="mt-3">
-            <Button onClick={limpar}>Já guardei</Button>
+            <Button onClick={() => { limpar(); onConcluido?.(); }}>Já guardei</Button>
           </div>
         </div>
       )}

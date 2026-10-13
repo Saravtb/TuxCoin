@@ -261,6 +261,7 @@ router.get('/sessao', exigirAutenticacao, (req, res) => {
   res.json({
     cliente: { id: req.cliente.id, nome: req.cliente.nome, email: req.cliente.email },
     csrfToken: csrfDaSessao(req.cliente.sessaoId),
+    mfaConfiguracaoPendente: req.cliente.mfaPendente === true,
   });
 });
 
