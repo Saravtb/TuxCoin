@@ -97,7 +97,7 @@ backend/
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
     migrations/          001 a 009 (007 TOTP, 008 step-up, 009 troca de dispositivo)
-    migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, removerConta.js
+    migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js
   test/                  testes automatizados (node --test)
 frontend/
   src/app/               paginas: login, cadastro, dashboard, extrato, transferir, notificacoes, configuracoes
@@ -558,6 +558,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
 | `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
+| `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
 
