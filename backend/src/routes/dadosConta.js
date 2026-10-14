@@ -10,6 +10,7 @@ const { limitarSensiveis } = require('../rateLimit');
 const cpfCifra = require('../cpfCifra');
 const dp = require('../dadosPessoais');
 const dadosCliente = require('../dadosCliente');
+const { conferirSenha } = require('../reautenticacao');
 
 const router = express.Router();
 const MSG_CPF = 'Não foi possível usar esse CPF. Confira o número ou use outro.';
@@ -69,6 +70,49 @@ router.post('/', exigirAutenticacao, limitarSensiveis, async (req, res) => {
     if (err.code === '23505') return res.status(400).json({ erro: MSG_CPF });
     console.error('Erro ao salvar dados pessoais:', err.message);
     return res.status(500).json({ erro: 'Não foi possível salvar os dados.' });
+  } finally {
+    cx.release();
+  }
+});
+
+// Altera so celular e endereco, com a senha de novo. CPF e data de nascimento
+// nao mudam por aqui (ficam como no cadastro; mudar exige fora do app). Trocar o
+// celular tira a chave Pix de celular, porque ela era do numero antigo.
+router.put('/', exigirAutenticacao, limitarSensiveis, conferirSenha, async (req, res) => {
+  const b = req.body || {};
+  const telefone = dp.normalizarTelefone(b.telefone);
+  if (!telefone) return res.status(400).json({ erro: 'Informe um celular válido com DDD.' });
+  const { endereco, erro } = dp.validarEndereco(b);
+  if (erro) return res.status(400).json({ erro });
+
+  const cx = await pool.connect();
+  try {
+    await cx.query('BEGIN');
+    const { rows: [c] } = await cx.query('SELECT cpf_hash, telefone FROM clientes WHERE id = $1 FOR UPDATE', [req.cliente.id]);
+    if (!c || !c.cpf_hash) {
+      await cx.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Preencha seus dados antes de alterá-los.', codigo: 'DADOS_NAO_PREENCHIDOS' });
+    }
+    await cx.query(
+      `UPDATE clientes SET telefone = $2, cep = $3, logradouro = $4, numero_endereco = $5, complemento = $6,
+              bairro = $7, cidade = $8, uf = $9 WHERE id = $1`,
+      [req.cliente.id, telefone, endereco.cep, endereco.logradouro, endereco.numero, endereco.complemento,
+        endereco.bairro, endereco.cidade, endereco.uf]);
+    let chaveRemovida = false;
+    if (c.telefone !== telefone) {
+      const r = await cx.query("DELETE FROM chaves_pix WHERE cliente_id = $1 AND tipo = 'telefone'", [req.cliente.id]);
+      chaveRemovida = r.rowCount > 0;
+    }
+    await cx.query('COMMIT');
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'dados_pessoais_atualizados',
+      detalhes: { celular_alterado: c.telefone !== telefone, chave_pix_celular_removida: chaveRemovida }, ip: req.ip,
+    });
+    return res.json({ mensagem: 'Dados atualizados.', chavePixCelularRemovida: chaveRemovida });
+  } catch (err) {
+    try { await cx.query('ROLLBACK'); } catch { /* ignora */ }
+    console.error('Erro ao atualizar dados pessoais:', err.message);
+    return res.status(500).json({ erro: 'Não foi possível atualizar os dados.' });
   } finally {
     cx.release();
   }

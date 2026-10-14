@@ -282,6 +282,8 @@ export const api = {
   dadosConta: () => request<DadosConta>("/conta/dados"),
   dadosPessoaisSalvar: (dados: DadosPessoais) =>
     request<{ mensagem: string }>("/conta/dados", { method: "POST", body: JSON.stringify(dados) }),
+  dadosContaAtualizar: (dados: Omit<DadosPessoais, "cpf" | "dataNascimento"> & { senha: string }) =>
+    request<{ mensagem: string; chavePixCelularRemovida: boolean }>("/conta/dados", { method: "PUT", body: JSON.stringify(dados) }),
   cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean } & DadosPessoais) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 

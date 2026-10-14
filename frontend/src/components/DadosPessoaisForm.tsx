@@ -36,23 +36,26 @@ function Campo(props: {
 // Formulario de dados pessoais (CPF, nascimento, celular, endereco). Usado no
 // cadastro (tema escuro) e na tela que bloqueia contas antigas (tema claro).
 export function DadosPessoaisForm({
-  onEnviar, carregando, rotuloBotao, onVoltar, claro = false,
+  onEnviar, carregando, rotuloBotao, onVoltar, claro = false, edicao,
 }: {
-  onEnviar: (d: DadosPessoais) => void; carregando: boolean; rotuloBotao: string; onVoltar?: () => void; claro?: boolean;
+  onEnviar: (d: DadosPessoais, senha: string) => void; carregando: boolean; rotuloBotao: string; onVoltar?: () => void; claro?: boolean;
+  // Edicao de celular e endereco: sem CPF e nascimento, campos ja preenchidos e senha para confirmar.
+  edicao?: Omit<DadosPessoais, "cpf" | "dataNascimento">;
 }) {
   const [cpf, setCpf] = useState("");
   const [nascimento, setNascimento] = useState("");
-  const [telefone, setTelefone] = useState("");
-  const [cep, setCep] = useState("");
-  const [logradouro, setLogradouro] = useState("");
-  const [numero, setNumero] = useState("");
-  const [complemento, setComplemento] = useState("");
-  const [bairro, setBairro] = useState("");
-  const [cidade, setCidade] = useState("");
-  const [uf, setUf] = useState("");
+  const [senha, setSenha] = useState("");
+  const [telefone, setTelefone] = useState(edicao ? mascarar(edicao.telefone, "(##) #####-####") : "");
+  const [cep, setCep] = useState(edicao ? mascarar(edicao.cep, "#####-###") : "");
+  const [logradouro, setLogradouro] = useState(edicao?.logradouro ?? "");
+  const [numero, setNumero] = useState(edicao?.numero ?? "");
+  const [complemento, setComplemento] = useState(edicao?.complemento ?? "");
+  const [bairro, setBairro] = useState(edicao?.bairro ?? "");
+  const [cidade, setCidade] = useState(edicao?.cidade ?? "");
+  const [uf, setUf] = useState(edicao?.uf ?? "");
 
   const ok =
-    cpf.replace(/\D/g, "").length === 11 && /^\d{4}-\d{2}-\d{2}$/.test(nascimento) &&
+    (edicao ? senha.length > 0 : cpf.replace(/\D/g, "").length === 11 && /^\d{4}-\d{2}-\d{2}$/.test(nascimento)) &&
     telefone.replace(/\D/g, "").length >= 10 && cep.replace(/\D/g, "").length === 8 &&
     logradouro.trim() && numero.trim() && bairro.trim() && cidade.trim() && uf.length === 2;
 
@@ -63,13 +66,19 @@ export function DadosPessoaisForm({
 
   return (
     <>
-      <p className={`mb-6 ${claro ? "text-[#555] text-sm" : "text-[#b9b9c0]"}`}>
-        Para abrir a conta precisamos de alguns dados. Este é um banco de estudo: use um CPF fictício
-        (gere um com <span className="font-mono font-bold">npm run gerar-cpf</span>) e dados que não sejam reais.
-      </p>
+      {!edicao && (
+        <p className={`mb-6 ${claro ? "text-[#555] text-sm" : "text-[#b9b9c0]"}`}>
+          Para abrir a conta precisamos de alguns dados. Este é um banco de estudo: use um CPF fictício
+          (gere um com <span className="font-mono font-bold">npm run gerar-cpf</span>) e dados que não sejam reais.
+        </p>
+      )}
       <div className={claro ? "[&_label]:text-[#111]" : ""}>
-        <Campo {...c} id="cpf" rotulo="CPF" valor={cpf} aoMudar={(v) => setCpf(mascarar(v, "###.###.###-##"))} placeholder="000.000.000-00" modo="numeric" auto="off" />
-        <Campo {...c} id="nasc" rotulo="Data de nascimento" tipo="date" valor={nascimento} aoMudar={setNascimento} auto="bday" />
+        {!edicao && (
+          <>
+            <Campo {...c} id="cpf" rotulo="CPF" valor={cpf} aoMudar={(v) => setCpf(mascarar(v, "###.###.###-##"))} placeholder="000.000.000-00" modo="numeric" auto="off" />
+            <Campo {...c} id="nasc" rotulo="Data de nascimento" tipo="date" valor={nascimento} aoMudar={setNascimento} auto="bday" />
+          </>
+        )}
         <Campo {...c} id="tel" rotulo="Celular com DDD" valor={telefone} aoMudar={(v) => setTelefone(mascarar(v, "(##) #####-####"))} placeholder="(11) 91234-5678" modo="tel" auto="tel-national" />
         <Campo {...c} id="cep" rotulo="CEP" valor={cep} aoMudar={(v) => setCep(mascarar(v, "#####-###"))} placeholder="00000-000" modo="numeric" auto="postal-code" />
         <Campo {...c} id="rua" rotulo="Rua ou avenida" valor={logradouro} aoMudar={setLogradouro} max={120} auto="address-line1" />
@@ -82,9 +91,12 @@ export function DadosPessoaisForm({
           <Campo {...c} id="cidade" rotulo="Cidade" valor={cidade} aoMudar={setCidade} max={80} auto="address-level2" />
           <Campo {...c} id="uf" rotulo="UF" valor={uf} aoMudar={(v) => setUf(v.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 2))} max={2} auto="address-level1" />
         </div>
+        {edicao && (
+          <Campo {...c} id="senha-dados" rotulo="Sua senha, para confirmar" tipo="password" valor={senha} aoMudar={setSenha} auto="current-password" />
+        )}
       </div>
       <button
-        onClick={() => onEnviar({ cpf, dataNascimento: nascimento, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf })}
+        onClick={() => onEnviar({ cpf, dataNascimento: nascimento, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf }, senha)}
         disabled={carregando || !ok} className={botao}
       >
         {carregando ? "Enviando..." : <>{rotuloBotao} <ArrowRight size={18} /></>}
