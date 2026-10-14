@@ -389,3 +389,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` sobrepõem `RISCO_MODO` por momento. Padrão continua observação. 170 testes passando (1 novo).
 - **Para ligar:** depois do deploy, App Setting `RISCO_MODO_ACAO=imposicao` e reiniciar. Para desligar, remover a variável e reiniciar. Não precisa de migração.
 - **Atenção:** quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai. Contas novas já têm MFA obrigatório; as antigas sem MFA ficam sujeitas a isso.
+
+### Base de IPs para localização (13/10/2026)
+
+- **Decisões (Sara):** base gratuita DB-IP Lite (sem conta nem contrato), fingerprint do navegador como sinal, anti-robô por prova de trabalho própria. Desenho completo em `docs/planejamento/autenticacao-adaptativa.md` (PR #44).
+- **Conferido com os dados reais:** o City Lite traz país, cidade, latitude e longitude (IPv4 e IPv6). São 127 MB e cerca de 170 MB de memória ao ler. Do sandbox não foi possível baixar do site da DB-IP (rede restrita), então a validação foi com o arquivo vindo de um pacote npm de terceiros, só para teste; a produção baixa direto da DB-IP.
+- **Feito:** leitor `mmdb-lib` (MIT, sem dependências), `src/geo/base.js` (carrega só com o SHA-256 aprovado em `GEO_DB_SHA256`, falha fechada, nunca lança), comando `npm run geo:atualizar`, crédito no rodapé do login. 176 testes passando mais 1 que só roda com um arquivo real.
+- **Para colocar no ar:** mesclar o PR; no SSH rodar `npm run geo:atualizar`; copiar o SHA-256 impresso para `GEO_DB_SHA256` nas App Settings; reiniciar. O log de partida mostra "Base de geolocalização: carregada".
+- **Pendências:** fingerprint do navegador (coleta e sinal), prova de trabalho, rigor por faixas, atualização mensal.

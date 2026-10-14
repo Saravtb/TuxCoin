@@ -113,6 +113,10 @@ const PORT = process.env.PORT || 3001;
 // O app e exportado para os testes subirem numa porta propria; so inicia
 // sozinho quando executado direto (npm start).
 if (require.main === module) {
+  // Base de localizacao por IP: carrega em segundo plano; sem ela, sem sinal de viagem.
+  require('./src/geo/base').iniciar()
+    .then((e) => console.log(`Base de geolocalizacao: ${e.carregada ? 'carregada' : `nao carregada (${e.motivo})`}`))
+    .catch((err) => console.error('Falha ao iniciar a base de geolocalizacao:', err.message));
   blob
     .garantirContainers()
     .catch((err) => console.error('Nao foi possivel garantir os containers do Blob Storage:', err.message))

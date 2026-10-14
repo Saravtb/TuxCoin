@@ -295,6 +295,11 @@ export default function LoginPage() {
             Ainda não tem conta?{" "}
             <Link href="/cadastro" className="text-[#e3a943] font-semibold hover:underline">Criar conta</Link>
           </p>
+          <p className="text-xs text-[#77777f] mt-10">
+            <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#b9b9c0]">
+              IP Geolocation by DB-IP
+            </a>
+          </p>
             </>
           )}
         </div>
