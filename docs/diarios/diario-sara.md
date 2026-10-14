@@ -520,3 +520,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Resultado:** `npm run email:testar` voltou 202 e o e-mail chegou. O formato do corpo do envio, que era a dúvida do PR #63, está confirmado no serviço real. Nenhuma mudança de código foi necessária.
 - **Tropeços:** (1) `ACS_EMAIL_REMETENTE` copiado com texto a mais do Portal gerou `HTTP 400 ... senderAddress`; (2) domínio ainda não conectado ao `acs-tuxcoin` gerou `HTTP 404 DomainNotLinked`. Os dois estão na tabela de erros de `docs/infra/email-acs.md`.
 - **Próximo:** testar cadastro, ativação do MFA e `/esqueci-senha` de ponta a ponta.
+
+### Repetir a senha no cadastro e na redefinição (14/10/2026)
+
+- **Pedido (Sara),** depois de testar o fluxo de ponta a ponta com e-mail real: pedir a senha duas vezes ao definir a senha nova.
+- **Feito:** campo "Repita a senha" em `/cadastro` e "Repita a nova senha" em `/esqueci-senha`, com aviso na hora se não baterem e botão desabilitado enquanto forem diferentes. O Enter no segundo campo também respeita a checagem. Só o navegador confere: o servidor continua recebendo uma senha só e aplicando a mesma política de antes. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável.
