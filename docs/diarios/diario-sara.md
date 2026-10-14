@@ -558,3 +558,13 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
 - **Limites conhecidos:** o arquivo do avatar no armazenamento fica (falta função de apagar blob; o PR #67 do Luiz mexe nessa área, então fica para depois dele). Eventos de risco só saem pela retenção de 90 dias.
 - **Cuidado ao testar em produção:** é irreversível. Teste com uma conta descartável criada pelo cadastro, nunca com uma conta que o time precisa.
+
+### Cadastro com CPF e dados pessoais (14/10/2026)
+
+- **Pedido (Sara):** CPF no cadastro e, se possível, telefone, data de nascimento, CEP e outros dados comuns de abertura de conta.
+- **Feito:** terceiro passo no cadastro com CPF, nascimento (18+), celular com DDD e endereço completo (CEP, rua, número, complemento, bairro, cidade, UF). Validação só no servidor, sem consulta externa. O CPF fica **cifrado** (AES-256-GCM, chave `dados-cpf-chave-v1`), com hash com chave só para um CPF por conta e os 2 últimos dígitos para mascarar. `npm run gerar-cpf` gera CPFs fictícios válidos. CPF repetido recebe mensagem genérica (não revela quem tem conta). Encerrar a conta apaga tudo isso e libera o CPF. Migração 014.
+- **Falha fechado:** sem a chave do CPF em produção o cadastro fica indisponível.
+- **Testes:** 11 novos (validadores, chave, gravação cifrada, cada campo inválido, CPF repetido, encerramento). Duas falhas provocadas (CPF em claro; encerramento sem apagar o CPF) foram pegas. Suíte: 274, 273 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Ordem para colocar no ar (importante):** 1) criar a chave `dados-cpf-chave-v1` e a variável `DADOS_CPF_CHAVE_V1` (key-vault.md 6.8) **antes**; 2) mesclar e deploy; 3) `npm run migrar` (migração 014). Se o deploy sair antes da migração ou da chave, o cadastro dá erro/indisponível, o login não é afetado.
+- **Atenção ao pentest do time:** o cadastro muda de formato (campos novos obrigatórios em `POST /api/cadastro/concluir`). Avisar quem estiver testando.
+- **Fora deste passo:** ver/completar os dados nas contas antigas, verificação do celular por SMS, consulta de CEP, passkey.

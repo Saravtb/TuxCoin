@@ -8,6 +8,8 @@ const { normalizarEmail, emailValido } = require('../email');
 const { validarSenhaNova } = require('../senha');
 const { cadastroDemo } = require('../ambiente');
 const emailProvider = require('../contratos/emailProvider');
+const cpfCifra = require('../cpfCifra');
+const dp = require('../dadosPessoais');
 
 const router = express.Router();
 
@@ -39,6 +41,7 @@ function mascarar(email) {
 }
 
 const MSG_GERAL = 'Se o e-mail puder ser cadastrado, enviamos um código de verificação.';
+const MSG_CPF = 'Não foi possível usar esse CPF. Confira o número ou entre na sua conta, se já tiver uma.';
 const MSG_CODIGO = 'Código inválido ou expirado. Peça um novo código.';
 
 // Resposta unica do passo 1 e do reenvio. Em modo demonstracao ela traz o
@@ -100,6 +103,10 @@ async function emitirCodigo(email, ip, { reenvio }) {
 
 // Disponivel? Sem modo demo e sem provedor de e-mail, o cadastro fica fechado.
 function indisponivel() {
+  // Sem a chave do CPF nao ha como guardar o dado com seguranca: fecha.
+  try {
+    if (!cpfCifra.disponivel()) return true;
+  } catch { return true; }
   if (cadastroDemo()) return false;
   try {
     return !emailProvider.disponivel();
@@ -140,6 +147,7 @@ router.post('/reenviar', limitarCadastro, (req, res) => passo1(req, res, true));
 
 router.post('/concluir', limitarConclusao, async (req, res) => {
   const { email: bruto, codigo, nome: nomeBruto, senha, aceiteTermos } = req.body || {};
+  const corpo = req.body || {};
   const email = normalizarEmail(bruto);
   const nome = typeof nomeBruto === 'string' ? nomeBruto.trim().replace(/\s+/g, ' ') : '';
   if (!emailValido(email) || typeof codigo !== 'string' || !/^\d{6}$/.test(codigo)) {
@@ -152,6 +160,15 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
   const problema = validarSenhaNova(senha, { email, nome });
   if (problema) return res.status(400).json({ erro: problema });
   if (aceiteTermos !== true) return res.status(400).json({ erro: 'É preciso aceitar os termos para continuar.' });
+  const cpf = dp.normalizarCpf(corpo.cpf);
+  if (!cpf) return res.status(400).json({ erro: 'Informe um CPF válido.' });
+  const nascimento = dp.normalizarNascimento(corpo.dataNascimento);
+  if (!nascimento) return res.status(400).json({ erro: 'Informe uma data de nascimento válida. É preciso ter 18 anos ou mais.' });
+  const telefone = dp.normalizarTelefone(corpo.telefone);
+  if (!telefone) return res.status(400).json({ erro: 'Informe um celular válido com DDD.' });
+  const { endereco, erro: erroEndereco } = dp.validarEndereco(corpo);
+  if (erroEndereco) return res.status(400).json({ erro: erroEndereco });
+  if (indisponivel()) return res.status(503).json({ erro: 'O cadastro está indisponível no momento.' });
 
   const cx = await pool.connect();
   try {
@@ -168,6 +185,15 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
       await registrarAuditoria({ acao: 'cadastro_codigo_errado', detalhes: { email: mascarar(email) }, ip: req.ip });
       return res.status(400).json({ erro: MSG_CODIGO });
     }
+    const cpfHash = cpfCifra.hashar(cpf);
+    const { rows: [cpfEmUso] } = await cx.query('SELECT 1 FROM clientes WHERE cpf_hash = $1', [cpfHash]);
+    if (cpfEmUso) {
+      // Mesma mensagem de qualquer dado recusado: nao confirma que o CPF ja
+      // tem conta. O codigo continua valendo para corrigir e tentar de novo.
+      await cx.query('ROLLBACK');
+      await registrarAuditoria({ acao: 'cadastro_cpf_recusado', detalhes: { email: mascarar(email) }, ip: req.ip });
+      return res.status(400).json({ erro: MSG_CPF });
+    }
     const hash = await bcrypt.hash(senha, 10);
     const { rows: [cliente] } = await cx.query(
       `INSERT INTO clientes (nome, email, senha_hash, aceite_termos_em, mfa_obrigatorio) VALUES ($1, $2, $3, now(), true)
@@ -177,6 +203,12 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
       await cx.query('COMMIT');
       return res.status(400).json({ erro: MSG_CODIGO });
     }
+    await cx.query(
+      `UPDATE clientes SET cpf_cifrado = $2, cpf_hash = $3, cpf_final = $4, data_nascimento = $5, telefone = $6,
+              cep = $7, logradouro = $8, numero_endereco = $9, complemento = $10, bairro = $11, cidade = $12, uf = $13
+        WHERE id = $1`,
+      [cliente.id, cpfCifra.cifrar(cpf, cliente.id), cpfHash, cpf.slice(9), nascimento, telefone,
+        endereco.cep, endereco.logradouro, endereco.numero, endereco.complemento, endereco.bairro, endereco.cidade, endereco.uf]);
     // Saldo zero: conta corrente sem lancamento nenhum no livro-razao.
     await cx.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente')`, [cliente.id]);
     await cx.query('DELETE FROM cadastros_pendentes WHERE email = $1', [email]);
@@ -187,6 +219,8 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
     return res.status(201).json({ mensagem: 'Conta criada. Entre com seu e-mail e senha.' });
   } catch (err) {
     try { await cx.query('ROLLBACK'); } catch { /* ignora */ }
+    // Dois cadastros ao mesmo tempo com o mesmo CPF: o indice unico barra o segundo.
+    if (err.code === '23505') return res.status(400).json({ erro: MSG_CPF });
     console.error('Erro ao concluir cadastro:', err.message);
     return res.status(500).json({ erro: 'Não foi possível concluir o cadastro.' });
   } finally {

@@ -59,7 +59,7 @@ Há provedor de e-mail real opcional (`EMAIL_PROVIDER=acs`, Azure Communication 
 
 ## Fora deste passo
 
-- CPF fictício validado, cifrado e mascarado (precisa da chave no Key Vault).
+- ~~CPF fictício validado, cifrado e mascarado~~ feito em 14/10/2026, junto com nascimento, celular e endereço (`docs/referencia/aplicacao.md`, seção 4.21). Precisa da chave `dados-cpf-chave-v1` no Key Vault.
 - MFA obrigatório depois do cadastro: feito em 13/10/2026 para contas novas (`docs/referencia/aplicacao.md`, seção 4.17).
 - E-mail real (provedor externo).
 - Limpeza periódica de `cadastros_pendentes` vencidos: hoje a linha vencida é sobrescrita no próximo pedido do mesmo e-mail. Falta um script de purga, como o de eventos de risco.

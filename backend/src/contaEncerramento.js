@@ -66,7 +66,10 @@ async function encerrar(clienteId, pool = poolPadrao) {
     const anonimo = `encerrada-${crypto.randomBytes(12).toString('hex')}@encerrada.invalid`;
     await c.query(
       `UPDATE clientes SET nome = 'Conta encerrada', email = $2, senha_hash = '!removida',
-              avatar_url = NULL, mfa_obrigatorio = false
+              avatar_url = NULL, mfa_obrigatorio = false,
+              cpf_cifrado = NULL, cpf_hash = NULL, cpf_final = NULL, data_nascimento = NULL, telefone = NULL,
+              cep = NULL, logradouro = NULL, numero_endereco = NULL, complemento = NULL, bairro = NULL,
+              cidade = NULL, uf = NULL
         WHERE id = $1`, [clienteId, anonimo]);
     await c.query('COMMIT');
     return { emailAntigo: cli.email };

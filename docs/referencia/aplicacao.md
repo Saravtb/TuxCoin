@@ -263,6 +263,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
+### 4.21 Dados pessoais no cadastro (CPF, nascimento, celular, endereço)
+
+- **O que pede:** depois do código, nome e senha, o cadastro tem um terceiro passo com CPF, data de nascimento, celular com DDD e endereço (CEP, rua, número, complemento opcional, bairro, cidade, UF). Todos obrigatórios no cadastro novo; no banco as colunas aceitam nulo porque as contas antigas não têm (migração 014).
+- **Validação (`backend/src/dadosPessoais.js`, só no servidor, sem consulta externa):** CPF pelos dígitos verificadores (módulo 11) e recusa sequências repetidas; nascimento com data real e idade de 18 a 120 anos; celular brasileiro (DDD 11 a 99, 9 + 8 dígitos, aceita +55); CEP de 8 dígitos; UF da lista oficial; textos sem `<` e `>`. O CEP **não** é consultado em serviço externo: o endereço é digitado.
+- **CPF fictício:** projeto de estudo, só usar CPF gerado por `npm run gerar-cpf [-- quantidade]` (`db/gerarCpf.js`), nunca CPF real. O script não grava nada.
+- **Como o CPF fica no banco (`backend/src/cpfCifra.js`):** nunca em claro. `cpf_cifrado` é AES-256-GCM (`v1.<iv>.<tag>.<texto>`, dado associado `tuxcoin:cpf:<clienteId>`); `cpf_hash` é HMAC-SHA256 com chave secreta, só para garantir um CPF por conta (índice único parcial); `cpf_final` guarda os 2 últimos dígitos para exibir `***.***.***-NN`. A chave do hash deriva da **menor** versão de chave (v1), que por isso nunca pode ser removida; trocar a chave de cifra (`DADOS_CPF_CHAVE_V2`) não muda o hash.
+- **Falha fechado:** sem `DADOS_CPF_CHAVE_V1` em produção o cadastro responde 503 (passos 1 e final). Em desenvolvimento e teste a chave deriva do `JWT_SECRET`.
+- **Anti-enumeração:** CPF já usado devolve a mesma mensagem genérica de qualquer CPF recusado ("Não foi possível usar esse CPF...") e o código de e-mail continua válido para corrigir e tentar de novo. Auditoria `cadastro_cpf_recusado`.
+- **Encerramento da conta:** apaga todos esses campos (inclusive o hash), então o CPF fica livre para novo cadastro.
+- **Ainda não existe:** tela para ver ou completar os dados nas contas antigas (seed), verificação do celular por SMS, troca de CPF, rotação com recifragem.
+
 ### 4.20 Encerrar a conta
 
 Implementado em `backend/src/contaEncerramento.js` e `backend/src/routes/encerrarConta.js` (sem migração) e no cartão **Encerrar conta** de Configurações (`EncerrarContaCard`). É o direito de eliminação da LGPD aplicado a um livro-razão imutável: a conta **não some, o cliente é anonimizado**.
@@ -593,6 +604,8 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |
 | `TUXCOIN_APP_DB_PASSWORD` | só em `papeis.js` | Senha do usuário `tuxcoin_app` |
 | `MFA_CHAVE_V1` (`_V2`...) | sim, para o MFA em produção | Chave de 32 bytes em base64 que cifra o segredo TOTP e assina os códigos de recuperação. Em produção vem do segredo `dados-mfa-chave-v1` do Key Vault. Sem ela o MFA fica indisponível e falha fechado. Em desenvolvimento e teste, deriva-se uma chave do `JWT_SECRET` |
+| `DADOS_CPF_CHAVE_V1` (`_V2`...) | sim, para o cadastro em produção | Chave de 32 bytes em base64 que cifra o CPF e, pela v1, gera o hash de unicidade. Segredo `dados-cpf-chave-v1` do Key Vault. Sem ela o cadastro fica indisponível (falha fechado). Em desenvolvimento e teste deriva do `JWT_SECRET` |
+| `DADOS_CPF_CHAVE_ATUAL` | não | Versão que cifra CPFs novos. Padrão: a maior |
 | `MFA_CHAVE_ATUAL` | não | Número da versão que cifra os segredos novos. Padrão: a maior versão definida |
 
 Constantes de sessão (`backend/src/sessao.js`): acesso de 10 minutos, ocioso de 30 minutos, máximo absoluto de 8 horas, 3 dispositivos, dispositivo inativo conta por 90 dias, tolerância de 10 segundos entre duas abas.
@@ -655,6 +668,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
+| `npm run gerar-cpf [-- <quantidade>]` | Imprime CPFs fictícios válidos (máx. 50) para testar o cadastro. Não grava nada |
 | `npm run mfa:exigir [-- <email>]` | Simula quais contas passariam a exigir MFA (as que ainda não exigem nem têm MFA ativo). Com `--confirmar`, liga `mfa_obrigatorio`, grava auditoria `conta_mfa_obrigatorio_por_admin` e avisa o dono em Notificações. Sem e-mail, vale para todas. Ignora contas removidas. Rodar com o administrador |
 | `npm run dispositivos:liberar -- <email> \| --mfa-pendente` | Simula a liberação dos dispositivos de uma conta (ou de todas que exigem MFA e ainda não o ativaram). Com `--confirmar`, revoga os dispositivos ativos, encerra as sessões deles e grava a auditoria `dispositivos_liberados_por_admin`. Não mexe em senha, MFA nem saldo. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
