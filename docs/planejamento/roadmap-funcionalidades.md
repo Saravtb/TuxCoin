@@ -157,7 +157,7 @@ Sinais e pesos iniciais (a calibrar no modo de observação):
 | Sinal | Como medir | Peso inicial |
 |---|---|---|
 | Dispositivo novo | cookie de dispositivo desconhecido | 40 |
-| Fingerprint inconsistente | cookie conhecido, hash de atributos muito diferente | 35 |
+| Fingerprint inconsistente | cookie conhecido, hash de atributos muito diferente | 35 (implementado com 15; ver `motor-risco.md`) |
 | Impossible travel | distância sobre tempo acima de ~900 km/h | 40 |
 | Faixa de IP nova | /24 nunca vista para o cliente | 20 |
 | IP de Tor ou de datacenter | listas públicas | 25 |
@@ -174,6 +174,10 @@ Sinais e pesos iniciais (a calibrar no modo de observação):
 - **Fingerprint:** hash de atributos (idioma, fuso, tela, GPU, fontes).
   Usado só como consistência, nunca como identidade, e tolera mudança
   parcial (atualização de navegador).
+  *Implementado em 13/10/2026 de forma mais simples:* hash exato de fuso,
+  idioma, plataforma, núcleos, tela e densidade de pixels, sem GPU nem fontes.
+  Não tolera mudança parcial: a impressão nova vira a referência depois de um
+  login completo, então o sinal dispara uma vez por mudança.
 - **Impossible travel:** peso médio. IP geolocaliza mal (VPN, operadoras
   móveis). Camada `geo.localizar` com modo simulado (cabeçalho de teste em
   desenvolvimento) e modo real depois (base offline ou cabeçalho de país
@@ -404,13 +408,15 @@ Cada funcionalidade só é considerada pronta quando:
 
 Passkeys, biometria comportamental (ritmo de digitação), assinatura TLS
 (JA3 e JA4), modelo estatístico de risco, QR estático, renda variável
-simulada, IR e IOF nos investimentos, provedor real de e-mail, geolocalização
-real por IP, agendamento (última prioridade).
+simulada, IR e IOF nos investimentos, provedor real de e-mail, agendamento
+(última prioridade). A geolocalização real por IP saiu desta lista: entrou em
+13/10/2026 (base local DB-IP City Lite).
 
 ## 12. Em aberto
 
 - Dono do front e confirmação da divisão da seção 6.
-- Provedor de geolocalização real e provedor real de e-mail.
+- Provedor real de e-mail. A geolocalização por IP está resolvida (base local
+  DB-IP, `GEO_DB_SHA256`).
 - Quem pode pedir estorno (operador ou contestação do cliente).
 - Calibração dos pesos e dos valores de step-up com os dados do modo de
   observação.

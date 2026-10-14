@@ -424,3 +424,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `preenchimento_instantaneo` (5 pontos, header `X-Comportamento`, sinal muito fraco), faixas de rigor do login (`src/risco/faixas.js`) e tabela por faixa no `risco:relatorio`. 192 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável.
 - **Pendências:** calibração da contagem dupla das falhas (decisão), depois a fase 2 (rigor que só aperta).
+
+### Fim do dia (13/10/2026)
+
+- **No ar:** PRs #48 (fingerprint), #49 (país novo), #51 (IP sem porta) e #52 (comportamento e faixas), mais o #53 do Giovanni (deploy por OIDC). O relatório por faixa já roda em produção.
+- **Docs conferidos:** roadmap (geolocalização e fingerprint), janela de deploy (OIDC) e WB-24 atualizados.
+- **Pendências para amanhã:** decisão sobre a contagem dupla das falhas por IP, remover `CADASTRO_DEMO`, confirmar com o Giovanni o desligamento da Basic Auth, PR #39 e #43 aguardando a Laura, e a fase 2 (rigor que só aperta).
