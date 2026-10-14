@@ -242,7 +242,7 @@ Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `ava
 - **Modo observação (padrão):** calcula e registra em `eventos_risco`, mas a decisão devolvida é sempre "permitir". Quando teria negado, envia a notificação `atividade_incomum`, no máximo uma por hora.
 - **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. O TOTP e o step-up já existem, então "pedir segundo fator" pode ser cumprido. O modo pode ser definido por momento: `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` valem no lugar de `RISCO_MODO` para o login e para as ações (transferência). Para impor só nas transferências, defina apenas `RISCO_MODO_ACAO=imposicao`. Atenção: na imposição, quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai.
 - O cliente nunca recebe a pontuação. Falha do próprio motor: observação permite, imposição pede segundo fator.
-- Geolocalização só é simulada em desenvolvimento. Os eventos têm retenção de 90 dias (`npm run risco:purgar`).
+- **Geolocalização por IP** (`backend/src/geo/base.js`, contrato `contratos/geo.js`): base local DB-IP City Lite (arquivo MMDB de cerca de 120 MB, licença CC BY 4.0, crédito "IP Geolocation by DB-IP" no rodapé do login). Nunca consulta serviço externo, então o IP do cliente não sai do servidor. **Só carrega se o SHA-256 do arquivo for igual a `GEO_DB_SHA256`** (App Setting); sem a variável, sem o arquivo, com hash diferente ou com tipo inesperado, a localização fica `null` e não há sinal de viagem impossível (falha fechada). Em desenvolvimento o cabecalho `X-Teste-Geo` continua valendo; em produção é ignorado. Instalar e atualizar: `npm run geo:atualizar` no SSH do app (baixa de `download.db-ip.com`, valida tipo, idade e consultas de teste, grava em `/home/data/geo/` e imprime o hash para `GEO_DB_SHA256`), uma vez por mês, seguido de reinício. O arquivo fica em memória (cerca de 130 MB). Os eventos de risco têm retenção de 90 dias (`npm run risco:purgar`).
 
 ### 4.13 Auditoria
 
@@ -515,6 +515,8 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
 | `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
 | `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
+| `GEO_DB_SHA256` | não | SHA-256 aprovado da base de IPs (impresso por `npm run geo:atualizar`). Sem ele a base não carrega |
+| `GEO_DB_PATH` | não | Caminho do arquivo MMDB. Padrão `/home/data/geo/dbip-city-lite.mmdb` (persiste entre deploys) |
 | `RISCO_MODO_LOGIN`, `RISCO_MODO_ACAO` | não | Sobrepõem `RISCO_MODO` só para o login ou só para as ações. Só o valor exato `imposicao` liga |
 | `LIMITE_OPERACAO_CENTAVOS` | não | Teto por operação. Padrão 500000 (R$ 5.000,00) |
 | `LIMITE_DIARIO_CENTAVOS` | não | Teto diário por cliente. Padrão 1000000 (R$ 10.000,00) |
@@ -570,6 +572,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
 | `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
+| `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
