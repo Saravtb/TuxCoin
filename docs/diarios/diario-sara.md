@@ -575,3 +575,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `npm run dados:exigir` (simulação antes, `--confirmar` aplica, e-mail opcional) marca as contas sem CPF (migração 015). Conta marcada, no próximo acesso, só vê a tela "Complete seus dados" (mesmo formulário do cadastro); o resto da API responde 403 até salvar. O MFA pendente vem primeiro. `GET/POST /api/conta/dados` (CPF mascarado na leitura, preenche uma vez). Ninguém é afetado antes do comando de admin.
 - **Testes:** 6 novos (simulação, aplicação com auditoria, contas ignoradas, conta presa e liberada depois de salvar, CPF repetido, sem marca nada muda). Duas falhas provocadas (portão desligado; conta nunca liberada) foram pegas.
 - **Para colocar no ar:** a chave do CPF precisa existir (key-vault.md 6.8). Mesclar, deploy, `npm run migrar` (015), e só então `npm run dados:exigir` (simulação) e `-- --confirmar`.
+
+### Correção: remoção de conta de teste apagava só parte dos dados (14/10/2026)
+
+- **Achado:** `npm run conta:remover` não limpava as colunas novas (CPF cifrado, hash, nascimento, celular, endereço). A conta removida ficaria com os dados e o CPF preso. O encerramento pelo app já limpava.
+- **Feito:** o script agora apaga esses campos e desliga as marcas de MFA e dados obrigatórios. 1 teste novo (falha sem a correção). Suíte: 281, 280 passam, 1 pulado.
