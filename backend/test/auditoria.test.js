@@ -36,3 +36,14 @@ test('codigo de erro da recusa de mover saldo continua legivel na auditoria', ()
   assert.strictEqual(r.motivo, 'SALDO_INSUFICIENTE');
   assert.strictEqual(sanitizar({ codigo: 'SALDO_INSUFICIENTE' }).codigo, '[REDIGIDO]');
 });
+
+test('mascara emails dentro de mensagens de auditoria', () => {
+  const resultado = sanitizar({
+    mensagem: 'Contato: teste@exemplo.com'
+  });
+
+  assert.strictEqual(
+    resultado.mensagem,
+    'Contato: t***@exemplo.com'
+  );
+});

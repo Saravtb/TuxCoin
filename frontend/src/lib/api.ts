@@ -258,6 +258,17 @@ export type DadosPessoais = {
   complemento?: string; bairro: string; cidade: string; uf: string;
 };
 
+// Resposta de GET /conta/dados. Contas antigas sem CPF voltam com preenchidos=false.
+export type DadosConta =
+  | { preenchidos: false }
+  | {
+      preenchidos: true; cpfMascarado: string; dataNascimento: string | null; telefone: string | null;
+      endereco: {
+        cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null;
+        bairro: string | null; cidade: string | null; uf: string | null;
+      };
+    };
+
 export const api = {
   // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
   cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
@@ -268,6 +279,7 @@ export const api = {
     request<{ mensagem: string; expiraEmMinutos: number }>("/recuperar-senha", { method: "POST", body: JSON.stringify({ email }) }),
   recuperarSenhaConcluir: (dados: { email: string; codigo: string; novaSenha: string; mfaCodigo?: string; mfaRecuperacao?: string }) =>
     request<{ mensagem: string }>("/recuperar-senha/concluir", { method: "POST", body: JSON.stringify(dados) }),
+  dadosConta: () => request<DadosConta>("/conta/dados"),
   dadosPessoaisSalvar: (dados: DadosPessoais) =>
     request<{ mensagem: string }>("/conta/dados", { method: "POST", body: JSON.stringify(dados) }),
   cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean } & DadosPessoais) =>
