@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
 import { api, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
+import { iniciarMedicao, registrarTecla } from "@/lib/comportamento";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -249,7 +250,8 @@ export default function LoginPage() {
               placeholder="seu@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && login()}
+              onFocus={iniciarMedicao}
+              onKeyDown={(e) => { registrarTecla(); if (e.key === "Enter") login(); }}
               className={CAMPO}
             />
           </div>
@@ -264,7 +266,8 @@ export default function LoginPage() {
               placeholder="Digite sua senha"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && login()}
+              onFocus={iniciarMedicao}
+              onKeyDown={(e) => { registrarTecla(); if (e.key === "Enter") login(); }}
               className={`${CAMPO} pr-12`}
             />
             <button

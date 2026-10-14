@@ -543,6 +543,8 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 
 **IP do cliente:** o App Service entrega o `X-Forwarded-For` como `ip:porta`. O servidor normaliza `req.ip` uma vez, logo depois de `trust proxy` (`backend/src/ip.js`), tirando a porta e o prefixo `::ffff:`. Antes disso a consulta de geolocalização falhava (`geo_pais` nulo) e os sinais de falhas por IP (`sucesso_apos_falhas_ip`, `credential_stuffing`) comparavam `ip:porta` com a porta de outra conexão e quase nunca casavam.
 
+O login também manda `X-Comportamento: t=<ms>;k=<teclas>` (`frontend/src/lib/comportamento.ts`): tempo do primeiro foco no formulário até o envio da senha e número de teclas. Fica guardado e acompanha o passo do segundo fator, que é onde o motor avalia as contas com MFA. O servidor só aceita esse formato (`backend/src/comportamento.js`) e soma 5 pontos se o tempo for menor que 1,5 s (`preenchimento_instantaneo`). É sinal muito fraco: gerenciador de senhas e colagem preenchem na hora.
+
 Nas três chamadas de login (`/auth/login`, `/auth/login/mfa`, `/auth/login/trocar-dispositivo`) o cliente manda também `X-Fingerprint`, um SHA-256 de atributos do navegador (`frontend/src/lib/fingerprint.ts`). O servidor só aceita 64 caracteres hexadecimais minúsculos (`backend/src/fingerprint.js`), usa como sinal fraco do motor de risco e grava em `dispositivos.fingerprint_hash`. Nunca identifica ninguém.
 
 O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: manda `X-CSRF-Token` em métodos que alteram dados, renova a sessão uma vez ao receber `TOKEN_EXPIRADO` e recupera o token CSRF uma vez ao receber `403 CSRF`. Se a renovação falhar, chama a função registrada pelo layout, que leva ao login.
@@ -574,7 +576,8 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `node db/migrar.js` | Aplica as migrações novas |
 | `npm run seed` | Cria as tabelas e os clientes de demonstração |
 | `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
-| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
+| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias: avaliações por decisão, logins por faixa de rigor (normal, suspeito, alto, muito_alto, com os sinais de cada uma) e sinais que mais dispararam |
+| `npm run auditoria:alertas` | Alertas de login com falhas repetidas, por conta e por IP (padrão: 3 falhas em 15 min; `-- --minutos 60 --min 5` ajusta). Só lê, e-mails saem mascarados. Rodar com o administrador |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |

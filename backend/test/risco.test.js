@@ -162,6 +162,40 @@ test('IP com porta (App Service): auditoria e motor recebem o IP limpo', { skip:
   assert.equal(rows[0].ip, '200.9.23.5');
 });
 
+test('comportamento: so aceita t=<ms>;k=<teclas> bem formado', () => {
+  const { lerComportamento } = require('../src/comportamento');
+  const req = (v) => ({ get: (n) => (n === 'X-Comportamento' ? v : undefined) });
+  assert.deepEqual(lerComportamento(req('t=4200;k=31')), { tempoMs: 4200, teclas: 31 });
+  for (const ruim of [undefined, '', 't=1', 't=a;k=1', 't=-5;k=1', 't=1;k=1;x=2', 't=12345678;k=1', 't=1;k=123456', ' t=1;k=1']) {
+    assert.equal(lerComportamento(req(ruim)), null);
+  }
+});
+
+test('comportamento: preenchimento instantaneo pontua 5; digitacao normal e ausencia nao pontuam', { skip: pular }, async () => {
+  const rapido = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(rapido, { comportamento: { tempoMs: 300, teclas: 0 } }), deps());
+  assert.deepEqual(nomes(r), ['preenchimento_instantaneo']);
+  assert.equal(r.pontos, 5);
+  assert.equal(r.decisaoSombra, 'permitir', 'sozinho nunca pede codigo');
+  const lento = await comHistorico();
+  assert.equal((await motor.avaliar(ctxLogin(lento, { comportamento: { tempoMs: 6000, teclas: 25 } }), deps())).pontos, 0);
+  const sem = await comHistorico();
+  assert.equal((await motor.avaliar(ctxLogin(sem, { comportamento: null }), deps())).pontos, 0);
+});
+
+test('faixas do login: normal, suspeito, alto e muito alto', () => {
+  const { faixaDoLogin } = require('../src/risco/faixas');
+  const m = (...nomes) => nomes.map((sinal) => ({ sinal }));
+  assert.equal(faixaDoLogin([], 0), 'normal');
+  assert.equal(faixaDoLogin(m('dispositivo_novo'), 40), 'suspeito');
+  assert.equal(faixaDoLogin(m('preenchimento_instantaneo'), 5), 'suspeito');
+  assert.equal(faixaDoLogin(m('falhas_recentes'), 25), 'alto');
+  assert.equal(faixaDoLogin(m('viagem_impossivel'), 40), 'alto');
+  assert.equal(faixaDoLogin(m('dispositivo_novo', 'ip_faixa_nova'), 60), 'alto', 'aparelho novo em rede nova nao e muito alto');
+  assert.equal(faixaDoLogin(m('credential_stuffing'), 30), 'muito_alto');
+  assert.equal(faixaDoLogin([{ sinal: 'x', regraDura: true }], 0), 'muito_alto');
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();
