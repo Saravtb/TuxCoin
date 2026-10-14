@@ -83,10 +83,23 @@ Recomendação: começar pela prova de trabalho própria (custo zero, sem tercei
 - Sessão aberta por pulo tentando transferir, trocar senha ou mexer no MFA: exige step-up.
 - Resposta do servidor igual para dispositivo confiável e não confiável antes da senha certa.
 
-## Decisões que ainda dependem da Sara
+## Decisões
 
-1. Base de IPs para localização (GeoLite2 local ou provedor por API), ou deixar localização de fora por enquanto.
-2. Coletar fingerprint do navegador no front (afeta a política de privacidade).
-3. Desafio anti-robô: prova de trabalho própria ou Turnstile.
-4. Prazo máximo de confiança (proposta: 30 dias, com código completo a cada 14).
-5. Se vale mesmo construir o pulo (fase 3) ou parar nas fases 1 e 2, que já entregam a adaptação sem afrouxar nada.
+Tomadas em 13/10/2026:
+
+1. **Base de IPs: DB-IP City Lite**, arquivo local, sem consulta a serviço externo. Verificada com dados reais: traz país, cidade, latitude e longitude (IPv4 e IPv6), cerca de 127 MB. Só carrega com o SHA-256 aprovado em `GEO_DB_SHA256`. A MaxMind GeoLite2 ficou como alternativa (exige conta, chave e contrato com atualização obrigatória em até 30 dias).
+2. **Fingerprint do navegador: sim**, como sinal de peso moderado, nunca como identidade, com aviso de privacidade.
+3. **Anti-robô: prova de trabalho própria**, sem terceiro e sem custo. O Turnstile fica como evolução.
+4. **Contas sem MFA com risco alto: sessão restrita.**
+5. **Desenho:** as fases 1 e 2 (observação ampliada e rigor que só aperta) seguem. A fase 3 (pulo do código) continua condicionada às fases anteriores calibradas e à decisão abaixo.
+
+Andamento:
+
+- Fase 1, base de IPs: implementada (PR #45).
+- Fase 1, fingerprint e sinais de comportamento: a fazer.
+- Fase 2: a fazer.
+
+Ainda em aberto:
+
+1. Prazo máximo de confiança (proposta: 30 dias, com código completo a cada 14).
+2. Se vale construir o pulo do código (fase 3) ou parar nas fases 1 e 2, que já entregam a adaptação sem afrouxar nada.
