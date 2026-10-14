@@ -250,6 +250,9 @@ export interface MfaStatus {
   codigosRestantes: number;
 }
 
+export type TipoChavePix = "cpf" | "email" | "telefone" | "aleatoria";
+export interface ChavePix { id: number; tipo: TipoChavePix; exibicao: string; criadaEm: string }
+
 export type DadosPessoais = {
   cpf: string; dataNascimento: string; telefone: string; cep: string; logradouro: string; numero: string;
   complemento?: string; bairro: string; cidade: string; uf: string;
@@ -403,8 +406,13 @@ export const api = {
 
   getMe: () => request<Cliente>("/clientes/me"),
 
-  buscarCliente: (email: string) =>
-    request<{ nome: string; email: string }>(`/clientes/buscar?email=${encodeURIComponent(email)}`),
+  // Chaves Pix: o destinatario se acha so por chave (nunca por e-mail solto).
+  pixChaves: () => request<{ chaves: ChavePix[] }>("/pix/chaves"),
+  pixCriarChave: (tipo: TipoChavePix) =>
+    request<{ id: number; tipo: TipoChavePix }>("/pix/chaves", { method: "POST", body: JSON.stringify({ tipo }) }),
+  pixRemoverChave: (id: number) => request<{ mensagem: string }>(`/pix/chaves/${id}`, { method: "DELETE" }),
+  pixResolver: (tipo: TipoChavePix, chave: string) =>
+    request<{ nome: string }>(`/pix/resolver?tipo=${tipo}&chave=${encodeURIComponent(chave)}`),
 
   getTransacoes: (filtro: FiltroTransacoes = {}) => {
     const qs = new URLSearchParams();
@@ -422,11 +430,11 @@ export const api = {
   // chamada com a mesma chave (clique duplo, nova tentativa apos timeout)
   // nao transfere duas vezes. Quem chama deve reaproveitar a chave ao tentar
   // de novo a mesma transferencia.
-  transferir: (emailDestino: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
+  transferir: (tipoChave: TipoChavePix, chave: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
     request<{ comprovante_url_temporaria?: string }>("/transacoes/transferir", {
       method: "POST",
       headers: { "Idempotency-Key": chaveIdempotencia },
-      body: JSON.stringify({ emailDestino, valorCentavos }),
+      body: JSON.stringify({ tipoChave, chave, valorCentavos }),
     }),
 
   getComprovante: (id: number) =>

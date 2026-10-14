@@ -1,4 +1,5 @@
 const express = require('express');
+const pixChave = require('../pixChave');
 const { pool } = require('../db');
 const { exigirAutenticacao, assinarTokenMidia } = require('../auth');
 const { registrarAuditoria } = require('../auditoria');
@@ -187,9 +188,11 @@ const HTTP_POR_CODIGO = {
 // Gera o comprovante em PDF de forma sincrona, ja no retorno desta chamada.
 router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req, res) => {
   const { valorCentavos, descricao } = req.body || {};
-  const emailDestino = typeof (req.body || {}).emailDestino === 'string' ? req.body.emailDestino.trim().toLowerCase() : (req.body || {}).emailDestino;
-  if (typeof emailDestino !== 'string' || !emailDestino || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
-    return res.status(400).json({ erro: 'Informe emailDestino e valorCentavos (inteiro > 0).' });
+  // O destinatario se acha SO por chave Pix (tipoChave + chave), nunca por e-mail solto.
+  const { tipoChave, chave: chaveBruta } = req.body || {};
+  const chavePix = pixChave.TIPOS.includes(tipoChave) ? pixChave.normalizar(tipoChave, chaveBruta) : null;
+  if (!chavePix || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
+    return res.status(400).json({ erro: 'Informe tipoChave, chave e valorCentavos (inteiro > 0).' });
   }
   const desc = limparDescricao(descricao);
   if (!desc.ok) return res.status(400).json({ erro: 'Descricao invalida (texto de ate 140 caracteres).' });
@@ -201,12 +204,19 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
   let contaOrigem;
   let contaDestino;
   try {
-    const clientes = await pool.query(
-      `SELECT c.*, k.id AS conta_id FROM clientes c
-         JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
-        WHERE c.id = $1 OR c.email = $2`, [req.cliente.id, emailDestino]);
-    origem = clientes.rows.find((c) => c.id === req.cliente.id);
-    destino = clientes.rows.find((c) => c.email === emailDestino);
+    const hashChave = pixChave.hashar(tipoChave, chavePix);
+    const [o, d] = await Promise.all([
+      pool.query(
+        `SELECT c.*, k.id AS conta_id FROM clientes c
+           JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente' WHERE c.id = $1`, [req.cliente.id]),
+      pool.query(
+        `SELECT c.*, k.id AS conta_id FROM chaves_pix p
+           JOIN clientes c ON c.id = p.cliente_id
+           JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
+          WHERE p.valor_hash = $1`, [hashChave]),
+    ]);
+    origem = o.rows[0];
+    destino = d.rows[0];
   } catch (err) {
     console.error(err);
     return res.status(500).json({ erro: 'Erro ao processar transferencia.' });

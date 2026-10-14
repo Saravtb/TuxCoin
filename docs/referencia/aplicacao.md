@@ -193,14 +193,14 @@ Uma consequência: o motor de risco usa "senha trocada há menos de 24 horas" nu
 Telas `/transacoes` (transferir) e `/transferencias` (extrato).
 
 **No front:**
-1. A pessoa digita o e-mail do destinatário. `GET /api/clientes/buscar?email=` devolve nome e e-mail (404 se não existir, 400 se for o próprio e-mail).
+1. A pessoa escolhe o tipo da chave (CPF, e-mail, celular ou aleatória) e digita a chave. `GET /api/pix/resolver?tipo=&chave=` devolve **só o nome** (404 se não existir, 400 se for a própria chave). Não existe mais busca por e-mail solto.
 2. Informa o valor e confirma.
 3. O front gera uma chave de idempotência (`crypto.randomUUID()`) e a mantém enquanto for a mesma intenção (mesmo destino e mesmo valor). Clique duplo ou nova tentativa depois de um tempo esgotado reaproveitam a chave.
 4. Chama `POST /api/transacoes/transferir` com o cabeçalho `Idempotency-Key`.
 
 **No servidor** (`backend/src/routes/transacoes.js` e `backend/src/ledger/moverSaldo.js`):
-1. Valida o corpo: `emailDestino` (normalizado) e `valorCentavos` inteiro maior que zero. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
-2. Busca origem e destino. Destino inexistente: `404`. Transferir para si mesmo: `400`.
+1. Valida o corpo: `tipoChave` (`cpf`, `email`, `telefone` ou `aleatoria`), `chave` (normalizada) e `valorCentavos` inteiro maior que zero. O corpo antigo com `emailDestino` responde `400`. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
+2. Busca origem e, pelo HMAC da chave em `chaves_pix`, o destino. Chave inexistente ou de conta encerrada: `404`. Transferir para si mesmo: `400`.
 3. `moverSaldo` valida o valor (teto de R$ 5.000,00 por operação), o tipo e a chave de idempotência. Consulta o motor de risco. Abre **uma transação**, registra a operação (a idempotência é resolvida pelo índice único do banco, mesmo com pedidos simultâneos) e trava as duas contas em **ordem de id**, o que evita deadlock em transferências cruzadas.
 4. Confere o dono da conta de origem, o saldo e o limite diário (R$ 10.000,00 por dia, no fuso de São Paulo, somando transferências e pagamentos de QR).
 5. Grava os dois lançamentos (débito e crédito), atualiza os dois saldos e, **na mesma transação**, as duas linhas do extrato (`transferencia_enviada` e `transferencia_recebida`).
@@ -262,6 +262,18 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
+
+### 4.22 Chaves Pix
+
+- **O que é:** a pessoa escolhe quais chaves cadastrar, uma de cada tipo no máximo: **CPF**, **e-mail**, **celular** e **aleatória** (UUID gerado pelo servidor). CPF e celular saem dos dados do cadastro (4.21); a conta precisa tê-los preenchido. Nenhuma chave é obrigatória: sem chave a pessoa envia mas não recebe.
+- **Implementação:** `backend/src/routes/pix.js`, `backend/src/pixChave.js` e migração 016 (`chaves_pix`). Cartão **Chaves Pix** em Configurações (`ChavesPixCard`).
+- **Rotas (`/api/pix`):** `GET /chaves` (as minhas, com CPF e celular mascarados), `POST /chaves { tipo }`, `DELETE /chaves/:id` e `GET /resolver?tipo=&chave=` (devolve só `{ nome }`). Transferir usa `{ tipoChave, chave, valorCentavos }`.
+- **Como a chave fica no banco:** só o HMAC (`valor_hash`, chave derivada da versão mais baixa da chave do CPF, rótulo próprio, então o hash da chave Pix nunca é igual ao `cpf_hash`). Para a chave aleatória o valor também fica em claro (`valor_aleatoria`), para o dono copiar. O CPF e o celular nunca ficam em claro nesta tabela.
+- **Regras:** a chave é normalizada antes do hash (CPF só com dígitos, e-mail minúsculo, celular com 11 dígitos, aceita `+55`). O mesmo valor não vale em duas contas; se o celular já é chave de outra conta, a resposta é genérica (`CHAVE_INDISPONIVEL`) e não diz de quem é.
+- **Ciclo de vida:** trocar o e-mail da conta apaga a chave de e-mail antiga (a pessoa cadastra de novo); encerrar a conta e `conta:remover` apagam todas as chaves e liberam os valores.
+- **Defesa contra varredura:** `resolver` tem limite de 20 consultas por 10 minutos por conta (conta toda chamada), e quem consulta só vê o nome. Auditoria: `pix_chave_criada`, `pix_chave_removida`, `pix_chave_recusada`.
+- **Falha fechado:** sem a chave do CPF (`DADOS_CPF_CHAVE_V1`) em produção, `resolver` e `POST /chaves` respondem 503.
+- **Mudança de comportamento:** a tela "Recentes" da transferência saiu (ela dependia do e-mail do destinatário no extrato). O extrato ainda devolve `email_destino` por compatibilidade.
 
 ### 4.21 Dados pessoais no cadastro (CPF, nascimento, celular, endereço)
 
@@ -435,11 +447,10 @@ Erros: `400 CONFIRMACAO_INVALIDA`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, 
 
 | Método e caminho | Sessão | CSRF | Limite | Corpo | Resposta |
 | --- | --- | --- | --- | --- | --- |
-| `GET /buscar?email=` | sim | não | nenhum | nenhum | `200` `{ nome, email }` |
 | `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria }` |
 | `POST /me/avatar` | sim | sim | 10 por 15 min por cliente | `multipart`, campo `avatar` | `200` `{ avatar_url_temporaria }` |
 
-Erros: `/buscar` responde `400` sem e-mail, `404` cliente não encontrado e `400` se o e-mail for o do próprio cliente. `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
+Erros: `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
 
 Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em `/me` e `valor_centavos` e `saldo_apos_centavos` no extrato chegam como **string** no JSON. O front converte ao formatar. Já as respostas de `POST /transferir` trazem número.
 
@@ -452,7 +463,7 @@ Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em
 | `GET /:id/comprovante` | sim | não | nenhum | nenhum | `200` `{ url }` |
 | `POST /transferir` | sim | sim | 30 por 15 min por cliente | corpo e cabeçalho abaixo | `201`, ou `200` se repetida |
 
-Corpo de `POST /transferir`: `emailDestino` (texto), `valorCentavos` (inteiro maior que zero) e `descricao` (opcional, até 140 caracteres). Cabeçalho obrigatório: `Idempotency-Key`, de 8 a 80 caracteres entre letras, números, `_` e `-`.
+Corpo de `POST /transferir`: `tipoChave` e `chave` (texto), `valorCentavos` (inteiro maior que zero) e `descricao` (opcional, até 140 caracteres). Cabeçalho obrigatório: `Idempotency-Key`, de 8 a 80 caracteres entre letras, números, `_` e `-`.
 
 Resposta `201`: `{ saldo_centavos, transacaoId, comprovante_url_temporaria }`. Resposta `200` de uma tentativa repetida: os mesmos campos mais `repetida: true`.
 
@@ -496,6 +507,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 
 | Tabela | Origem | Para que serve |
 | --- | --- | --- |
+| `chaves_pix` | 016 | Chaves Pix: `cliente_id`, `tipo` (cpf, email, telefone, aleatoria), `valor_hash` único e `valor_aleatoria` (só para a aleatória). Uma por tipo e cliente. O app tem SELECT, INSERT e DELETE |
 | `clientes` | schema | Id, nome, e-mail único (minúsculo), `senha_hash` (bcrypt), `avatar_url`, `aceite_termos_em` (006) e `saldo_centavos`, hoje um **espelho somente de leitura** mantido por gatilho |
 | `transacoes` | schema, 004 | Extrato por cliente: tipo, valor, saldo após, descrição, caminho do comprovante e `operacao_id` ligando ao livro-razão |
 | `logs_auditoria` | schema | Auditoria de ações (ver seção 4.13) |
@@ -543,7 +555,7 @@ As camadas abaixo se somam. Os números WB-xx apontam para `docs/seguranca/ponto
 - **Acesso curto e sessão revogável:** o token de acesso dura 10 minutos, mas cada requisição confere a sessão no banco. Encerrar uma sessão vale na hora.
 - **Refresh rotativo de uso único**, com detecção de reuso (seção 4.4).
 - **Fixação do algoritmo** do JWT (HS256) com emissor e audiência conferidos (WB-05). Tokens de sessão e de mídia usam chaves derivadas diferentes (WB-04).
-- **Enumeração de usuários:** hash falso no login (WB-06), resposta igual e piso de tempo no cadastro (WB-30). Continua aberta a enumeração por `GET /clientes/buscar` e `POST /transferir` (WB-07).
+- **Enumeração de usuários:** hash falso no login (WB-06), resposta igual e piso de tempo no cadastro (WB-30). A busca por e-mail (`GET /clientes/buscar`) foi removida: o destinatário se acha por chave Pix (seção 4.22), com limite de 20 consultas por 10 min por conta; a enumeração por e-mail previsível deixou de existir, e sobra tentar adivinhar CPF ou celular (WB-07).
 
 ### 7.2 Requisições
 
@@ -622,10 +634,10 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | `/esqueci-senha` | Esqueci minha senha | Dois passos: e-mail; código do e-mail, nova senha e (só se o servidor pedir) código do autenticador | `POST /recuperar-senha`, `/recuperar-senha/concluir` |
 | `/cadastro` | Cadastro | Três passos: e-mail e termos, código e dados, confirmação. Mostra o aviso de modo demonstração | `POST /cadastro`, `/cadastro/reenviar`, `/cadastro/concluir` |
 | `/dashboard` | Início | Saldo (com ocultar), transferências de hoje, atalhos, 5 últimas transações | `GET /clientes/me`, `GET /transacoes` |
-| `/transacoes` | Transferir | Busca o destinatário pelo e-mail, valor, confirmação, comprovante. Lista as transferências enviadas | `GET /clientes/buscar`, `POST /transacoes/transferir`, `GET /transacoes` |
+| `/transacoes` | Transferir | Escolhe o tipo da chave e a digita, mostra o nome, valor, confirmação, comprovante | `GET /pix/resolver`, `POST /transacoes/transferir` |
 | `/transferencias` | Extrato | Lista com filtro de tipo e período (7, 30, 90 dias ou tudo), paginação, totais e download do comprovante | `GET /transacoes`, `GET /transacoes/resumo`, `GET /transacoes/:id/comprovante` |
 | `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
-| `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
+| `/configuracoes` | Configurações | Perfil e avatar, e-mail, chaves Pix, troca de senha, dispositivos conectados, encerrar conta | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
 
 **IP do cliente:** o App Service entrega o `X-Forwarded-For` como `ip:porta`. O servidor normaliza `req.ip` uma vez, logo depois de `trust proxy` (`backend/src/ip.js`), tirando a porta e o prefixo `::ffff:`. Antes disso a consulta de geolocalização falhava (`geo_pais` nulo) e os sinais de falhas por IP (`sucesso_apos_falhas_ip`, `credential_stuffing`) comparavam `ip:porta` com a porta de outra conexão e quase nunca casavam.
 

@@ -70,4 +70,14 @@ function hashar(cpf) {
   return crypto.createHmac('sha256', k).update(cpf).digest('hex');
 }
 
-module.exports = { disponivel, cifrar, decifrar, hashar };
+// Hash das chaves Pix (cpf, email, telefone, aleatoria), com rotulo proprio:
+// o hash de uma chave Pix nunca e igual ao cpf_hash, mesmo para o mesmo CPF.
+function hasharChavePix(tipo, valor) {
+  const chaves = carregarChaves();
+  if (!chaves.size) throw new Error('CPF_SEM_CHAVE');
+  const base = chaves.get(Math.min(...chaves.keys()));
+  const k = crypto.createHmac('sha256', base).update('tuxcoin:pix:hash').digest();
+  return crypto.createHmac('sha256', k).update(`${tipo}:${valor}`).digest('hex');
+}
+
+module.exports = { disponivel, cifrar, decifrar, hashar, hasharChavePix };

@@ -22,7 +22,7 @@ class ErroEncerramento extends Error {
 }
 
 // Tabelas que o app pode apagar por completo.
-const APAGAR = ['troca_dispositivo', 'redefinicoes_senha', 'trocas_email', 'mfa_stepup',
+const APAGAR = ['troca_dispositivo', 'redefinicoes_senha', 'trocas_email', 'chaves_pix', 'mfa_stepup',
   'mfa_codigos_recuperacao', 'mfa_desafios', 'mfa_totp'];
 
 // Devolve { emailAntigo } (para o aviso). Lanca ErroEncerramento.

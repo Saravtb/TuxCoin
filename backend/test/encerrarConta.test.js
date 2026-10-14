@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
+const { chaveEmail } = require('./helpers/pix');
 const bcrypt = require('bcryptjs');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
@@ -25,6 +26,7 @@ async function novoCliente() {
     [email, await bcrypt.hash(SENHA, 4)]);
   const { rows: [k] } = await admin.query(
     `INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente') RETURNING id`, [c.id]);
+  await chaveEmail(admin, c.id, email);
   return { id: c.id, email, conta: Number(k.id) };
 }
 const mover = (origem, destino, valor, tipo) => L.moverSaldo(
@@ -183,9 +185,11 @@ test('conta encerrada nao recebe transferencia, nem pelo ledger nem pela rota', 
 
   const remetente = await clienteComMfa({ saldo: 3000 });
   const anonimo = (await cliente(c.id)).email;
+  // Mesmo que sobrasse uma chave Pix do endereco antigo, a rota recusa conta encerrada.
+  await chaveEmail(admin, c.id, c.email);
   for (const destino of [c.email, anonimo]) {
     const r = await remetente.nav.req('POST', '/api/transacoes/transferir', {
-      corpo: { emailDestino: destino, valorCentavos: 100 }, headers: { 'Idempotency-Key': crypto.randomUUID() },
+      corpo: { tipoChave: 'email', chave: destino, valorCentavos: 100 }, headers: { 'Idempotency-Key': crypto.randomUUID() },
     });
     assert.equal(r.status, 404, `${destino}: ${JSON.stringify(r.json)}`);
   }

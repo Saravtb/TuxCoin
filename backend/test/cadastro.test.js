@@ -135,7 +135,7 @@ test('sem modo demo e sem provedor de e-mail, o cadastro fica fechado (503)', { 
   } finally { process.env.NODE_ENV = antes; }
 });
 
-test('login e busca aceitam e-mail com maiusculas', { skip: pular }, async () => {
+test('login e consulta de chave Pix aceitam e-mail com maiusculas', { skip: pular }, async () => {
   const email = novoEmail();
   const r = await pedir(email);
   await concluir({ email, codigo: r.json.codigoDemo });
@@ -144,8 +144,9 @@ test('login e busca aceitam e-mail com maiusculas', { skip: pular }, async () =>
   await admin.query('UPDATE clientes SET mfa_obrigatorio = false WHERE email = $1', [email]);
   const n = new Navegador();
   assert.equal((await n.login(`  ${email.toUpperCase()} `, SENHA)).status, 200);
-  // Buscar a si mesmo da 400 (e nao 404): prova que achou a conta com o e-mail em maiusculas.
-  assert.equal((await n.req('GET', `/api/clientes/buscar?email=${encodeURIComponent(email.toUpperCase())}`)).status, 400);
+  // Consultar a propria chave da 400 (e nao 404): prova que achou a conta com o e-mail em maiusculas.
+  assert.equal((await n.req('POST', '/api/pix/chaves', { corpo: { tipo: 'email' } })).status, 201);
+  assert.equal((await n.req('GET', `/api/pix/resolver?tipo=email&chave=${encodeURIComponent(email.toUpperCase())}`)).status, 400);
 });
 
 test('piso de tempo: e-mail novo e e-mail existente demoram pelo menos 140 ms (WB-30)', { skip: pular }, async () => {

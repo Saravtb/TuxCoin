@@ -580,3 +580,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Achado:** `npm run conta:remover` não limpava as colunas novas (CPF cifrado, hash, nascimento, celular, endereço). A conta removida ficaria com os dados e o CPF preso. O encerramento pelo app já limpava.
 - **Feito:** o script agora apaga esses campos e desliga as marcas de MFA e dados obrigatórios. 1 teste novo (falha sem a correção). Suíte: 281, 280 passam, 1 pulado.
+
+### Chaves Pix (14/10/2026)
+
+- **Pedido (Sara):** o Pix com chave que a própria pessoa escolhe. Decisões dela: tipos CPF, e-mail, celular e aleatória; transferência **só por chave**; nenhuma chave obrigatória.
+- **Feito:** tabela `chaves_pix` (migração 016, só o HMAC da chave no banco), cartão **Chaves Pix** em Configurações (uma de cada tipo, remover, copiar a aleatória), consulta `GET /api/pix/resolver` que devolve só o nome (20 por 10 min por conta) e transferência por `tipoChave` + `chave`. A busca por e-mail (`/api/clientes/buscar`) e o campo `emailDestino` foram removidos, o que fecha o ponto 3 de melhorias-futuras e boa parte do WB-07. Trocar o e-mail apaga a chave de e-mail; encerrar a conta e `conta:remover` apagam todas.
+- **Mudança visível:** a tela "Recentes" da transferência saiu (dependia do e-mail do destinatário). Quem quiser pode voltar com um recurso novo depois.
+- **Testes:** 11 novos e 5 arquivos ajustados. Três falhas provocadas (resolver vazando e-mail, troca de e-mail sem apagar a chave, encerramento sem apagar as chaves) foram pegas. Suíte: 295, 294 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** a chave do CPF precisa existir (já criada), mesclar, deploy e `npm run migrar` (016). **Ninguém tem chave no começo:** antes de testar transferência, cada pessoa cadastra ao menos uma em Configurações > Chaves Pix. Avisar o time do pentest: o contrato de `POST /transacoes/transferir` mudou.
