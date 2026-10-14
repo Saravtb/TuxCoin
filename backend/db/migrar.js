@@ -8,16 +8,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Client } = require('pg');
+const { configurarSsl } = require('../src/dbSsl');
 
 const DIR = path.join(__dirname, 'migrations');
 
 function configCliente() {
   const url = process.env.DATABASE_ADMIN_URL || process.env.DATABASE_URL;
   if (!url) throw new Error('Defina DATABASE_ADMIN_URL (ou DATABASE_URL).');
-  return {
-    connectionString: url,
-    ssl: url.includes('sslmode=require') ? { rejectUnauthorized: false } : false,
-  };
+  return configurarSsl(url);
 }
 
 async function migrar(cliente) {

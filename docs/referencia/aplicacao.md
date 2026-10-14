@@ -508,7 +508,8 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | Variável | Obrigatória | Efeito |
 | --- | --- | --- |
 | `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões. Em produção vem do segredo `app-jwt-secret` do Key Vault |
-| `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` na string liga o SSL |
+| `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` (ou `verify-ca`, `verify-full`) liga o TLS **com verificação do certificado** (`src/dbSsl.js`, WB-22). `sslmode=no-verify` é a escolha explícita de não verificar |
+| `DB_SSL_CA_FILE` | não | Caminho de um arquivo PEM com a(s) CA(s) de confiança do Postgres, para quando a raiz do servidor não estiver no repositório de certificados do Node. Hoje não é necessária |
 | `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`. Se ausente, os scripts usam `DATABASE_URL` |
 | `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
 | `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
@@ -614,7 +615,6 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 - **Credenciais fracas no seed** (WB-01).
 - **Link de mídia é um bearer na URL** por 15 minutos (WB-13).
 - **Gatilho de append-only da auditoria fora do repositório** (WB-17).
-- **TLS do Postgres** com `rejectUnauthorized: false` no `Pool`, e o aviso do `pg` sobre `sslmode=require` (WB-22).
 - **CPF, QR, aplicação, cofrinho** previstos no roadmap e ainda sem rotas.
 - **Pedidos de cadastro vencidos** sem rotina de purga.
 - **Reconciliação do livro-razão** só nos testes, ainda não periódica.
