@@ -229,14 +229,32 @@ test('falhas recentes, sucesso apos falhas do IP e credential stuffing', { skip:
   for (let i = 0; i < 2; i += 1) await falha(c.id, ipAtacante, c.email);
   const r1 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
   assert.ok(r1.motivos.includes('falhas_recentes'));
-  assert.ok(!r1.motivos.includes('sucesso_apos_falhas_ip'), 'so 2 do IP');
+  assert.ok(!r1.motivos.includes('sucesso_apos_falhas_ip'), 'as proprias senhas erradas nao contam duas vezes');
+  assert.deepEqual(nomes(r1), ['falhas_recentes', 'ip_faixa_nova'], 'so 25 das falhas, mais os 20 da rede nova');
+  await falha(c.id, ipAtacante, c.email); // 3 erros da propria conta: continua so em falhas_recentes
+  assert.ok(!(await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
   await falha(null, ipAtacante, 'outro1@x.test');
+  await falha(null, ipAtacante, 'outro2@x.test');
+  assert.ok(!(await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps())).motivos.includes('sucesso_apos_falhas_ip'), 'so 2 de outras contas');
+  await falha(null, ipAtacante, 'outro3@x.test');
   const r2 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
-  assert.ok(r2.motivos.includes('sucesso_apos_falhas_ip'));
-  assert.ok(!r2.motivos.includes('credential_stuffing'), 'so 3 e-mails distintos');
-  for (const e of ['a', 'b', 'c']) await falha(null, ipAtacante, `${e}@x.test`);
+  assert.ok(r2.motivos.includes('sucesso_apos_falhas_ip'), '3 falhas contra outras contas');
+  assert.ok(!r2.motivos.includes('credential_stuffing'), 'so 4 e-mails distintos');
+  await falha(null, ipAtacante, 'a@x.test');
   const r3 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
   assert.ok(r3.motivos.includes('credential_stuffing'));
+});
+
+test('falhas contra outra conta do mesmo IP contam; as da propria conta nao somam no sinal por IP', { skip: pular }, async () => {
+  const a = await comHistorico(); const b = await comHistorico();
+  const ip = `45.8.${Math.floor(Math.random() * 200) + 1}.9`;
+  for (let i = 0; i < 3; i += 1) {
+    await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou',$2,$3)`,
+      [a.id, JSON.stringify({ email: a.email }), ip]);
+  }
+  // As 3 falhas sao da conta A. Para B (quem entra agora) sao falhas de OUTRA conta no mesmo IP.
+  assert.ok((await motor.avaliar(ctxLogin(b, { ip }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
+  assert.ok(!(await motor.avaliar(ctxLogin(a, { ip }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
 });
 
 test('viagem impossivel: Sao Paulo e depois Toquio 10 minutos depois', { skip: pular }, async () => {

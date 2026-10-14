@@ -101,7 +101,7 @@ Andamento:
 - Fase 1, sinais de comportamento: implementado (`preenchimento_instantaneo`, 5 pontos; sinal muito fraco, só em observação).
 - Fase 1, relatório por faixa: implementado (`npm run risco:relatorio` mostra normal, suspeito, alto e muito_alto).
 - Fase 1, correção do IP com porta (PR #51): `geo_pais` e os sinais de falhas por IP passaram a funcionar em produção.
-- Fase 1, calibração: pendente a decisão sobre a contagem dupla das falhas (ver `motor-risco.md`). Depois dela, a fase 1 está completa.
+- Fase 1, calibração: feita em 14/10/2026 (o sinal por IP conta só falhas contra outras contas; ver `motor-risco.md`). **A fase 1 está completa.**
 - Fase 2: a fazer.
 
 Ainda em aberto:

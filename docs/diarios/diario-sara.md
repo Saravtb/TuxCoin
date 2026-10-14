@@ -437,3 +437,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **No ar:** PRs #48 (fingerprint), #49 (país novo), #51 (IP sem porta) e #52 (comportamento e faixas), mais o #53 do Giovanni (deploy por OIDC). O relatório por faixa já roda em produção.
 - **Docs conferidos:** roadmap (geolocalização e fingerprint), janela de deploy (OIDC) e WB-24 atualizados.
 - **Pendências para amanhã:** decisão sobre a contagem dupla das falhas por IP, remover `CADASTRO_DEMO`, confirmar com o Giovanni o desligamento da Basic Auth, PR #39 e #43 aguardando a Laura, e a fase 2 (rigor que só aperta).
+
+### Contagem dupla das falhas de senha (14/10/2026)
+
+- **Decisão (Sara):** o sinal por IP (`sucesso_apos_falhas_ip`) passa a contar só falhas contra outras contas. As senhas erradas da própria conta pontuam uma vez, em `falhas_recentes`.
+- **Efeito:** três erros de digitação seguidos de acerto somam 25 pontos, não 55 (nem 95 em aparelho novo). Quem tenta adivinhar uma conta só soma 25, coberto pelo limite de 10 falhas, pelo segundo fator e pelo `credential_stuffing`.
+- **Feito:** consulta do sinal com `cliente_id IS DISTINCT FROM` a conta que está entrando; teste do caso próprio contra outra conta. 194 testes. Sem migração e sem variável.
+- **Fase 1 completa.** Próxima: fase 2 (rigor que só aperta).
