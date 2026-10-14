@@ -8,6 +8,7 @@ import { SenhaCard } from "@/components/SenhaCard";
 import { EmailCard } from "@/components/EmailCard";
 import { EncerrarContaCard } from "@/components/EncerrarContaCard";
 import { MfaCard } from "@/components/MfaCard";
+import { ChavesPixCard } from "@/components/ChavesPixCard";
 
 export default function ConfiguracoesPage() {
   const { cliente, recarregar } = useCliente();
@@ -27,6 +28,7 @@ export default function ConfiguracoesPage() {
 
       <ProfileCard cliente={cliente} onAvatarAtualizado={recarregar} />
       <EmailCard emailAtual={cliente.email} onTrocado={recarregar} />
+      <ChavesPixCard />
       <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
       <MfaCard />
       <DispositivosCard key={versao} />

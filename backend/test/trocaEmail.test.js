@@ -84,6 +84,11 @@ test('fluxo completo: codigo no novo e-mail, troca, outras sessoes caem, antigo 
   outra.csrf = l2.json.csrfToken;
   assert.equal((await outra.req('GET', '/api/clientes/me')).status, 200);
 
+  // Chaves Pix: a de e-mail e do endereco antigo e some na troca; as outras ficam.
+  const hashes = require('../src/pixChave');
+  const tem = async (tipo) => (await admin.query('SELECT 1 FROM chaves_pix WHERE cliente_id = $1 AND tipo = $2', [c.id, tipo])).rowCount;
+  await admin.query('INSERT INTO chaves_pix (cliente_id, tipo, valor_hash) VALUES ($1, \'email\', $2), ($1, \'aleatoria\', $3)',
+    [c.id, hashes.hashar('email', c.email), hashes.hashar('aleatoria', crypto.randomUUID())]);
   const novo = emailNovo();
   const r = await pedir(c, novo.toUpperCase());
   assert.equal(r.status, 202, JSON.stringify(r.json));
@@ -95,6 +100,8 @@ test('fluxo completo: codigo no novo e-mail, troca, outras sessoes caem, antigo 
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.equal(ok.json.email, novo);
   assert.equal(await emailDe(c.id), novo);
+  assert.equal(await tem('email'), 0, 'a chave Pix de e-mail antiga saiu');
+  assert.equal(await tem('aleatoria'), 1, 'as outras chaves ficam');
   assert.equal(await pendente(c.id), undefined, 'o pedido e consumido');
 
   assert.equal((await c.nav.req('GET', '/api/clientes/me')).json.email, novo, 'esta sessao continua aberta');

@@ -19,7 +19,7 @@ tempo com um item de produto.
    `backend/src/senha.js` (já usada na troca de senha), confirmação de senha e
    validação de formato de email no formulário, e um checkbox simples de consentimento (exercício de
    LGPD, não precisa ser jurídico de verdade).
-3. **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
+3. ~~**Chave PIX opaca**~~ **Feito em 14/10/2026** (migração 016, seção 4.22 de `aplicacao.md`): a pessoa escolhe CPF, e-mail, celular ou chave aleatória; a busca por e-mail foi removida e a consulta tem limite próprio. Texto original: **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
    destinatário por email (hoje previsível, `nome@tuxcoin.test`) na rota
    `GET /api/clientes/buscar` — mais rate limit nessa rota especificamente
    (hoje não tem, diferente de login/transferência).

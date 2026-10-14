@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
+const { chaveEmail } = require('./helpers/pix');
 const bcrypt = require('bcryptjs');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
@@ -29,6 +30,7 @@ async function novoCliente(saldo = 0) {
     await L.moverSaldo({ origemContaId: tesouraria, destinoContaId: Number(k.id), valorCentavos: saldo, tipo: 'saldo_inicial' },
       { pool: appPool, interno: true, auditoria: async () => {} });
   }
+  await chaveEmail(admin, c.id, email);
   return { id: c.id, email, conta: Number(k.id) };
 }
 const saldoDe = async (conta) => Number((await admin.query('SELECT saldo_centavos FROM contas WHERE id=$1', [conta])).rows[0].saldo_centavos);
@@ -278,7 +280,7 @@ test('sem a tabela do step-up (deploy antes da migracao) fecha em vez de liberar
 
 const stubPedirStepUp = () => { risco.avaliar = async () => ({ decisao: 'stepup', motivos: ['teste'], pontos: 40, modo: 'imposicao' }); };
 const transferir = (nav, para, chave, headers = {}, valor = 1000) => nav.req('POST', '/api/transacoes/transferir', {
-  corpo: { emailDestino: para.email, valorCentavos: valor }, headers: { 'Idempotency-Key': chave, ...headers } });
+  corpo: { tipoChave: 'email', chave: para.email, valorCentavos: valor }, headers: { 'Idempotency-Key': chave, ...headers } });
 
 test('transferencia com MFA: o motor pede confirmacao, o token libera uma vez e o dinheiro anda uma vez', { skip: pular }, async () => {
   const a = await clienteComMfa(50000); const b = await novoCliente();

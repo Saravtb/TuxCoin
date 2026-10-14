@@ -8,25 +8,8 @@ const { upload, limitarUploadsAvatar, validarEReencodarImagem } = require('../av
 
 const router = express.Router();
 
-// Busca cliente por email para pre-visualizacao antes de transferir.
-// Retorna apenas nome e email (sem saldo ou dados sensiveis).
-router.get('/buscar', exigirAutenticacao, async (req, res) => {
-  const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
-  if (!email) return res.status(400).json({ erro: 'Informe o email.' });
-  try {
-    const { rows } = await pool.query(
-      'SELECT nome, email FROM clientes WHERE email = $1',
-      [email]
-    );
-    if (!rows[0]) return res.status(404).json({ erro: 'Cliente não encontrado.' });
-    if (rows[0].email === req.cliente.email)
-      return res.status(400).json({ erro: 'Você não pode transferir para si mesmo.' });
-    res.json(rows[0]);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ erro: 'Erro ao buscar cliente.' });
-  }
-});
+// A busca de cliente por e-mail foi removida: o destinatario agora se acha
+// por chave Pix (GET /api/pix/resolver).
 
 // Retorna somente os dados do cliente autenticado - nunca uma lista geral,
 // para nao vazar dados de outros clientes.

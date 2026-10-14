@@ -128,6 +128,8 @@ router.post('/confirmar', limitarSensiveis, exigirProvedor, exigirMfaAtivo, asyn
     await c.query('DELETE FROM trocas_email WHERE cliente_id = $1', [clienteId]);
     try {
       await c.query('UPDATE clientes SET email = $2 WHERE id = $1', [clienteId, novo]);
+      // A chave Pix de e-mail e do endereco antigo: sai junto, a pessoa cadastra de novo.
+      await c.query("DELETE FROM chaves_pix WHERE cliente_id = $1 AND tipo = 'email'", [clienteId]);
     } catch (err) {
       if (err.code === '23505') {
         // Alguem ficou com o endereco entre o pedido e a confirmacao.

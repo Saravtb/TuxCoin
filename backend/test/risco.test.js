@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
+const { chaveEmail } = require('./helpers/pix');
 const bcrypt = require('bcryptjs');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
@@ -29,6 +30,7 @@ async function cliente(saldo = 0) {
     await L.moverSaldo({ origemContaId: tesouraria, destinoContaId: Number(k.id), valorCentavos: Math.min(resta, 500000), tipo: 'saldo_inicial' },
       { pool: appPool, interno: true, auditoria: semAuditoria });
   }
+  await chaveEmail(admin, c.id, email);
   return { id: c.id, email, conta: Number(k.id) };
 }
 
@@ -418,7 +420,7 @@ test('integracao HTTP: login e transferencia geram eventos; negacao nao vaza pon
   assert.equal(ev1.length, 1); assert.equal(ev1[0].momento, 'login'); assert.equal(ev1[0].pontos, 0);
 
   const k = () => ({ 'Idempotency-Key': crypto.randomBytes(12).toString('hex') });
-  const ok = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 1000 }, headers: k() });
+  const ok = await nav.req('POST', '/api/transacoes/transferir', { corpo: { tipoChave: 'email', chave: b.email, valorCentavos: 1000 }, headers: k() });
   assert.equal(ok.status, 201);
   const ev2 = await eventos(a.id);
   assert.equal(ev2.at(-1).momento, 'acao'); assert.equal(ev2.at(-1).acao, 'transferencia');
@@ -427,7 +429,7 @@ test('integracao HTTP: login e transferencia geram eventos; negacao nao vaza pon
   // Regra dura em imposicao: senha trocada ha pouco + valor alto.
   process.env.RISCO_MODO = 'imposicao';
   await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'troca_senha','{}','1.1.1.1')`, [a.id]);
-  const neg = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 200000 }, headers: k() });
+  const neg = await nav.req('POST', '/api/transacoes/transferir', { corpo: { tipoChave: 'email', chave: b.email, valorCentavos: 200000 }, headers: k() });
   assert.equal(neg.status, 403);
   assert.deepEqual(neg.json, { erro: 'Operacao nao autorizada.' });
 });
