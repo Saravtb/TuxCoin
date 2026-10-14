@@ -549,3 +549,12 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `npm run dispositivos:liberar -- <email> | --mfa-pendente [--confirmar]` (`db/liberarDispositivos.js`). Revoga os dispositivos ativos, encerra as sessões deles e grava `dispositivos_liberados_por_admin`. `--mfa-pendente` pega só quem exige MFA e ainda não o ativou. Simulação por padrão. Substitui o `UPDATE` manual da seção 10.4. 6 testes novos.
 - **Efeito:** no próximo login a pessoa entra como dispositivo novo, que é registrado normalmente, e cai no fluxo de ativar o MFA. O motor de risco vê "dispositivo novo" nesse acesso (login ainda em observação).
 - **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
+
+### Encerrar a conta (14/10/2026)
+
+- **Pedido (Sara):** faltava uma opção para apagar a conta. Decisões dela: exigir saldo zero e encerrar na hora, com confirmação forte.
+- **Feito:** cartão **Encerrar conta** em Configurações e `POST /api/conta/encerrar`. Só com MFA ativo; pede senha, código do autenticador e a palavra ENCERRAR. Como o livro-razão e a auditoria são imutáveis, o cliente é **anonimizado** (nome, e-mail aleatório `.invalid`, senha inutilizada), o acesso é apagado ou esvaziado (dispositivos, sessões, MFA, notificações) e o histórico financeiro fica sem identificar ninguém. O e-mail original fica livre para novo cadastro. Conta encerrada não recebe transferência (barreira no livro-razão, depois de travar as contas). Aviso por e-mail ao endereço da conta.
+- **Testes:** 7 novos (anonimização e histórico preservado, saldo, operação pendente, sem MFA, palavra/senha/step-up e a palavra errada não gasta o código, transferência para conta encerrada, duas execuções simultâneas). Duas falhas provocadas (sem checar saldo; ledger aceitando crédito) foram pegas. Suíte: 263, 262 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
+- **Limites conhecidos:** o arquivo do avatar no armazenamento fica (falta função de apagar blob; o PR #67 do Luiz mexe nessa área, então fica para depois dele). Eventos de risco só saem pela retenção de 90 dias.
+- **Cuidado ao testar em produção:** é irreversível. Teste com uma conta descartável criada pelo cadastro, nunca com uma conta que o time precisa.

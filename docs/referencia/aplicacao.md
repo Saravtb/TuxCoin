@@ -263,6 +263,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
+### 4.20 Encerrar a conta
+
+Implementado em `backend/src/contaEncerramento.js` e `backend/src/routes/encerrarConta.js` (sem migração) e no cartão **Encerrar conta** de Configurações (`EncerrarContaCard`). É o direito de eliminação da LGPD aplicado a um livro-razão imutável: a conta **não some, o cliente é anonimizado**.
+
+- **Quem pode e como:** só com **MFA ativo**. `POST /api/conta/encerrar` com `{ senha, confirmacao: "ENCERRAR" }` e o step-up da ação `encerrar_conta` (a janela do autenticador abre sozinha). A palavra é conferida **antes** de gastar o código do autenticador.
+- **Pré-condições (409):** todas as contas do cliente com **saldo zero** (`SALDO_NAO_ZERO`, com `saldoCentavos`) e nenhuma operação pendente (`OPERACAO_PENDENTE`). Tudo numa transação, com as contas travadas, para nenhum crédito chegar no meio.
+- **O que acontece:** nome vira "Conta encerrada"; o e-mail vira `encerrada-<24 hex aleatórios>@encerrada.invalid` (ninguém consegue digitá-lo, e o e-mail original **fica livre** para um novo cadastro); a senha vira o marcador `!removida` e nunca mais confere; avatar desvinculado. Dispositivos e sessões são encerrados e perdem nome do navegador, impressão digital, faixa de IP e agente; refresh tokens ficam inutilizados; notificações são esvaziadas; MFA (segredo e códigos de recuperação), step-up e pedidos de redefinição ou troca de e-mail são **apagados**. Todas as sessões caem, inclusive a atual, e a tela volta ao login. O e-mail da conta recebe um aviso.
+- **O que fica:** contas (saldo zero), lançamentos, operações e transações (o histórico financeiro, sem identificar ninguém), a auditoria (`conta_encerrada`, com o e-mail mascarado) e os eventos de risco (limpos pela retenção de 90 dias de `npm run risco:purgar`). O app não tem permissão de apagar sessões, dispositivos, notificações e eventos de risco (WB-19), por isso eles são esvaziados e não apagados. O arquivo de avatar no armazenamento não é apagado por aqui (ainda não há função de apagar blob).
+- **Conta encerrada não recebe nada:** o livro-razão recusa crédito em conta de cliente encerrado (`CONTA_INVALIDA`, depois de travar as contas, o que fecha a corrida com uma transferência simultânea) e a rota de transferência responde "cliente de destino não encontrado".
+- **Diferença para `conta:remover`:** aquele comando (administrador, contas de teste) apaga as contas e recusa quem tem movimentação; este é o caminho do cliente e preserva o livro-razão.
+
 ### 4.19 Troca de e-mail
 
 Implementado em `backend/src/routes/trocaEmail.js` (migração 013, tabela `trocas_email`) e no cartão **E-mail** de Configurações (`EmailCard`).
@@ -313,7 +324,7 @@ Implementado em `backend/src/mfa/stepup.js` e `backend/src/contratos/stepup.js` 
 - **Uso:** o front manda o token no cabeçalho `X-StepUp-Token` na chamada da ação. O servidor consome o token (uma vez só); token de outra sessão, outra conta, outra ação, vencido ou já usado dá `403 STEPUP_INVALIDO`.
 - **Quem tem MFA:** sem token, a ação responde `403 STEPUP_REQUERIDO` (com a `acao`). O front (`StepUpHost`, no layout) abre uma janela pedindo o código e repete **a mesma chamada** (mesmo corpo e mesma chave de idempotência) com o token. Não há atalho nem em desenvolvimento.
 - **Quem não tem MFA:** a ação só existe para quem ativou o segundo fator: `403 MFA_NECESSARIO` ("ative a verificação em duas etapas em Configurações"). **Exceção: trocar a senha** segue só com a senha, porque é a saída de quem acha que a conta foi invadida. Em desenvolvimento e teste (`NODE_ENV`), a ausência de MFA libera, para os testes e o desenvolvimento das telas.
-- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /conta/email`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
+- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /conta/email`, `POST /conta/encerrar`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
 - **Ordem nas rotas:** a senha é conferida **antes** do token ser gasto, para uma senha errada não queimar o código (o mesmo código não vale duas vezes).
 - **Falha fechado:** sem sessão identificada, erro de banco ou tabela ausente (deploy antes da migração 008), a resposta é `403 STEPUP_INDISPONIVEL`, nunca liberar.
 - **Auditoria:** `stepup_emitido` e `stepup_falhou`.
@@ -396,6 +407,16 @@ Exigem sessão e CSRF. Detalhes em 4.19.
 | `POST /confirmar` | 10 falhas por 15 min por cliente | `codigo` | `200` `{ ok, email, encerradas }` |
 
 Erros: `400` e-mail inválido ou igual ao atual, `400` código inválido ou expirado (mensagem única), `400 EMAIL_INDISPONIVEL`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, `403 STEPUP_REQUERIDO` ou `STEPUP_INVALIDO`, `429 LIMITE_ENVIOS`, `503 EMAIL_INDISPONIVEL`.
+
+### 5.2.3 Encerrar a conta (`/api/conta/encerrar`)
+
+Exige sessão e CSRF. Detalhes em 4.20.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 10 falhas por 15 min por cliente | `senha`, `confirmacao` (`ENCERRAR`) + cabeçalho `X-StepUp-Token` (ação `encerrar_conta`) | `200` `{ ok }` e os cookies de sessão são limpos |
+
+Erros: `400 CONFIRMACAO_INVALIDA`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, `403 STEPUP_REQUERIDO` ou `STEPUP_INVALIDO`, `409 SALDO_NAO_ZERO`, `409 OPERACAO_PENDENTE`, `409 JA_ENCERRADA`.
 
 ### 5.3 Clientes (`/api/clientes`)
 

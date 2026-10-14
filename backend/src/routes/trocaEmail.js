@@ -25,7 +25,7 @@ const { normalizarEmail, emailValido } = require('../email');
 const emailProvider = require('../contratos/emailProvider');
 const { notificacoes } = require('../contratos');
 const sessao = require('../sessao');
-const mfaServico = require('../mfa/servico');
+const { exigirMfaAtivo: exigirMfaAtivoCom } = require('../mfa/exigirAtivo');
 
 const router = express.Router();
 
@@ -48,19 +48,7 @@ function iguais(a, b) {
 }
 const mascarar = (email) => { const [l, d] = String(email).split('@'); return `${l.slice(0, 1)}***@${d}`; };
 
-// A acao so existe para quem tem o segundo fator ATIVO, em qualquer ambiente
-// (o step-up em desenvolvimento libera conta sem MFA; aqui nao).
-async function exigirMfaAtivo(req, res, next) {
-  try {
-    if (await mfaServico.ativoParaLogin(req.cliente.id)) return next();
-    return res.status(403).json({
-      erro: 'Para trocar o e-mail, ative a verificação em duas etapas.', codigo: 'MFA_NECESSARIO',
-    });
-  } catch (err) {
-    console.error('Erro ao conferir o MFA:', err.message);
-    return res.status(403).json({ erro: 'Confirmação adicional indisponível.', codigo: 'STEPUP_INDISPONIVEL' });
-  }
-}
+const exigirMfaAtivo = exigirMfaAtivoCom('Para trocar o e-mail, ative a verificação em duas etapas.');
 
 function exigirProvedor(req, res, next) {
   if (emailProvider.disponivel()) return next();
