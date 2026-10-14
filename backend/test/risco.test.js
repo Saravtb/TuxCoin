@@ -212,6 +212,42 @@ test('viagem impossivel: Sao Paulo e depois Toquio 10 minutos depois', { skip: p
   assert.equal(gravado.geo_lat, 35.7, 'localizacao arredondada a 1 casa');
 });
 
+test('pais novo: pontua so quando ha historico com pais e nenhum e este', { skip: pular }, async () => {
+  const evento = (id, pais, sombra = 'permitir', dias = 2) => admin.query(
+    `INSERT INTO eventos_risco (cliente_id, momento, pontos, decisao, decisao_sombra, modo, geo_pais, geo_lat, geo_lon, criado_em)
+     VALUES ($1,'login',0,'permitir',$2,'observacao',$3,-23.5,-46.6, now() - make_interval(days => $4))`, [id, sombra, pais, dias]);
+  const BR = { pais: 'BR', lat: -23.55, lon: -46.63 };
+  const PT = { pais: 'PT', lat: 38.7, lon: -9.1 };
+
+  // Sem nenhum evento com pais: nada a comparar.
+  const novo = await comHistorico();
+  assert.ok(!(await motor.avaliar(ctxLogin(novo, { geo: PT }), deps())).motivos.includes('pais_novo'));
+
+  // Cada avaliacao grava um evento; por isso cada caso usa uma conta propria.
+  const c = await comHistorico();
+  await evento(c.id, 'BR');
+  const r = await motor.avaliar(ctxLogin(c, { geo: PT }), deps());
+  assert.ok(r.motivos.includes('pais_novo'));
+  assert.equal(r.pontos, 20);
+  assert.equal(r.decisaoSombra, 'permitir', 'sozinho nao pede codigo nem nega');
+  const igual = await comHistorico();
+  await evento(igual.id, 'BR');
+  assert.ok(!(await motor.avaliar(ctxLogin(igual, { geo: BR }), deps())).motivos.includes('pais_novo'));
+  // Sem localizacao (base nao carregada): sem sinal.
+  const sem = await comHistorico();
+  await evento(sem.id, 'BR');
+  assert.ok(!(await motor.avaliar(ctxLogin(sem, { geo: null }), deps())).motivos.includes('pais_novo'));
+
+  // Pais visto depois de uma avaliacao que seria negada nao conta como conhecido.
+  const d = await comHistorico();
+  await evento(d.id, 'BR'); await evento(d.id, 'PT', 'negar');
+  assert.ok((await motor.avaliar(ctxLogin(d, { geo: PT }), deps())).motivos.includes('pais_novo'));
+  // Pais visto ha mais de 90 dias nao conta.
+  const e = await comHistorico();
+  await evento(e.id, 'BR'); await evento(e.id, 'PT', 'permitir', 120);
+  assert.ok((await motor.avaliar(ctxLogin(e, { geo: PT }), deps())).motivos.includes('pais_novo'));
+});
+
 test('acao: destinatario novo pontua, e deixa de pontuar depois de pagar essa conta', { skip: pular }, async () => {
   const a = await comHistorico(); const b = await cliente();
   const ctx = { momento: 'acao', acao: 'transferencia', clienteId: a.id, ip: a.ip, userAgent: a.ua,

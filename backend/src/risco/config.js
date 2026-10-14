@@ -18,6 +18,7 @@ const PESOS = Object.freeze({
   sessao_ip_mudou: 20,
   // Impressao digital do navegador: so sinal, nunca identidade. Peso baixo
   // porque muda com atualizacao de navegador, monitor novo ou modo privado.
+  pais_novo: 20,
   fingerprint_diferente: 15,
   fingerprint_ausente: 10,
 });

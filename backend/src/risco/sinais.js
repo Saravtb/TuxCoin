@@ -96,13 +96,30 @@ async function sinalDeViagem(pool, ctx, cfg, geoArredondada) {
   return [];
 }
 
+// Pais que a conta nunca usou nos ultimos DIAS_HISTORICO dias. A referencia sao
+// os eventos de login ja avaliados com pais conhecido, sem os que a regra
+// teria negado (um atacante nao pode "ensinar" um pais novo para a conta).
+// Sem nenhum evento com pais no historico, nao ha o que comparar.
+async function sinalDePais(pool, ctx, cfg, geoArredondada) {
+  if (!geoArredondada || !geoArredondada.pais || ctx.clienteId == null) return [];
+  const { rows: [r] } = await pool.query(
+    `SELECT count(*)::int AS total, count(*) FILTER (WHERE geo_pais = $2)::int AS deste
+       FROM eventos_risco
+      WHERE cliente_id = $1 AND momento = 'login' AND geo_pais IS NOT NULL
+        AND decisao_sombra <> 'negar'
+        AND criado_em > now() - make_interval(days => $3)`,
+    [ctx.clienteId, geoArredondada.pais, cfg.DIAS_HISTORICO]);
+  return r.total > 0 && r.deste === 0 ? [sinal('pais_novo', cfg.PESOS.pais_novo, { pais: geoArredondada.pais })] : [];
+}
+
 async function coletarLogin(pool, ctx, cfg, geoArredondada) {
-  const [falhas, hist, viagem] = await Promise.all([
+  const [falhas, hist, viagem, pais] = await Promise.all([
     sinaisDeFalhas(pool, ctx, cfg),
     sinaisDeHistorico(pool, ctx, cfg),
     sinalDeViagem(pool, ctx, cfg, geoArredondada),
+    sinalDePais(pool, ctx, cfg, geoArredondada),
   ]);
-  return { sinais: [...falhas, ...hist.sinais, ...viagem], regras: [] };
+  return { sinais: [...falhas, ...hist.sinais, ...viagem, ...pais], regras: [] };
 }
 
 async function coletarAcao(pool, ctx, cfg) {

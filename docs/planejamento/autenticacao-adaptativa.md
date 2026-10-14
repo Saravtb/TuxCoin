@@ -95,9 +95,10 @@ Tomadas em 13/10/2026:
 
 Andamento:
 
-- Fase 1, base de IPs: implementada (PR #45).
+- Fase 1, base de IPs: implementada (PR #45) e carregada em produção em 13/10/2026.
 - Fase 1, fingerprint do navegador: implementado (sinal fraco, 15 e 10 pontos, em observação; aviso de privacidade na tela de login).
-- Fase 1, sinais de comportamento e país novo: a fazer.
+- Fase 1, país novo: implementado (peso 20, em observação).
+- Fase 1, sinais de comportamento: a fazer.
 - Fase 2: a fazer.
 
 Ainda em aberto:
