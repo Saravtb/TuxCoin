@@ -6,6 +6,7 @@ import { ProfileCard } from "@/components/ProfileCard";
 import { DispositivosCard } from "@/components/DispositivosCard";
 import { SenhaCard } from "@/components/SenhaCard";
 import { EmailCard } from "@/components/EmailCard";
+import { EncerrarContaCard } from "@/components/EncerrarContaCard";
 import { MfaCard } from "@/components/MfaCard";
 
 export default function ConfiguracoesPage() {
@@ -20,7 +21,7 @@ export default function ConfiguracoesPage() {
         </div>
         <div>
           <h2 className="text-xl font-bold text-[#111]">Configurações</h2>
-          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, o e-mail, a senha, a verificação em duas etapas e os dispositivos conectados.</p>
+          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, o e-mail, a senha, a verificação em duas etapas, os dispositivos conectados e o encerramento da conta.</p>
         </div>
       </div>
 
@@ -29,6 +30,7 @@ export default function ConfiguracoesPage() {
       <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
       <MfaCard />
       <DispositivosCard key={versao} />
+      <EncerrarContaCard />
     </>
   );
 }

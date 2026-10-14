@@ -207,7 +207,8 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
     return res.status(500).json({ erro: 'Erro ao processar transferencia.' });
   }
   if (!origem) return res.status(404).json({ erro: 'Cliente de origem sem conta.' });
-  if (!destino) return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
+  // Conta encerrada (anonimizada) nao recebe: responde como se nao existisse.
+  if (!destino || destino.senha_hash === '!removida') return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
   if (destino.id === origem.id) {
     return res.status(400).json({ erro: 'Nao e possivel transferir para si mesmo.' });
   }

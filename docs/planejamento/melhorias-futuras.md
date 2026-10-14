@@ -81,6 +81,9 @@ tempo com um item de produto.
     reflexão solta no checklist antigo; com cadastro de cliente real
     entrando em cena (item 2), fica mais concreto decidir isso agora em vez
     de deixar para depois.
+    **Implementado em 14/10/2026** (anonimização, só com saldo zero e MFA; ver
+    `aplicacao.md`, seção 4.20). Pendente: apagar o arquivo do avatar no
+    armazenamento e decidir se o encerramento ganha prazo para desistir.
 15. **Fluxo de "esqueci minha senha"** (pode ser simulado, sem email de
     verdade) — hoje nem existia porque não havia cadastro; com cadastro
     chegando, alguém vai esquecer senha de teste.

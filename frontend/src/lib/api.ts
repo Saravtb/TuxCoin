@@ -373,6 +373,12 @@ export const api = {
       body: JSON.stringify({ codigo }),
     }),
 
+  encerrarConta: (senha: string, confirmacao: string) =>
+    request<{ ok: boolean }>("/conta/encerrar", {
+      method: "POST",
+      body: JSON.stringify({ senha, confirmacao }),
+    }),
+
   notificacoes: (antes?: string) =>
     request<{ itens: Notificacao[]; naoLidas: number; proximo: string | null }>(
       `/notificacoes?limite=20${antes ? `&antes=${encodeURIComponent(antes)}` : ""}`
