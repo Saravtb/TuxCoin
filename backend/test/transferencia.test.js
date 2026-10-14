@@ -61,6 +61,12 @@ test('transferir com sessao em cookie: precisa de CSRF e de Idempotency-Key', { 
   assert.equal(await saldoDe(a.conta), 7500);
   assert.equal(await saldoDe(b.conta), 2500);
   assert.deepEqual((await L.reconciliar(admin)).divergencias, []);
+
+  // Cada ponta recebe uma notificacao, so uma (a repeticao nao duplica).
+  const notas = async (id) => (await admin.query(
+    "SELECT tipo FROM notificacoes WHERE cliente_id = $1 AND tipo LIKE 'transferencia_%' ORDER BY id", [id])).rows.map((n) => n.tipo);
+  assert.deepEqual(await notas(a.id), ['transferencia_enviada']);
+  assert.deepEqual(await notas(b.id), ['transferencia_recebida']);
 });
 
 test('sessao encerrada nao transfere mais', { skip: pular }, async () => {

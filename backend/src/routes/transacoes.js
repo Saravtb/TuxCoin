@@ -9,11 +9,16 @@ const { moverSaldo, ErroMover } = require('../ledger');
 const { contextoDaRequisicao } = require('../risco/contexto');
 const mfaServico = require('../mfa/servico');
 const stepupServico = require('../mfa/stepup');
+const { notificacoes } = require('../contratos');
 
 const router = express.Router();
 
 const LIMITE_PADRAO = 20;
 const LIMITE_MAXIMO = 100;
+
+function formatarReais(centavos) {
+  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 // "transferencias" = enviadas + recebidas (o extrato do front nao mostra
 // deposito). Lista branca: o valor da query nunca vai direto pro SQL.
@@ -330,6 +335,20 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
     acao: 'transferencia',
     detalhes: { transacaoId: transacaoOrigem.id, operacaoId: resultado.operacaoId, destinoId: destino.id, valorCentavos },
     ip: req.ip,
+  });
+
+  // Avisa as duas pontas na central de notificacoes. enviar() nunca derruba a
+  // requisicao: se falhar, a transferencia ja esta valida.
+  const valorTexto = formatarReais(valorCentavos);
+  await notificacoes.enviar(origem.id, {
+    tipo: 'transferencia_enviada',
+    titulo: `Transferência enviada: ${valorTexto}`,
+    corpo: `Você enviou ${valorTexto} para ${destino.nome}.`,
+  });
+  await notificacoes.enviar(destino.id, {
+    tipo: 'transferencia_recebida',
+    titulo: `Transferência recebida: ${valorTexto}`,
+    corpo: `Você recebeu ${valorTexto} de ${origem.nome}.`,
   });
 
   res.status(201).json({
