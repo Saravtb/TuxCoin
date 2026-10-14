@@ -454,6 +454,29 @@ test('prova de trabalho: IP com varias falhas exige a prova; vale uma vez; 428 n
   }
 });
 
+test('esqueci minha senha com MFA: o e-mail sozinho nao basta; o fator vale e o codigo do e-mail nao e gasto antes', { skip: pular }, async () => {
+  const emailProvider = require('../src/contratos/emailProvider');
+  const NOVA = 'chuva-fina-no-telhado-91';
+  const c = await clienteComMfa();
+  const pedir = () => new Navegador().req('POST', '/api/recuperar-senha', { csrf: false, corpo: { email: c.email } });
+  const concluir = (extra) => new Navegador().req('POST', '/api/recuperar-senha/concluir', {
+    csrf: false, corpo: { email: c.email, codigo: emailProvider.ultimaMensagemPara(c.email).codigo, novaSenha: NOVA, ...extra } });
+  assert.equal((await pedir()).status, 202);
+
+  const sem = await concluir({});
+  assert.equal(sem.status, 400); assert.equal(sem.json.codigo, 'MFA_NECESSARIO');
+  const errado = await concluir({ mfaCodigo: '000000' });
+  assert.equal(errado.status, 401); assert.equal(errado.json.codigo, 'CODIGO_INVALIDO');
+  assert.equal((await new Navegador().req('POST', '/api/auth/login', { corpo: { email: c.email, senha: SENHA }, csrf: false })).status, 200, 'senha antiga ainda vale');
+
+  const ok = await concluir({ mfaCodigo: codigoAgora(c.segredo) });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  const { rows: [a] } = await admin.query(`SELECT detalhes FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'senha_redefinida'`, [c.id]);
+  assert.equal(a.detalhes.mfa, 'totp');
+  assert.equal((await new Navegador().req('POST', '/api/auth/login', { corpo: { email: c.email, senha: SENHA }, csrf: false })).status, 401);
+  assert.equal((await new Navegador().req('POST', '/api/auth/login', { corpo: { email: c.email, senha: NOVA }, csrf: false })).status, 200);
+});
+
 test('codigo de recuperacao: uso unico, aceita maiusculas e sem hifen, avisa o dono', { skip: pular }, async () => {
   const c = await clienteComMfa();
   const cod = c.codigos[3];

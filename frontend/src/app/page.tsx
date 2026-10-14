@@ -283,9 +283,12 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm text-[#d8d8dc] cursor-pointer mb-7 w-fit">
-            <input type="checkbox" className="w-4 h-4 accent-[#e3a943]" /> Lembre de mim
-          </label>
+          <div className="flex items-center justify-between mb-7">
+            <label className="flex items-center gap-2.5 text-sm text-[#d8d8dc] cursor-pointer w-fit">
+              <input type="checkbox" className="w-4 h-4 accent-[#e3a943]" /> Lembre de mim
+            </label>
+            <Link href="/esqueci-senha" className="text-sm text-[#e3a943] font-semibold hover:underline">Esqueci minha senha</Link>
+          </div>
 
           <button
             onClick={login}

@@ -75,4 +75,15 @@ const limitarConclusao = rateLimit({
   message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
 });
 
-module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao };
+// Esqueci minha senha: pedidos de codigo por IP por hora (e-mails para
+// terceiros e sondagem de contas). Mesmo teto e mesma variavel de teste do cadastro.
+const limitarRecuperacao = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: MAX_CADASTRO,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipDoCliente,
+  message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
+});
+
+module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao, limitarRecuperacao };

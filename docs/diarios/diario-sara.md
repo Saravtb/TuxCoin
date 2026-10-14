@@ -492,3 +492,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Achado:** com `sslmode=require` na URL, o `pg` 8.23 resolve o `ssl` efetivo para `{}` (verificação completa) e ignora o `rejectUnauthorized: false` do código. Provado com um Postgres local de certificado autoassinado: o código antigo já recusava. A produção já verificava o certificado, só não estava dito no código.
 - **Feito:** `src/dbSsl.js` (explícito: `require`, `verify-ca` e `verify-full` verificam; `no-verify` só se pedido; `DB_SSL_CA_FILE` opcional), usado por `db.js` e `migrar.js`. 215 testes.
 - **Para colocar no ar:** mesclar e conferir que `/api/health` responde `ok` (se a conexão com o banco falhar, o health mostra). Sem migração e sem variável. Se algo der errado, `sslmode=no-verify` na `DATABASE_URL` volta a conectar sem verificar (só para diagnóstico).
+
+### Esqueci minha senha (14/10/2026)
+
+- **Pedido (Sara):** faltava o cadastro funcionar de verdade e um "esqueci minha senha". Os dois dependem de e-mail real; o cadastro já está pronto e desligado (`CADASTRO_DEMO=0`) justamente por isso.
+- **Feito:** fluxo de redefinição por código no e-mail (migração 012, `routes/recuperarSenha.js`, tela `/esqueci-senha`, link no login). Anti-enumeração igual ao cadastro, **sem modo demonstração** (o código na tela seria tomada de conta), conta com MFA exige o código do autenticador além do e-mail, todas as sessões caem ao concluir, aviso ao dono. 224 testes.
+- **Para colocar no ar:** mesclar, deploy, `npm run migrar` (cria `redefinicoes_senha`). Em produção, enquanto não houver provedor de e-mail real, o fluxo responde 503 e ninguém recebe código.
+- **Próximo passo (decisão):** provedor de e-mail real. Proposta: Azure Communication Services Email com domínio gerenciado pelo Azure (chave no Key Vault). Com ele o cadastro e a redefinição passam a funcionar.

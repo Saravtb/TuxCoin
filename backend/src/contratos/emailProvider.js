@@ -35,4 +35,11 @@ function ultimaMensagemPara(email) {
   return null;
 }
 
-module.exports = { enviarCodigo, ultimaMensagemPara };
+// Ha um provedor que possa entregar a mensagem? O fluxo de esqueci minha senha
+// nunca usa modo demonstracao (o codigo na tela seria tomada de conta), entao
+// sem provedor ele fica indisponivel.
+function disponivel() {
+  return permitido();
+}
+
+module.exports = { enviarCodigo, ultimaMensagemPara, disponivel };
