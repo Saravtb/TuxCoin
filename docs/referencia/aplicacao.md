@@ -613,16 +613,20 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
 | `npm run mfa:exigir [-- <email>]` | Simula quais contas passariam a exigir MFA (as que ainda não exigem nem têm MFA ativo). Com `--confirmar`, liga `mfa_obrigatorio`, grava auditoria `conta_mfa_obrigatorio_por_admin` e avisa o dono em Notificações. Sem e-mail, vale para todas. Ignora contas removidas. Rodar com o administrador |
+| `npm run dispositivos:liberar -- <email> \| --mfa-pendente` | Simula a liberação dos dispositivos de uma conta (ou de todas que exigem MFA e ainda não o ativaram). Com `--confirmar`, revoga os dispositivos ativos, encerra as sessões deles e grava a auditoria `dispositivos_liberados_por_admin`. Não mexe em senha, MFA nem saldo. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
 
 `conta:remover` recusa contas do seed (sem aceite de termos) e contas com movimentação. O cliente é **anonimizado**, não apagado, porque a auditoria é append-only e continua apontando para ele. Detalhes em `docs/planejamento/cadastro.md`.
 
-**Liberar os dispositivos de um cliente (manual, ainda sem comando próprio).** Usado quando a conta bateu o limite de 3 dispositivos e a pessoa não tem mais nenhum navegador conhecido. Rodar em `/home/site/wwwroot`, trocando o e-mail pelo da conta (o mesmo que se digita no login):
+**Liberar os dispositivos de um cliente.** Usado quando a conta bateu o limite de 3 dispositivos e a pessoa não tem mais nenhum navegador conhecido (conta sem MFA não tem saída pela tela de login). Em `/home/site/wwwroot`, com o administrador passado na hora (seção 6.5 de `docs/infra/key-vault.md`):
 
 ```
-node -e 'const {Pool}=require("pg");const p=new Pool({connectionString:process.env.DATABASE_URL});p.query("UPDATE dispositivos SET revogado_em=now() WHERE revogado_em IS NULL AND cliente_id=(SELECT id FROM clientes WHERE email=$1)",[process.argv[1]]).then(r=>{console.log("revogados:",r.rowCount);return p.end()})' email@exemplo
+DATABASE_ADMIN_URL="$ADM" npm run dispositivos:liberar -- email@exemplo
+DATABASE_ADMIN_URL="$ADM" npm run dispositivos:liberar -- email@exemplo --confirmar
 ```
+
+Para todas as contas que passaram a exigir MFA e ainda não o ativaram (depois do `mfa:exigir`), troque o e-mail por `--mfa-pendente`. Sem `--confirmar` só lista.
 
 Imprime quantos dispositivos foram revogados. Com `revogados: 0` o e-mail não bate com nenhuma conta, e nada foi alterado. O aviso longo de SSL que aparece antes do resultado é o WB-22. Este comando só deve ser usado por quem opera a infra, porque tira o limite de quem o roda. Um `npm run dispositivos:liberar` com simulação por padrão está previsto em `docs/planejamento/melhorias-futuras.md`.
 

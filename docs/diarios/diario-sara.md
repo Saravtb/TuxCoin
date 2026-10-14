@@ -533,3 +533,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Testes:** 6 novos (simulação não grava, confirmar audita e avisa, quem já exige ou tem MFA ou foi removida não muda, repetir não duplica, sem e-mail pega todas as elegíveis). Suíte: 240, 239 passam, 1 pulado.
 - **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável. **Não rodar com `--confirmar` ainda:** primeiro `npm run mfa:exigir` (simulação) para ver a lista, e só depois decidir a data. As contas do seed também entram, então quem usa a demonstração terá de ativar o autenticador.
 - **Passo no SSH (uma linha por vez):** `read -s -p "URL do admin-database-url: " ADM; echo`, colar, Enter, depois `DATABASE_ADMIN_URL="$ADM" npm run mfa:exigir`, depois `unset ADM`.
+
+### MFA exigido nas contas do seed e liberação de dispositivos (14/10/2026)
+
+- **Feito em produção (Sara):** `npm run mfa:exigir -- --confirmar` nas 4 contas do seed (#2 a #5), depois de ver a simulação.
+- **Problema achado:** a conta do Giovanni, sem MFA, bateu o limite de 3 dispositivos e o login respondeu "Limite de dispositivos atingido". Sem MFA ativo, a pessoa não recebe a lista de dispositivos no login (seria vazamento para quem só tem a senha), então não tinha saída pela tela, e a conta é justamente a que precisa entrar para ativar o autenticador.
+- **Feito:** `npm run dispositivos:liberar -- <email> | --mfa-pendente [--confirmar]` (`db/liberarDispositivos.js`). Revoga os dispositivos ativos, encerra as sessões deles e grava `dispositivos_liberados_por_admin`. `--mfa-pendente` pega só quem exige MFA e ainda não o ativou. Simulação por padrão. Substitui o `UPDATE` manual da seção 10.4. 6 testes novos.
+- **Efeito:** no próximo login a pessoa entra como dispositivo novo, que é registrado normalmente, e cai no fluxo de ativar o MFA. O motor de risco vê "dispositivo novo" nesse acesso (login ainda em observação).
+- **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.

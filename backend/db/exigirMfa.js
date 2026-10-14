@@ -95,6 +95,7 @@ if (require.main === module) {
       console.log(`${confirmar ? 'Passaram a exigir MFA' : 'Passariam a exigir MFA (simulacao)'}: ${r.contas.length}`);
       for (const x of r.contas) console.log(`  #${x.id} ${x.email}`);
       if (!confirmar) console.log('Nada foi gravado. Use --confirmar para aplicar.');
+      else console.log('Se alguma conta bateu o limite de dispositivos, libere com: npm run dispositivos:liberar -- --mfa-pendente');
     } catch (err) {
       console.error(explicarErro(err));
       process.exitCode = 1;
