@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { api, type RespostaCodigo } from "@/lib/api";
+import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -12,35 +13,6 @@ const CAMPO =
   "w-full h-[52px] rounded-lg border border-[#2c2c33] bg-[#131317] pl-12 pr-4 text-sm text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors";
 const BOTAO =
   "w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none";
-
-// Aplica uma mascara simples: cada # recebe o proximo digito digitado.
-function mascarar(valor: string, modelo: string) {
-  const d = valor.replace(/\D/g, "");
-  let i = 0;
-  let saida = "";
-  for (const c of modelo) {
-    if (i >= d.length) break;
-    saida += c === "#" ? d[i++] : c;
-  }
-  return saida;
-}
-
-function Campo(props: {
-  id: string; rotulo: string; valor: string; aoMudar: (v: string) => void;
-  tipo?: string; placeholder?: string; modo?: "numeric" | "tel"; auto?: string; max?: number;
-}) {
-  return (
-    <div className="mb-5">
-      <label htmlFor={props.id} className="block text-sm mb-2">{props.rotulo}</label>
-      <input
-        id={props.id} type={props.tipo ?? "text"} inputMode={props.modo} autoComplete={props.auto}
-        placeholder={props.placeholder} maxLength={props.max} value={props.valor}
-        onChange={(e) => props.aoMudar(e.target.value)}
-        className="w-full h-[52px] rounded-lg border border-[#2c2c33] bg-[#131317] px-4 text-sm text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors"
-      />
-    </div>
-  );
-}
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -51,16 +23,6 @@ export default function CadastroPage() {
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
   const [confirmaSenha, setConfirmaSenha] = useState("");
-  const [cpf, setCpf] = useState("");
-  const [nascimento, setNascimento] = useState("");
-  const [telefone, setTelefone] = useState("");
-  const [cep, setCep] = useState("");
-  const [logradouro, setLogradouro] = useState("");
-  const [numero, setNumero] = useState("");
-  const [complemento, setComplemento] = useState("");
-  const [bairro, setBairro] = useState("");
-  const [cidade, setCidade] = useState("");
-  const [uf, setUf] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [resposta, setResposta] = useState<RespostaCodigo | null>(null);
   const [erro, setErro] = useState("");
@@ -105,21 +67,6 @@ export default function CadastroPage() {
     setErro("");
     setPasso(3);
   };
-
-  const concluir = () =>
-    executar(async () => {
-      await api.cadastroConcluir({
-        email, codigo, nome, senha, aceiteTermos: termos,
-        cpf, dataNascimento: nascimento, telefone,
-        cep, logradouro, numero, complemento, bairro, cidade, uf,
-      });
-      setPasso(4);
-    });
-
-  const dadosOk =
-    cpf.replace(/\D/g, "").length === 11 && /^\d{4}-\d{2}-\d{2}$/.test(nascimento) &&
-    telefone.replace(/\D/g, "").length >= 10 && cep.replace(/\D/g, "").length === 8 &&
-    logradouro.trim() && numero.trim() && bairro.trim() && cidade.trim() && uf.length === 2;
 
   return (
     <div className={`${raleway.className} min-h-screen bg-[#0c0c0f] text-white flex items-center justify-center px-6 py-16`}>
@@ -230,30 +177,17 @@ export default function CadastroPage() {
 
         {passo === 3 && (
           <>
-            <p className="text-[#b9b9c0] mb-6">
-              Para abrir a conta precisamos de alguns dados. Este é um banco de estudo: use um CPF fictício
-              (gere um com <span className="font-mono text-white">npm run gerar-cpf</span>) e dados que não sejam reais.
-            </p>
-            <Campo id="cpf" rotulo="CPF" valor={cpf} aoMudar={(v) => setCpf(mascarar(v, "###.###.###-##"))} placeholder="000.000.000-00" modo="numeric" auto="off" />
-            <Campo id="nasc" rotulo="Data de nascimento" tipo="date" valor={nascimento} aoMudar={setNascimento} auto="bday" />
-            <Campo id="tel" rotulo="Celular com DDD" valor={telefone} aoMudar={(v) => setTelefone(mascarar(v, "(##) #####-####"))} placeholder="(11) 91234-5678" modo="tel" auto="tel-national" />
-            <Campo id="cep" rotulo="CEP" valor={cep} aoMudar={(v) => setCep(mascarar(v, "#####-###"))} placeholder="00000-000" modo="numeric" auto="postal-code" />
-            <Campo id="rua" rotulo="Rua ou avenida" valor={logradouro} aoMudar={setLogradouro} max={120} auto="address-line1" />
-            <div className="grid grid-cols-2 gap-4">
-              <Campo id="num" rotulo="Número" valor={numero} aoMudar={setNumero} max={10} auto="off" />
-              <Campo id="comp" rotulo="Complemento (opcional)" valor={complemento} aoMudar={setComplemento} max={60} auto="address-line2" />
-            </div>
-            <Campo id="bairro" rotulo="Bairro" valor={bairro} aoMudar={setBairro} max={80} auto="off" />
-            <div className="grid grid-cols-[1fr_96px] gap-4">
-              <Campo id="cidade" rotulo="Cidade" valor={cidade} aoMudar={setCidade} max={80} auto="address-level2" />
-              <Campo id="uf" rotulo="UF" valor={uf} aoMudar={(v) => setUf(v.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 2))} max={2} auto="address-level1" />
-            </div>
-            <button onClick={concluir} disabled={loading || !dadosOk} className={BOTAO}>
-              {loading ? "Criando..." : <>Criar conta <ArrowRight size={18} /></>}
-            </button>
-            <button onClick={() => setPasso(2)} disabled={loading} className="w-full mt-4 text-sm text-[#e3a943] hover:underline disabled:opacity-60">
-              Voltar
-            </button>
+            <DadosPessoaisForm
+              carregando={loading}
+              rotuloBotao="Criar conta"
+              onVoltar={() => setPasso(2)}
+              onEnviar={(dados) =>
+                executar(async () => {
+                  await api.cadastroConcluir({ email, codigo, nome, senha, aceiteTermos: termos, ...dados });
+                  setPasso(4);
+                })
+              }
+            />
           </>
         )}
 

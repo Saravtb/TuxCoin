@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { CFG, COOKIES, lerCookie, validarSessao } = require('./sessao');
 const mfaObrigatorio = require('./mfa/obrigatorio');
+const dadosCliente = require('./dadosCliente');
 
 // Sem fallback: se JWT_SECRET nao existir ou for um valor de exemplo, o app
 // nao sobe. Antes, um segredo conhecido publico no repositorio deixava
@@ -93,6 +94,15 @@ async function exigirAutenticacao(req, res, next) {
       return res.status(403).json({
         erro: 'Ative a verificação em duas etapas para continuar.',
         codigo: 'MFA_CONFIGURACAO_OBRIGATORIA',
+      });
+    }
+    // Conta antiga que o admin mandou completar os dados pessoais: so a tela
+    // de dados, o estado da sessao e o logout (o MFA pendente vem antes).
+    req.cliente.dadosPendentes = await dadosCliente.pendente(payload.id);
+    if (req.cliente.dadosPendentes && !dadosCliente.rotaLiberada(req) && !mfaObrigatorio.rotaLiberada(req)) {
+      return res.status(403).json({
+        erro: 'Complete seus dados para continuar.',
+        codigo: 'DADOS_PESSOAIS_OBRIGATORIOS',
       });
     }
     return next();

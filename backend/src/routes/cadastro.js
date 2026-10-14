@@ -10,6 +10,7 @@ const { cadastroDemo } = require('../ambiente');
 const emailProvider = require('../contratos/emailProvider');
 const cpfCifra = require('../cpfCifra');
 const dp = require('../dadosPessoais');
+const dadosCliente = require('../dadosCliente');
 
 const router = express.Router();
 
@@ -203,12 +204,7 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
       await cx.query('COMMIT');
       return res.status(400).json({ erro: MSG_CODIGO });
     }
-    await cx.query(
-      `UPDATE clientes SET cpf_cifrado = $2, cpf_hash = $3, cpf_final = $4, data_nascimento = $5, telefone = $6,
-              cep = $7, logradouro = $8, numero_endereco = $9, complemento = $10, bairro = $11, cidade = $12, uf = $13
-        WHERE id = $1`,
-      [cliente.id, cpfCifra.cifrar(cpf, cliente.id), cpfHash, cpf.slice(9), nascimento, telefone,
-        endereco.cep, endereco.logradouro, endereco.numero, endereco.complemento, endereco.bairro, endereco.cidade, endereco.uf]);
+    await dadosCliente.gravar(cx, cliente.id, { cpf, cpfHash, nascimento, telefone, endereco });
     // Saldo zero: conta corrente sem lancamento nenhum no livro-razao.
     await cx.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'Conta corrente')`, [cliente.id]);
     await cx.query('DELETE FROM cadastros_pendentes WHERE email = $1', [email]);

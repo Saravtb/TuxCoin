@@ -568,3 +568,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Ordem para colocar no ar (importante):** 1) criar a chave `dados-cpf-chave-v1` e a variável `DADOS_CPF_CHAVE_V1` (key-vault.md 6.8) **antes**; 2) mesclar e deploy; 3) `npm run migrar` (migração 014). Se o deploy sair antes da migração ou da chave, o cadastro dá erro/indisponível, o login não é afetado.
 - **Atenção ao pentest do time:** o cadastro muda de formato (campos novos obrigatórios em `POST /api/cadastro/concluir`). Avisar quem estiver testando.
 - **Fora deste passo:** ver/completar os dados nas contas antigas, verificação do celular por SMS, consulta de CEP, passkey.
+
+### Dados obrigatórios para contas antigas (14/10/2026)
+
+- **Pedido (Sara):** as contas que já existem precisam preencher os novos dados assim que acessarem, como no MFA pendente.
+- **Feito:** `npm run dados:exigir` (simulação antes, `--confirmar` aplica, e-mail opcional) marca as contas sem CPF (migração 015). Conta marcada, no próximo acesso, só vê a tela "Complete seus dados" (mesmo formulário do cadastro); o resto da API responde 403 até salvar. O MFA pendente vem primeiro. `GET/POST /api/conta/dados` (CPF mascarado na leitura, preenche uma vez). Ninguém é afetado antes do comando de admin.
+- **Testes:** 6 novos (simulação, aplicação com auditoria, contas ignoradas, conta presa e liberada depois de salvar, CPF repetido, sem marca nada muda). Duas falhas provocadas (portão desligado; conta nunca liberada) foram pegas.
+- **Para colocar no ar:** a chave do CPF precisa existir (key-vault.md 6.8). Mesclar, deploy, `npm run migrar` (015), e só então `npm run dados:exigir` (simulação) e `-- --confirmar`.

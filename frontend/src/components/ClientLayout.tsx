@@ -6,6 +6,7 @@ import { api, registrarPerdaDeSessao, type Cliente } from "@/lib/api";
 import { Sidebar } from "@/components/Sidebar";
 import { StepUpHost } from "@/components/StepUpHost";
 import { MfaCard } from "@/components/MfaCard";
+import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
 
 const PUBLIC_PATHS = ["/", "/cadastro", "/esqueci-senha"];
 
@@ -36,6 +37,10 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   const [naoLidas, setNaoLidas] = useState(0);
   // Conta nova sem segundo fator: a unica coisa liberada e ativa-lo.
   const [mfaPendente, setMfaPendente] = useState(false);
+  // Conta antiga obrigada pelo admin a preencher CPF e demais dados.
+  const [dadosPendentes, setDadosPendentes] = useState(false);
+  const [erroDados, setErroDados] = useState("");
+  const [salvandoDados, setSalvandoDados] = useState(false);
   const isPublic = PUBLIC_PATHS.includes(pathname);
 
   const sair = useCallback(() => {
@@ -71,7 +76,11 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
     // ela existe (e recupera o token anti-CSRF, que so fica em memoria).
     registrarPerdaDeSessao(() => router.push("/"));
     api.sessao()
-      .then((r) => (r.mfaConfiguracaoPendente ? setMfaPendente(true) : recarregar()))
+      .then((r) => {
+        if (r.mfaConfiguracaoPendente) setMfaPendente(true);
+        else if (r.dadosPendentes) setDadosPendentes(true);
+        else recarregar();
+      })
       .catch(() => router.push("/"));
     return () => registrarPerdaDeSessao(null);
   }, [isPublic, router, recarregar]);
@@ -91,9 +100,45 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
             obrigatorio
             onConcluido={() => {
               setMfaPendente(false);
-              api.sessao().then((r) => (r.mfaConfiguracaoPendente ? setMfaPendente(true) : recarregar())).catch(() => router.push("/"));
+              api.sessao().then((r) => {
+                if (r.mfaConfiguracaoPendente) setMfaPendente(true);
+                else if (r.dadosPendentes) setDadosPendentes(true);
+                else recarregar();
+              }).catch(() => router.push("/"));
             }}
           />
+          <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#9a6b12] hover:underline">
+            Sair
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (dadosPendentes) {
+    return (
+      <div className="flex min-h-screen items-start justify-center bg-[#f2f2f2] px-4 py-12">
+        <div className="w-full max-w-lg">
+          <h2 className="text-xl font-bold text-[#111] mb-1">Complete seus dados</h2>
+          <DadosPessoaisForm
+            claro
+            carregando={salvandoDados}
+            rotuloBotao="Salvar e continuar"
+            onEnviar={async (dados) => {
+              setErroDados("");
+              setSalvandoDados(true);
+              try {
+                await api.dadosPessoaisSalvar(dados);
+                setDadosPendentes(false);
+                await recarregar();
+              } catch (err) {
+                setErroDados((err as Error).message);
+              } finally {
+                setSalvandoDados(false);
+              }
+            }}
+          />
+          {erroDados && <p role="alert" className="mt-4 text-sm text-red-600">{erroDados}</p>}
           <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#9a6b12] hover:underline">
             Sair
           </button>
