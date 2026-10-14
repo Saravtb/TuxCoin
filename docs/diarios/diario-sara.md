@@ -600,3 +600,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Feito:** `sharp` de 0.35.4 para 0.35.5 depois do PR do avatar (#67) entrar. Só `package.json` e o lock mudaram (sharp e pacotes `@img`). `npm audit` do backend sem achados; teste de redimensionar imagem com a versão nova passou.
 - **Para colocar no ar:** só mesclar e esperar o deploy. O WB-23 do backend está fechado; o frontend segue como estava (ferramentas de lint, não vão para produção).
+
+### Encerramento de conta validado em produção (14/10/2026)
+
+- **Conferido pela Sara:** o e-mail de aviso chega, é possível cadastrar de novo com o mesmo e-mail, e a transferência por chave para uma conta encerrada é recusada. Trocar a foto de perfil e a recusa de arquivo que não é imagem também passaram com o `sharp` 0.35.5.
+- **Fila que sobra:** passkey, verificação do celular por SMS, rotação das chaves de MFA e do CPF, limpeza de `cadastros_pendentes`, senhas dos usuários de demonstração (WB-01) e os itens do Azure (WB-18/20/28/32).
