@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState } from "react";
-import { CalendarDays, Camera, Mail, User, type LucideIcon } from "lucide-react";
-import { api, type Cliente } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { CalendarDays, Camera, Cake, IdCard, Mail, MapPin, Phone, User, type LucideIcon } from "lucide-react";
+import { api, type Cliente, type DadosConta } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
 interface ProfileCardProps {
@@ -11,9 +11,31 @@ interface ProfileCardProps {
 
 const CARTAO = "rounded-2xl bg-white border border-[#ececec] shadow-sm";
 
-function Campo({ icone: Icone, rotulo, valor }: { icone: LucideIcon; rotulo: string; valor: string }) {
+const NAO_INFORMADO = "Não informado";
+
+// "2000-05-17" -> "17/05/2000". Sem passar por Date para nao deslocar o dia pelo fuso.
+function dataBr(iso: string | null) {
+  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : NAO_INFORMADO;
+}
+
+// "11912345678" -> "(11) 91234-5678"
+function telefoneBr(t: string | null) {
+  const m = t?.match(/^(\d{2})(\d{5})(\d{4})$/);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : t || NAO_INFORMADO;
+}
+
+function enderecoBr(e: Extract<DadosConta, { preenchidos: true }>["endereco"]) {
+  const rua = [e.logradouro, e.numero].filter(Boolean).join(", ");
+  const cidade = [e.cidade, e.uf].filter(Boolean).join("/");
+  const cep = e.cep ? `CEP ${e.cep.replace(/^(\d{5})(\d{3})$/, "$1-$2")}` : "";
+  const texto = [rua, e.complemento, e.bairro, cidade, cep].filter(Boolean).join(" · ");
+  return texto || NAO_INFORMADO;
+}
+
+function Campo({ icone: Icone, rotulo, valor, className = "" }: { icone: LucideIcon; rotulo: string; valor: string; className?: string }) {
   return (
-    <div className="flex items-center gap-3.5 rounded-xl border border-[#f0f0f0] bg-[#fafafa] px-4 py-3.5 min-w-0">
+    <div className={`flex items-center gap-3.5 rounded-xl border border-[#f0f0f0] bg-[#fafafa] px-4 py-3.5 min-w-0 ${className}`}>
       <div className="w-10 h-10 rounded-lg bg-[#e3a943]/15 flex items-center justify-center flex-shrink-0">
         <Icone size={18} className="text-[#b9862a]" />
       </div>
@@ -29,6 +51,18 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ texto: string; tipo: "ok" | "erro" } | null>(null);
   const [loading, setLoading] = useState(false);
+  // undefined = carregando; null = nao foi possivel ler (o card mostra so os dados basicos).
+  const [dados, setDados] = useState<DadosConta | null | undefined>(undefined);
+
+  useEffect(() => {
+    let ativo = true;
+    api.dadosConta().then((d) => ativo && setDados(d)).catch(() => ativo && setDados(null));
+    return () => { ativo = false; };
+  }, []);
+
+  const pessoais = dados && dados.preenchidos ? dados : null;
+  const carregando = dados === undefined;
+  const valor = (v: string | null | undefined) => (carregando ? "…" : v || NAO_INFORMADO);
 
   async function enviarAvatar(file: File) {
     setLoading(true);
@@ -108,6 +142,19 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
               day: "2-digit", month: "long", year: "numeric",
             })}
           />
+          {dados !== null && (
+            <>
+              <Campo icone={IdCard} rotulo="CPF" valor={valor(pessoais?.cpfMascarado)} />
+              <Campo icone={Cake} rotulo="Nascimento" valor={carregando ? "…" : dataBr(pessoais?.dataNascimento ?? null)} />
+              <Campo icone={Phone} rotulo="Celular" valor={carregando ? "…" : telefoneBr(pessoais?.telefone ?? null)} />
+              <Campo
+                className="md:col-span-3"
+                icone={MapPin}
+                rotulo="Endereço"
+                valor={carregando ? "…" : pessoais ? enderecoBr(pessoais.endereco) : NAO_INFORMADO}
+              />
+            </>
+          )}
         </dl>
       </section>
     </div>
