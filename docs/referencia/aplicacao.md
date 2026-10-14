@@ -541,6 +541,8 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
 | `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
 
+**IP do cliente:** o App Service entrega o `X-Forwarded-For` como `ip:porta`. O servidor normaliza `req.ip` uma vez, logo depois de `trust proxy` (`backend/src/ip.js`), tirando a porta e o prefixo `::ffff:`. Antes disso a consulta de geolocalização falhava (`geo_pais` nulo) e os sinais de falhas por IP (`sucesso_apos_falhas_ip`, `credential_stuffing`) comparavam `ip:porta` com a porta de outra conexão e quase nunca casavam.
+
 Nas três chamadas de login (`/auth/login`, `/auth/login/mfa`, `/auth/login/trocar-dispositivo`) o cliente manda também `X-Fingerprint`, um SHA-256 de atributos do navegador (`frontend/src/lib/fingerprint.ts`). O servidor só aceita 64 caracteres hexadecimais minúsculos (`backend/src/fingerprint.js`), usa como sinal fraco do motor de risco e grava em `dispositivos.fingerprint_hash`. Nunca identifica ninguém.
 
 O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: manda `X-CSRF-Token` em métodos que alteram dados, renova a sessão uma vez ao receber `TOKEN_EXPIRADO` e recupera o token CSRF uma vez ao receber `403 CSRF`. Se a renovação falhar, chama a função registrada pelo layout, que leva ao login.

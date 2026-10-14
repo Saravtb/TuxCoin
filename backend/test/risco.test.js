@@ -152,6 +152,16 @@ test('fingerprint: o cabecalho chega ao motor pelo login HTTP', { skip: pular },
   assert.deepEqual(ev.at(-1).motivos.map((m) => m.sinal), ['fingerprint_diferente']);
 });
 
+test('IP com porta (App Service): auditoria e motor recebem o IP limpo', { skip: pular }, async () => {
+  const a = await cliente();
+  const nav = new Navegador();
+  const r = await nav.req('POST', '/api/auth/login', {
+    corpo: { email: a.email, senha: SENHA }, csrf: false, headers: { 'X-Forwarded-For': '200.9.23.5:4444' } });
+  assert.equal(r.status, 200);
+  const { rows } = await admin.query(`SELECT ip FROM logs_auditoria WHERE cliente_id = $1 AND ip IS NOT NULL ORDER BY id DESC LIMIT 1`, [a.id]);
+  assert.equal(rows[0].ip, '200.9.23.5');
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();

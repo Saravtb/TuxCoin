@@ -408,3 +408,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Base de IPs confirmada (13/10/2026):** o log de produção mostrou "Base de geolocalização: carregada" depois do reinício com `GEO_DB_SHA256`. Viagem impossível passa a poder disparar.
 - **País novo:** novo sinal de login, peso 20, só em observação. Compara o país da localização com os dos logins avaliados nos últimos 90 dias (sem os que seriam negados). Sem histórico com país ou sem localização, não dispara. 182 testes. Sem migração e sem variável nova.
+
+### IP com porta no App Service (13/10/2026)
+
+- **Achado:** na produção, `geo_pais` saía nulo em todo login, mesmo com a base de IPs carregada e a consulta de teste (`8.8.8.8`) funcionando. A causa: o `req.ip` chega como `ip:porta`.
+- **Efeito além da geolocalização:** os sinais por IP que comparam com `logs_auditoria.ip` (`sucesso_apos_falhas_ip`, `credential_stuffing`) quase nunca casavam, porque a porta muda a cada conexão. Ficaram praticamente mortos em produção desde que existem.
+- **Feito:** `src/ip.js` normaliza `req.ip` no início da cadeia. Testes: unitário e um HTTP que falha sem a correção. 185 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Linhas antigas da auditoria continuam com porta e simplesmente deixam de casar.
+- **Conferir depois do deploy:** um login novo deve gravar `geo_pais = BR` em `eventos_risco`.
