@@ -43,4 +43,20 @@ async function obrigatorio(clienteId, pool = poolPadrao) {
   }
 }
 
-module.exports = { pendente, obrigatorio, rotaLiberada };
+// Risco alto no login de uma conta SEM segundo fator ativo: a conta passa a
+// exigir MFA (sessao restrita ate ativar). So aperta, nunca afrouxa; quem ja
+// exige ou ja tem MFA ativo nao muda. Devolve true se a conta mudou agora.
+async function exigirPorRisco(clienteId, pool = poolPadrao) {
+  try {
+    const { rowCount } = await pool.query(
+      `UPDATE clientes SET mfa_obrigatorio = true
+        WHERE id = $1 AND mfa_obrigatorio = false
+          AND NOT EXISTS (SELECT 1 FROM mfa_totp t WHERE t.cliente_id = $1 AND t.ativo)`, [clienteId]);
+    return rowCount > 0;
+  } catch (err) {
+    if (err.code === '42703') return false;
+    throw err;
+  }
+}
+
+module.exports = { pendente, obrigatorio, rotaLiberada, exigirPorRisco };

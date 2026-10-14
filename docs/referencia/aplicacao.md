@@ -271,6 +271,7 @@ Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/aut
 - **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular se faz com os códigos de recuperação (regenerar) ou pelo suporte.
 - **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
 - **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
+- **Por risco:** com `RISCO_MODO_LOGIN=imposicao`, um login de faixa alto ou muito_alto em conta sem MFA ativo marca a conta como `mfa_obrigatorio` (auditoria `conta_mfa_obrigatorio_por_risco`, notificação `mfa_obrigatorio_por_risco`). A marca só sai quando a pessoa ativa o MFA.
 - **Contas antigas:** para exigir de uma conta existente, o administrador roda `UPDATE clientes SET mfa_obrigatorio = true WHERE email = '...'`. Um comando próprio fica como melhoria.
 
 ### 4.16 Troca de dispositivo com limite cheio
