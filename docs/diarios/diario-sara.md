@@ -500,6 +500,12 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Para colocar no ar:** mesclar, deploy, `npm run migrar` (cria `redefinicoes_senha`). Em produção, enquanto não houver provedor de e-mail real, o fluxo responde 503 e ninguém recebe código.
 - **Próximo passo (decisão):** provedor de e-mail real. Proposta: Azure Communication Services Email com domínio gerenciado pelo Azure (chave no Key Vault). Com ele o cadastro e a redefinição passam a funcionar.
 
+### Erros claros no `migrar` (14/10/2026)
+
+- **Motivo:** na subida da migração 011/012 apareceram `permission denied for schema public` (conexão do app, sem DDL) e `ENOTFOUND base` (colagem de várias linhas no console). Ambos eram corretos, mas não diziam o que fazer.
+- **Feito:** `db/migrar.js` valida que a URL é `postgres(ql)://` e traduz permissão (42501), DNS, recusa de rede, senha errada, banco inexistente e certificado TLS em frases com a ação a tomar. Nunca imprime a URL. Vale para `migrar` direto; os outros scripts administrativos usam o mesmo `configCliente`, então ganham a validação da URL. Teste novo `migrarErros.test.js`.
+- **Para colocar no ar:** nada além de mesclar; não há migração nem variável.
+
 ### E-mail real: ACS Email (14/10/2026)
 
 - **Decisão (Sara):** implementar o e-mail real para poder testar o cadastro e a recuperação de senha.
