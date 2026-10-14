@@ -486,3 +486,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Correção:** `config.js` é congelado, então os testes anteriores que mudavam `ATRASO_LOGIN_MS` por atribuição não tinham efeito (passavam por acaso, com o atraso padrão). Agora os dois parâmetros são lidos de variável de ambiente no uso, e os testes usam isso.
 - **Para colocar no ar:** mesclar, deploy, depois `npm run migrar` (tabela nova). Sem efeito enquanto o login estiver em observação.
 - **Fase 2 completa.** Falta calibrar com mais dados e decidir sobre ligar a imposição no login.
+
+### TLS do Postgres verificado (WB-22, 14/10/2026)
+
+- **Achado:** com `sslmode=require` na URL, o `pg` 8.23 resolve o `ssl` efetivo para `{}` (verificação completa) e ignora o `rejectUnauthorized: false` do código. Provado com um Postgres local de certificado autoassinado: o código antigo já recusava. A produção já verificava o certificado, só não estava dito no código.
+- **Feito:** `src/dbSsl.js` (explícito: `require`, `verify-ca` e `verify-full` verificam; `no-verify` só se pedido; `DB_SSL_CA_FILE` opcional), usado por `db.js` e `migrar.js`. 215 testes.
+- **Para colocar no ar:** mesclar e conferir que `/api/health` responde `ok` (se a conexão com o banco falhar, o health mostra). Sem migração e sem variável. Se algo der errado, `sslmode=no-verify` na `DATABASE_URL` volta a conectar sem verificar (só para diagnóstico).
