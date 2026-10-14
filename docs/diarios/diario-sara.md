@@ -451,3 +451,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** prévia do risco sem gravar nada (`simular`), recusa `403 RECUPERACAO_INDISPONIVEL` antes de gastar o código, conta como tentativa do desafio, auditoria `login_recuperacao_recusada_risco`. Falha da prévia recusa. 196 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Só tem efeito com `RISCO_MODO_LOGIN=imposicao`, que continua desligado.
 - **Pendências da fase 2:** notificação e atraso, prova de trabalho, sessão restrita.
+
+### Fase 2, item 2: aviso e atraso por faixa (14/10/2026)
+
+- **Decisão (Sara):** seguir pela notificação e atraso. Vale a partir da faixa **alto**, só com o login em imposição.
+- **Feito:** `src/risco/rigorLogin.js`. Depois de senha e segundo fator, login alto ou muito alto avisa o dono (`atividade_incomum`, no máximo uma por hora) e atrasa a resposta (2 s em alto, 5 s em muito alto). Não nega acesso. A auditoria do `login` ganha `rigor`. 201 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Sem efeito enquanto `RISCO_MODO_LOGIN` estiver em observação.
+- **Pendências da fase 2:** prova de trabalho, sessão restrita.

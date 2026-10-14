@@ -39,6 +39,9 @@ module.exports = Object.freeze({
   // o celular muitas vezes entra de um aparelho novo (suspeito), e hoje nao
   // existe outro caminho de recuperacao de conta.
   RECUPERACAO_RECUSADA_A_PARTIR: 'alto',
+  // Rigor leve do login (aviso ao dono + atraso na resposta) a partir desta faixa.
+  RIGOR_LOGIN_A_PARTIR: 'alto',
+  ATRASO_LOGIN_MS: { alto: 2000, muito_alto: 5000 },
   // Abaixo disto, do primeiro foco no formulario ao envio da senha, nao e digitacao.
   PREENCHIMENTO_MIN_MS: 1500,
   FALHAS_IP: 3,

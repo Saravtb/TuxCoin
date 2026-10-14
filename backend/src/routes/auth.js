@@ -15,6 +15,7 @@ const trocaDispositivo = require('../trocaDispositivo');
 const mfaServico = require('../mfa/servico');
 const { lerFingerprint } = require('../fingerprint');
 const { faixaDoLogin, atinge } = require('../risco/faixas');
+const { aplicarRigorDoLogin } = require('../risco/rigorLogin');
 const CFG_RISCO = require('../risco/config');
 const cifraMfa = require('../mfa/cifra');
 
@@ -46,6 +47,11 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
       clienteId: cliente.id, acao: 'login_negado_risco', detalhes: { motivos: avaliacao.motivos }, ip: req.ip,
     });
     return res.status(403).json({ erro: 'Acesso nao autorizado. Tente novamente mais tarde.' });
+  }
+  // Imposicao: faixa alta ou muito alta avisa o dono e atrasa a resposta.
+  let rigor = null;
+  if (risco.modoAtual('login') === 'imposicao') {
+    rigor = await aplicarRigorDoLogin({ clienteId: cliente.id, motivos: avaliacao.motivos, pontos: avaliacao.pontos });
   }
 
   let s;
@@ -93,7 +99,7 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
   }
   await registrarAuditoria({
     clienteId: cliente.id, acao: 'login',
-    detalhes: { sessaoId: s.sessaoId, dispositivoNovo: s.novoDispositivo, risco: avaliacao.decisaoSombra, ...(fator ? { fator } : {}) },
+    detalhes: { sessaoId: s.sessaoId, dispositivoNovo: s.novoDispositivo, risco: avaliacao.decisaoSombra, ...(rigor && rigor.rigor ? { rigor: rigor.faixa } : {}), ...(fator ? { fator } : {}) },
     ip: req.ip,
   });
   return respostaSessao(res, cliente, s);

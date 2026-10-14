@@ -103,7 +103,8 @@ Andamento:
 - Fase 1, correção do IP com porta (PR #51): `geo_pais` e os sinais de falhas por IP passaram a funcionar em produção.
 - Fase 1, calibração: feita em 14/10/2026 (o sinal por IP conta só falhas contra outras contas; ver `motor-risco.md`). **A fase 1 está completa.**
 - Fase 2, item 1 (sem código de recuperação em login de risco): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao` (hoje desligado). **Decisão (Sara):** recusa a partir da faixa **alto**, não de suspeito, porque quem perdeu o celular costuma entrar de aparelho novo (suspeito) e hoje não há outro caminho de recuperação de conta. O desenho original dizia "a partir de suspeito"; fica registrado o desvio. Ajustável em `RECUPERACAO_RECUSADA_A_PARTIR` (`src/risco/config.js`).
-- Fase 2, itens 2 a 4 (notificação e atraso, prova de trabalho anti-robô, sessão restrita para contas sem MFA): a fazer.
+- Fase 2, item 2 (notificação e atraso): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. Depois de senha e segundo fator conferidos, login de faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) avisa o dono (notificação `atividade_incomum`, no máximo uma por hora) e atrasa a resposta (`ATRASO_LOGIN_MS`: 2 s em alto, 5 s em muito_alto). Não nega nada. A auditoria do `login` ganha `rigor: <faixa>`.
+- Fase 2, itens 3 e 4 (prova de trabalho anti-robô, sessão restrita para contas sem MFA): a fazer.
 
 Ainda em aberto:
 
