@@ -526,3 +526,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Pedido (Sara),** depois de testar o fluxo de ponta a ponta com e-mail real: pedir a senha duas vezes ao definir a senha nova.
 - **Feito:** campo "Repita a senha" em `/cadastro` e "Repita a nova senha" em `/esqueci-senha`, com aviso na hora se não baterem e botão desabilitado enquanto forem diferentes. O Enter no segundo campo também respeita a checagem. Só o navegador confere: o servidor continua recebendo uma senha só e aplicando a mesma política de antes. `tsc` e `eslint` limpos.
 - **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável.
+
+### Comando para exigir MFA das contas antigas (14/10/2026)
+
+- **Feito:** `npm run mfa:exigir [-- <email>] [--confirmar]` (`db/exigirMfa.js`). Sem `--confirmar` só lista (e-mails mascarados) e não grava nada. Com ele, liga `mfa_obrigatorio` nas contas que ainda não exigem nem têm MFA ativo, grava `conta_mfa_obrigatorio_por_admin` na auditoria e manda um aviso em Notificações. Ignora contas removidas. Rodar de novo não duplica nada. No próximo login a conta fica em sessão restrita até ativar o autenticador, igual às contas novas.
+- **Testes:** 6 novos (simulação não grava, confirmar audita e avisa, quem já exige ou tem MFA ou foi removida não muda, repetir não duplica, sem e-mail pega todas as elegíveis). Suíte: 240, 239 passam, 1 pulado.
+- **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável. **Não rodar com `--confirmar` ainda:** primeiro `npm run mfa:exigir` (simulação) para ver a lista, e só depois decidir a data. As contas do seed também entram, então quem usa a demonstração terá de ativar o autenticador.
+- **Passo no SSH (uma linha por vez):** `read -s -p "URL do admin-database-url: " ADM; echo`, colar, Enter, depois `DATABASE_ADMIN_URL="$ADM" npm run mfa:exigir`, depois `unset ADM`.

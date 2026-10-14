@@ -282,7 +282,7 @@ Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/aut
 - **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
 - **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
 - **Por risco:** com `RISCO_MODO_LOGIN=imposicao`, um login de faixa alto ou muito_alto em conta sem MFA ativo marca a conta como `mfa_obrigatorio` (auditoria `conta_mfa_obrigatorio_por_risco`, notificação `mfa_obrigatorio_por_risco`). A marca só sai quando a pessoa ativa o MFA.
-- **Contas antigas:** para exigir de uma conta existente, o administrador roda `UPDATE clientes SET mfa_obrigatorio = true WHERE email = '...'`. Um comando próprio fica como melhoria.
+- **Contas antigas:** `npm run mfa:exigir` (seção 10) liga a exigência nas contas que ainda não têm o segundo fator, com simulação antes e `--confirmar` para aplicar.
 
 ### 4.16 Troca de dispositivo com limite cheio
 Implementado em `backend/src/trocaDispositivo.js` e `routes/auth.js` (migração 009, tabela `troca_dispositivo`).
@@ -531,7 +531,7 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões. Em produção vem do segredo `app-jwt-secret` do Key Vault |
 | `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` (ou `verify-ca`, `verify-full`) liga o TLS **com verificação do certificado** (`src/dbSsl.js`, WB-22). `sslmode=no-verify` é a escolha explícita de não verificar |
 | `DB_SSL_CA_FILE` | não | Caminho de um arquivo PEM com a(s) CA(s) de confiança do Postgres, para quando a raiz do servidor não estiver no repositório de certificados do Node. Hoje não é necessária |
-| `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`. Se ausente, os scripts usam `DATABASE_URL` |
+| `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`, `mfa:exigir`. Se ausente, os scripts usam `DATABASE_URL` |
 | `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
 | `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
 | `PORT` | não | Porta do Express |
@@ -612,6 +612,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
+| `npm run mfa:exigir [-- <email>]` | Simula quais contas passariam a exigir MFA (as que ainda não exigem nem têm MFA ativo). Com `--confirmar`, liga `mfa_obrigatorio`, grava auditoria `conta_mfa_obrigatorio_por_admin` e avisa o dono em Notificações. Sem e-mail, vale para todas. Ignora contas removidas. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
 

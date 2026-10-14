@@ -289,7 +289,8 @@ decidir quem puxa cada um.
       mais de uma instância (WB-08, WB-30).
 - [x] MFA obrigatório no cadastro (13/10/2026, migração 010, só contas novas).
 - [ ] CPF fictício cifrado no cadastro (o Key Vault já existe).
-- [ ] Comando de manutenção para exigir MFA de contas antigas (hoje é um `UPDATE` manual) e decidir a data em que todas passam a exigir.
+- [x] Comando de manutenção para exigir MFA de contas antigas: `npm run mfa:exigir` (14/10/2026).
+- [ ] Decidir a data em que todas as contas antigas passam a exigir MFA e rodar o comando.
 - [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.
 - [ ] **(segurança)** Troca de dispositivo com TOTP quando o limite de 3 estiver cheio.
 - [x] Purga de tokens vencidos (`npm run tokens:purgar`, 13/10/2026): `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Fica pendente decidir a purga de `refresh_tokens` antigos (hoje servem para detectar reuso).
