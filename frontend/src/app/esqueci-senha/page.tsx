@@ -19,6 +19,7 @@ export default function EsqueciSenhaPage() {
   const [email, setEmail] = useState("");
   const [codigo, setCodigo] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
+  const [confirmaSenha, setConfirmaSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   // O campo do aplicativo autenticador so aparece quando o servidor pede
   // (conta com segundo fator): o e-mail sozinho nao redefine senha dela.
@@ -67,13 +68,15 @@ export default function EsqueciSenhaPage() {
       setAviso("Pedimos um novo código. Se o anterior ainda não venceu, ele continua valendo.");
     });
 
-  const concluir = () =>
-    executar(async () => {
+  const concluir = () => {
+    if (novaSenha !== confirmaSenha) { setErro("As senhas não são iguais."); return; }
+    return executar(async () => {
       await api.recuperarSenhaConcluir({
         email, codigo, novaSenha, ...(pedeMfa && mfaCodigo ? { mfaCodigo: mfaCodigo.replace(/\s/g, "") } : {}),
       });
       setPasso(3);
     });
+  };
 
   return (
     <div className={`${raleway.className} min-h-screen bg-[#0c0c0f] text-white flex items-center justify-center px-6 py-16`}>
@@ -125,7 +128,6 @@ export default function EsqueciSenhaPage() {
               <input
                 id="senha" type={mostrarSenha ? "text" : "password"} autoComplete="new-password" placeholder="Mínimo de 12 caracteres"
                 value={novaSenha} onChange={(e) => setNovaSenha(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !pedeMfa && concluir()}
                 className={`${CAMPO} pr-12`}
               />
               <button type="button" onClick={() => setMostrarSenha(!mostrarSenha)}
@@ -134,9 +136,25 @@ export default function EsqueciSenhaPage() {
                 {mostrarSenha ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
-            <p className="text-xs text-[#9a9aa2] mb-6">
+            <p className="text-xs text-[#9a9aa2] mb-4">
               Use 12 caracteres ou mais, sem o seu nome e sem senhas comuns. Uma frase longa funciona bem.
             </p>
+
+            <label htmlFor="senha2" className="block text-sm mb-2">Repita a nova senha</label>
+            <div className="relative mb-2">
+              <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#e4e4e8] pointer-events-none" />
+              <input
+                id="senha2" type={mostrarSenha ? "text" : "password"} autoComplete="new-password" placeholder="Repita a senha"
+                value={confirmaSenha} onChange={(e) => setConfirmaSenha(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !pedeMfa && concluir()}
+                aria-invalid={confirmaSenha.length > 0 && confirmaSenha !== novaSenha}
+                className={CAMPO}
+              />
+            </div>
+            {confirmaSenha.length > 0 && confirmaSenha !== novaSenha && (
+              <p role="alert" className="text-xs text-[#ff8a8a] mb-2">As senhas não são iguais.</p>
+            )}
+            <div className="mb-4" />
 
             {pedeMfa && (
               <>
@@ -153,7 +171,7 @@ export default function EsqueciSenhaPage() {
               </>
             )}
 
-            <button onClick={concluir} disabled={loading || codigo.length !== 6 || !novaSenha || (pedeMfa && !mfaCodigo.trim())} className={BOTAO}>
+            <button onClick={concluir} disabled={loading || codigo.length !== 6 || !novaSenha || novaSenha !== confirmaSenha || (pedeMfa && !mfaCodigo.trim())} className={BOTAO}>
               {loading ? "Redefinindo..." : <>Redefinir senha <ArrowRight size={18} /></>}
             </button>
             <button onClick={reenviar} disabled={loading} className="w-full mt-4 text-sm text-[#e3a943] hover:underline disabled:opacity-60">
