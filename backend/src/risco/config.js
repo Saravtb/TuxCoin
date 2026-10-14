@@ -26,6 +26,13 @@ const PESOS = Object.freeze({
   fingerprint_ausente: 10,
 });
 
+// Ajustes finos que a operacao pode mudar sem deploy (App Settings), lidos no
+// momento do uso. Formato "a,b"; valor invalido volta ao padrao.
+function par(nome, padrao, chaves) {
+  const v = String(process.env[nome] || '').split(',').map((x) => Number(x.trim()));
+  return Object.fromEntries(chaves.map((k, i) => [k, Number.isFinite(v[i]) && v[i] >= 0 && String(process.env[nome] || '').split(',')[i].trim() !== '' ? Math.floor(v[i]) : padrao[i]]));
+}
+
 module.exports = Object.freeze({
   PESOS,
   // 0..29 permite, 30..59 pede o segundo fator, 60 ou mais nega.
@@ -37,6 +44,16 @@ module.exports = Object.freeze({
   // (nao ha outro caminho de recuperacao). Sem sinal de ataque, vira step-up.
   // Lista vazia desliga o rebaixamento. Nao vale para transferencias.
   LOGIN_NEGAR_COM: ['sucesso_apos_falhas_ip', 'viagem_impossivel', 'credential_stuffing'],
+  // Prova de trabalho no login (so com RISCO_MODO_LOGIN=imposicao): a partir de
+  // FALHAS_IP senhas erradas deste IP na janela, ou de credential stuffing, o
+  // login exige uma prova antes de conferir a senha. Dificuldade em bits
+  // zerados do SHA-256 (cada bit dobra o trabalho medio: 16 bits = ~65 mil
+  // tentativas, ~1 s num navegador). Escala com o abuso, com teto para nao
+  // travar celular fraco.
+  // App Setting RISCO_PROVA_BITS="normal,forte" (8 a 24).
+  get PROVA_BITS() { return par('RISCO_PROVA_BITS', [16, 18], ['normal', 'forte']); },
+  PROVA_VALIDADE_S: 120,
+  PROVA_FALHAS_FORTE: 8,
   JANELA_FALHAS_MIN: 15,
   JANELA_STUFFING_MIN: 10,
   FALHAS_CLIENTE: 2,
@@ -47,7 +64,8 @@ module.exports = Object.freeze({
   RECUPERACAO_RECUSADA_A_PARTIR: 'alto',
   // Rigor leve do login (aviso ao dono + atraso na resposta) a partir desta faixa.
   RIGOR_LOGIN_A_PARTIR: 'alto',
-  ATRASO_LOGIN_MS: { alto: 2000, muito_alto: 5000 },
+  // App Setting RISCO_ATRASO_LOGIN_MS="alto,muito_alto" (0 desliga o atraso).
+  get ATRASO_LOGIN_MS() { return par('RISCO_ATRASO_LOGIN_MS', [2000, 5000], ['alto', 'muito_alto']); },
   // Abaixo disto, do primeiro foco no formulario ao envio da senha, nao e digitacao.
   PREENCHIMENTO_MIN_MS: 1500,
   FALHAS_IP: 3,

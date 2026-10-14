@@ -478,3 +478,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Atenção:** a marca é permanente até ativar o MFA. Conta de seed ou de teste sem MFA que cair em faixa alta fica restrita; para soltar, `UPDATE clientes SET mfa_obrigatorio = false WHERE email = '...'`.
 - **Para colocar no ar:** mesclar. Sem migração e sem variável (o app já tem UPDATE em `clientes`). Sem efeito enquanto o login estiver em observação.
 - **Fase 2 restante:** prova de trabalho anti-robô.
+
+### Fase 2, item 3: prova de trabalho anti-robô (14/10/2026)
+
+- **Decisão de desenho (registrada):** a prova depende do abuso do IP, não da faixa da conta, porque a faixa só existe depois de conferir a senha. Vem antes da senha e antes do limitador, então o `428` não gasta a cota de falhas.
+- **Feito:** `src/provaTrabalho.js` (desafio sem estado por HMAC, uso único), migração 011 `provas_usadas`, solucionador no front com repetição automática do login e mensagem "Verificando...". App Settings opcionais `RISCO_PROVA_BITS` e `RISCO_ATRASO_LOGIN_MS`. 210 testes. Teste cruzado: o solucionador real do front resolve em 0,25 s (16 bits) e 1,5 s (18 bits) no Node, e o servidor aceita uma vez só.
+- **Correção:** `config.js` é congelado, então os testes anteriores que mudavam `ATRASO_LOGIN_MS` por atribuição não tinham efeito (passavam por acaso, com o atraso padrão). Agora os dois parâmetros são lidos de variável de ambiente no uso, e os testes usam isso.
+- **Para colocar no ar:** mesclar, deploy, depois `npm run migrar` (tabela nova). Sem efeito enquanto o login estiver em observação.
+- **Fase 2 completa.** Falta calibrar com mais dados e decidir sobre ligar a imposição no login.

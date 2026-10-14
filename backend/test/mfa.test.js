@@ -284,6 +284,7 @@ test('recuperacao por faixa: alto recusa sem gastar o codigo; suspeito e observa
     'SELECT count(*) FROM mfa_codigos_recuperacao WHERE cliente_id = $1 AND usado_em IS NULL', [id])).rows[0].count);
   try {
     process.env.RISCO_MODO_LOGIN = 'imposicao';
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
 
     // Faixa alta (2 senhas erradas recentes): recuperacao recusada, codigo intacto, app vale.
     const c = await clienteComMfa();
@@ -325,15 +326,15 @@ test('recuperacao por faixa: alto recusa sem gastar o codigo; suspeito e observa
 
 test('rigor do login: faixa alta em imposicao avisa e atrasa; observacao nao', { skip: pular }, async () => {
   const antes = process.env.RISCO_MODO_LOGIN;
-  const cfg = require('../src/risco/config');
-  const atrasoAntes = cfg.ATRASO_LOGIN_MS;
+  const atrasoAntes = process.env.RISCO_ATRASO_LOGIN_MS;
   const falhas = (id) => admin.query(
     `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou','{}','127.0.0.1'), ($1,'login_falhou','{}','127.0.0.1')`, [id]);
   const avisos = async (id) => Number((await admin.query(
     `SELECT count(*) FROM notificacoes WHERE cliente_id = $1 AND tipo = 'atividade_incomum'`, [id])).rows[0].count);
   try {
-    cfg.ATRASO_LOGIN_MS = { alto: 300, muito_alto: 300 };
+    process.env.RISCO_ATRASO_LOGIN_MS = '300,300';
     process.env.RISCO_MODO_LOGIN = 'imposicao';
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
     const c = await clienteComMfa();
     await falhas(c.id);
     const d = (await entrarComSenha(c.sessaoInicial, c.email)).json.desafio;
@@ -355,21 +356,21 @@ test('rigor do login: faixa alta em imposicao avisa e atrasa; observacao nao', {
     assert.ok(Date.now() - t1 < 250);
     assert.equal(await avisos(o.id), 0);
   } finally {
-    cfg.ATRASO_LOGIN_MS = atrasoAntes;
+    if (atrasoAntes === undefined) delete process.env.RISCO_ATRASO_LOGIN_MS; else process.env.RISCO_ATRASO_LOGIN_MS = atrasoAntes;
     if (antes === undefined) delete process.env.RISCO_MODO_LOGIN; else process.env.RISCO_MODO_LOGIN = antes;
   }
 });
 
 test('conta sem MFA com login de faixa alta vira sessao restrita; limpo e observacao nao', { skip: pular }, async () => {
   const antes = process.env.RISCO_MODO_LOGIN;
-  const cfg = require('../src/risco/config');
-  const atrasoAntes = cfg.ATRASO_LOGIN_MS;
+  const atrasoAntes = process.env.RISCO_ATRASO_LOGIN_MS;
   const falhas = (id) => admin.query(
     `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou','{}','127.0.0.1'), ($1,'login_falhou','{}','127.0.0.1')`, [id]);
   const flag = async (id) => (await admin.query('SELECT mfa_obrigatorio FROM clientes WHERE id = $1', [id])).rows[0].mfa_obrigatorio;
   try {
-    cfg.ATRASO_LOGIN_MS = { alto: 0, muito_alto: 0 };
+    process.env.RISCO_ATRASO_LOGIN_MS = '0,0';
     process.env.RISCO_MODO_LOGIN = 'imposicao';
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
 
     const c = await novoCliente();
     await falhas(c.id);
@@ -397,7 +398,58 @@ test('conta sem MFA com login de faixa alta vira sessao restrita; limpo e observ
     assert.equal((await entrarComSenha(new Navegador(), o.email)).status, 200);
     assert.equal(await flag(o.id), false);
   } finally {
-    cfg.ATRASO_LOGIN_MS = atrasoAntes;
+    if (atrasoAntes === undefined) delete process.env.RISCO_ATRASO_LOGIN_MS; else process.env.RISCO_ATRASO_LOGIN_MS = atrasoAntes;
+    if (antes === undefined) delete process.env.RISCO_MODO_LOGIN; else process.env.RISCO_MODO_LOGIN = antes;
+  }
+});
+
+test('prova de trabalho: IP com varias falhas exige a prova; vale uma vez; 428 nao gasta a cota; observacao dispensa', { skip: pular }, async () => {
+  const antes = process.env.RISCO_MODO_LOGIN;
+  const bitsAntes = process.env.RISCO_PROVA_BITS;
+  const pt = require('../src/provaTrabalho');
+  const resolver = (d) => { for (let n = 0; ; n += 1) {
+    if (pt.zerosIniciais(crypto.createHash('sha256').update(`${d.sal}:${n}`).digest()) >= d.dificuldade) return n; } };
+  const valor = (d) => `${d.sal}.${d.expira}.${d.dificuldade}.${d.assinatura}.${resolver(d)}`;
+  try {
+    process.env.RISCO_PROVA_BITS = '10,12';
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+    const c = await novoCliente();
+    process.env.RISCO_MODO_LOGIN = 'imposicao';
+
+    // Poucas falhas: sem prova. O mesmo navegador segue nos passos abaixo, para
+    // o aparelho ser conhecido (aparelho novo + falhas do IP seria negado pelo risco).
+    process.env.RISCO_ATRASO_LOGIN_MS = '0,0';
+    await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES (NULL,'login_falhou','{}','127.0.0.1'), (NULL,'login_falhou','{}','127.0.0.1')`);
+    const b = new Navegador();
+    assert.equal((await entrarComSenha(b, c.email)).status, 200);
+
+    // Tres falhas do IP: pede a prova (428), mesmo com a senha certa.
+    await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES (NULL,'login_falhou','{}','127.0.0.1')`);
+    const r1 = await entrarComSenha(b, c.email);
+    assert.equal(r1.status, 428);
+    assert.equal(r1.json.codigo, 'PROVA_NECESSARIA');
+    assert.equal(r1.json.desafio.dificuldade, 10);
+    assert.doesNotMatch(JSON.stringify(r1.json), /@tuxcoin/);
+
+    // Prova certa: entra. A mesma prova de novo: 428 outra vez.
+    const v = valor(r1.json.desafio);
+    const ok = await b.req('POST', '/api/auth/login', { corpo: { email: c.email, senha: SENHA }, csrf: false, headers: { 'X-Prova': v } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    const reuso = await new Navegador().req('POST', '/api/auth/login', { corpo: { email: c.email, senha: SENHA }, csrf: false, headers: { 'X-Prova': v } });
+    assert.equal(reuso.status, 428);
+
+    // Prova valida com senha errada: gasta a prova e conta como falha de senha (401).
+    const r2 = await entrarComSenha(new Navegador(), c.email);
+    const errada = await new Navegador().req('POST', '/api/auth/login', { corpo: { email: c.email, senha: 'errada-errada-123' }, csrf: false, headers: { 'X-Prova': valor(r2.json.desafio) } });
+    assert.equal(errada.status, 401);
+
+    // Observacao: nada de prova.
+    process.env.RISCO_MODO_LOGIN = 'observacao';
+    assert.equal((await entrarComSenha(new Navegador(), c.email)).status, 200);
+  } finally {
+    if (bitsAntes === undefined) delete process.env.RISCO_PROVA_BITS; else process.env.RISCO_PROVA_BITS = bitsAntes;
+    delete process.env.RISCO_ATRASO_LOGIN_MS;
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
     if (antes === undefined) delete process.env.RISCO_MODO_LOGIN; else process.env.RISCO_MODO_LOGIN = antes;
   }
 });

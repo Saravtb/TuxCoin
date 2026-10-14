@@ -1,10 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
-import { api, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
+import { api, registrarAoProvar, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
 import { iniciarMedicao, registrarTecla } from "@/lib/comportamento";
 
 const raleway = Raleway({ subsets: ["latin"] });
@@ -26,6 +26,9 @@ export default function LoginPage() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState("");
   const [loading, setLoading] = useState(false);
+  // Verificacao anti-robo (prova de trabalho), so aparece quando o servidor pede.
+  const [provando, setProvando] = useState(false);
+  useEffect(() => { registrarAoProvar(setProvando); return () => registrarAoProvar(null); }, []);
   // Segundo passo: quando a conta tem segundo fator, a senha so abre um desafio.
   const [desafio, setDesafio] = useState<string | null>(null);
   const [codigo, setCodigo] = useState("");
@@ -289,8 +292,9 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
           >
-            {loading ? "Entrando..." : <>Entrar <ArrowRight size={18} /></>}
+            {loading ? (provando ? "Verificando..." : "Entrando...") : <>Entrar <ArrowRight size={18} /></>}
           </button>
+          {provando && <p className="text-white/70 text-sm mt-3">Confirmando que é você, e não um robô. Leva alguns segundos.</p>}
 
           {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
 
