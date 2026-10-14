@@ -94,6 +94,12 @@ Com `RISCO_MODO_LOGIN=imposicao`, `POST /api/auth/login/mfa` com `recuperacao` f
 
 Também em imposição, ao concluir o login (`src/risco/rigorLogin.js`), faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) envia ao dono o aviso `atividade_incomum` (uma por `NOTIFICAR_A_CADA_MIN`, compartilhada com o aviso de negar) e atrasa a resposta em `ATRASO_LOGIN_MS` (alto 2 s, muito_alto 5 s). O texto do aviso não mostra pontuação nem sinais. Falha ao avisar não derruba o login.
 
+### Negar no login só com sinal de ataque (calibração de 14/10/2026)
+
+Os dados de 7 dias (53 logins) mostraram 5 "negar" no login. Quatro eram gente legítima: aparelho novo + rede nova (40 + 20 = 60, o limite), com ou sem `agente_diferente`, e um caso de senha errada + aparelho novo (65). Só um tinha sinal de ataque (`sucesso_apos_falhas_ip`). Como não há outro caminho de recuperação de conta, bloquear quem troca de celular e entra pelo 4G seria um bloqueio indevido.
+
+Regra atual (`decisaoDoLogin` em `pontuacao.js`, lista `LOGIN_NEGAR_COM` em `config.js`): no **login**, a soma só nega se houver `sucesso_apos_falhas_ip`, `viagem_impossivel`, `credential_stuffing` ou regra dura; senão a decisão cai para `stepup` (que no login não é imposto). As pontuações e as faixas de rigor não mudam: aparelho novo + rede nova continua "alto" e, em imposição, gera aviso e atraso. Transferências não mudam. Lista vazia desliga o rebaixamento. A decisão sombra gravada em `eventos_risco` passa a refletir a regra, então os relatórios anteriores a esta data contam esses casos como "negar".
+
 ## O que ainda não existe
 
 - **Fingerprint como identidade:** nunca. Hoje ele entra só como sinal fraco (`fingerprint_diferente`, `fingerprint_ausente`), calculado no navegador a partir de fuso, idioma, plataforma, núcleos, tela e densidade de pixels, sem canvas nem fontes. Vai no cabeçalho `X-Fingerprint` só nas chamadas de login e vira referência do dispositivo depois de um login completo. Dispositivo sem impressão gravada não é comparado.

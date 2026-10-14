@@ -464,3 +464,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **No ar:** PR #56 (recuperação por faixa) e PR #57 (aviso e atraso por faixa). Login ainda em observação, então sem efeito para quem entra.
 - **Confirmado:** Giovanni confirmou a Basic Auth do SCM desligada. `CADASTRO_DEMO=0` em produção, cadastro indisponível (testado na tela).
 - **Próximo:** deixar o login em observação por alguns dias, rodar `npm run risco:relatorio`, calibrar e decidir sobre ligar `RISCO_MODO_LOGIN=imposicao`. Fase 2 restante: prova de trabalho e sessão restrita (podem ficar como projetadas).
+
+### Calibração do login (14/10/2026)
+
+- **Dados:** `risco:relatorio` de 7 dias, 53 logins: 21 normais, 24 suspeitos, 8 altos, 0 muito altos. Cinco "negar" na sombra; quatro eram uso legítimo (aparelho novo + rede nova, ou senha errada + aparelho novo).
+- **Decisão (Sara):** seguir a proposta: no login, negar só com sinal de ataque (falhas contra outras contas seguidas de acerto, viagem impossível, credential stuffing, regra dura). O resto vira step-up, com aviso e atraso quando a imposição estiver ligada.
+- **Feito:** `decisaoDoLogin` e `LOGIN_NEGAR_COM`. Transferências e pesos sem mudança. 202 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Login segue em observação.

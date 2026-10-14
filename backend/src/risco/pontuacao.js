@@ -21,4 +21,14 @@ function pontuar(sinais = [], regrasDuras = [], cfg = CFG) {
   return { pontos, decisao, motivos };
 }
 
-module.exports = { pontuar, faixa };
+// Login: 'negar' so vale com sinal de ataque (cfg.LOGIN_NEGAR_COM) ou regra
+// dura; sem isso a decisao cai para 'stepup'. Outras decisoes passam intactas.
+function decisaoDoLogin(decisao, motivos = [], cfg = CFG) {
+  if (decisao !== 'negar') return decisao;
+  const lista = cfg.LOGIN_NEGAR_COM || [];
+  if (!lista.length) return decisao;
+  const ataque = motivos.some((m) => m && (m.regraDura || lista.includes(m.sinal)));
+  return ataque ? 'negar' : 'stepup';
+}
+
+module.exports = { pontuar, faixa, decisaoDoLogin };

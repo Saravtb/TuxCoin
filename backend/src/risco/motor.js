@@ -6,7 +6,7 @@
 // na imposicao pede segundo fator, nunca libera nem nega no escuro.
 const CFG = require('./config');
 const { DECISOES, modoAtual } = require('./modo');
-const { pontuar } = require('./pontuacao');
+const { pontuar, decisaoDoLogin } = require('./pontuacao');
 const { coletarLogin, coletarAcao } = require('./sinais');
 const { faixaIp } = require('../sessao');
 
@@ -63,7 +63,9 @@ async function avaliar(ctx = {}, deps = {}) {
     const { sinais, regras } = ctx.momento === 'login'
       ? await coletarLogin(pool, ctx, cfg, geo)
       : await coletarAcao(pool, ctx, cfg);
-    const { pontos, decisao: sombra, motivos } = pontuar(sinais, regras, cfg);
+    const pont = pontuar(sinais, regras, cfg);
+    const { pontos, motivos } = pont;
+    const sombra = ctx.momento === 'login' ? decisaoDoLogin(pont.decisao, motivos, cfg) : pont.decisao;
     const r = {
       decisao: modo === 'imposicao' ? sombra : DECISOES.PERMITIR,
       decisaoSombra: sombra,

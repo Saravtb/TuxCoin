@@ -39,6 +39,10 @@ async function comHistorico(ip = '200.9.23.5', ua = UA) {
   return { ...c, cookie: s.cookieDispositivo, sessaoId: s.sessaoId, ip, ua };
 }
 
+// Senhas erradas deste IP contra contas que nao sao a de quem entra: sinal de ataque.
+const falhasDoIp = (ip, n = 3) => admin.query(
+  `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip)
+   SELECT NULL, 'login_falhou', '{}', $1 FROM generate_series(1, $2)`, [ip, n]);
 const deps = (extra = {}) => ({ pool: appPool, auditoria: semAuditoria, ...extra });
 const ctxLogin = (c, extra = {}) => ({
   momento: 'login', clienteId: c.id, ip: c.ip, userAgent: c.ua, cookieDispositivo: c.cookie, ...extra });
@@ -83,16 +87,16 @@ test('login conhecido (mesmo dispositivo, rede e navegador): zero pontos', { ski
   assert.deepEqual(r.motivos, []);
 });
 
-test('dispositivo novo em rede nova: sombra nega, mas a observacao nao bloqueia e grava o evento', { skip: pular }, async () => {
+test('dispositivo novo em rede nova: no login a sombra pede segundo fator (nao nega) e grava o evento', { skip: pular }, async () => {
   const c = await comHistorico();
   const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'cookie-desconhecido', ip: '189.1.2.3' }), deps());
   assert.deepEqual(nomes(r), ['dispositivo_novo', 'ip_faixa_nova']);
   assert.equal(r.pontos, 60);
-  assert.equal(r.decisaoSombra, 'negar');
+  assert.equal(r.decisaoSombra, 'stepup', 'sem sinal de ataque, 60 pontos no login nao negam');
   assert.equal(r.decisao, 'permitir', 'observacao nunca bloqueia');
   assert.equal(r.modo, 'observacao');
   const ev = (await eventos(c.id)).at(-1);
-  assert.equal(ev.decisao, 'permitir'); assert.equal(ev.decisao_sombra, 'negar');
+  assert.equal(ev.decisao, 'permitir'); assert.equal(ev.decisao_sombra, 'stepup');
   assert.equal(ev.ip_faixa, '189.1.2.0/24'); assert.equal(ev.pontos, 60);
   assert.deepEqual(ev.motivos.map((m) => m.sinal).sort(), ['dispositivo_novo', 'ip_faixa_nova']);
 });
@@ -213,7 +217,12 @@ test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();
   const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro', ip: '189.1.2.3' }), deps());
-  assert.equal(r.decisao, 'negar');
+  assert.equal(r.pontos, 60);
+  assert.equal(r.decisao, 'stepup', 'aparelho novo em rede nova nao nega no login');
+  await falhasDoIp('189.1.2.3');
+  const ataque = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro', ip: '189.1.2.3' }), deps());
+  assert.ok(ataque.motivos.includes('sucesso_apos_falhas_ip'));
+  assert.equal(ataque.decisao, 'negar', 'com sinal de ataque, nega');
   const so = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro' }), deps());
   assert.equal(so.pontos, 40); assert.equal(so.decisao, 'stepup');
 });
@@ -222,6 +231,7 @@ test('sombra negar notifica o cliente uma vez por janela, sem mostrar pontuacao'
   const c = await comHistorico();
   const notificacoes = require('../src/contratos/notificacoes');
   const forte = ctxLogin(c, { cookieDispositivo: 'x', ip: '189.1.2.3' });
+  await falhasDoIp('189.1.2.3');
   await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
   await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
   const { rows } = await admin.query(`SELECT * FROM notificacoes WHERE cliente_id=$1 AND tipo='atividade_incomum'`, [c.id]);

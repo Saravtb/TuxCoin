@@ -31,6 +31,12 @@ module.exports = Object.freeze({
   // 0..29 permite, 30..59 pede o segundo fator, 60 ou mais nega.
   LIMIAR_STEPUP: 30,
   LIMIAR_NEGAR: 60,
+  // No login, a soma de pontos so nega quando ha pelo menos um destes sinais
+  // (ou regra dura). Aparelho novo + rede nova (60) sozinhos nao negam: quem
+  // troca de celular e entra pelo 4G nao pode ficar de fora da propria conta
+  // (nao ha outro caminho de recuperacao). Sem sinal de ataque, vira step-up.
+  // Lista vazia desliga o rebaixamento. Nao vale para transferencias.
+  LOGIN_NEGAR_COM: ['sucesso_apos_falhas_ip', 'viagem_impossivel', 'credential_stuffing'],
   JANELA_FALHAS_MIN: 15,
   JANELA_STUFFING_MIN: 10,
   FALHAS_CLIENTE: 2,
