@@ -595,3 +595,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `PUT /api/conta/dados` (senha de novo) para celular e endereço; CPF e nascimento ficam fixos. Trocar o celular remove a chave Pix de celular. No cartão "Dados da conta": "Editar celular e endereço" ou "Preencher meus dados" para quem ainda não preencheu (usa o `POST` já existente).
 - **Testes:** 3 novos. Duas falhas provocadas (chave Pix não removida ao trocar o número; senha não exigida) foram pegas.
 - **Para colocar no ar:** só mesclar e esperar o deploy. Sem migração e sem comando de admin.
+
+### Atualização do sharp (14/10/2026)
+
+- **Feito:** `sharp` de 0.35.4 para 0.35.5 depois do PR do avatar (#67) entrar. Só `package.json` e o lock mudaram (sharp e pacotes `@img`). `npm audit` do backend sem achados; teste de redimensionar imagem com a versão nova passou.
+- **Para colocar no ar:** só mesclar e esperar o deploy. O WB-23 do backend está fechado; o frontend segue como estava (ferramentas de lint, não vão para produção).
