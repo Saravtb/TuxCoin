@@ -364,3 +364,5 @@ decidir quem puxa cada um.
       ajuste pra tela pequena.
 - [ ] Mensagens de erro mais amigáveis pro cliente final, em vez de texto
       cru vindo direto da API.
+
+- [ ] Proteção de branch na `main` no GitHub (exigir PR, bloquear push direto). Em 12/10/2026 houve commits diretos na `main` que redeployaram sem revisão (regra 5 do `docs/README.md`).

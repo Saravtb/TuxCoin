@@ -193,7 +193,7 @@ async function moverSaldo(args, opts = {}) {
     if (err instanceof ErroMover) {
       await auditar(opts, {
         clienteId, acao: 'mover_saldo_recusado',
-        detalhes: { codigo: err.codigo, tipo, valorCentavos },
+        detalhes: { motivo: err.codigo, tipo, valorCentavos },
         ip: opts.ip || null,
       });
     }
