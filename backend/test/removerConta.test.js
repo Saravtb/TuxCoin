@@ -84,3 +84,20 @@ test('recusa conta com movimentacao no livro-razao', { skip: pular }, async () =
 test('cliente inexistente', { skip: pular }, async () => {
   await assert.rejects(remover(c, 'nao-existe@tuxcoin.test', true), /nao encontrado/);
 });
+
+test('apaga tambem os dados pessoais e libera o CPF', { skip: pular }, async () => {
+  const a = await conta();
+  const hash = crypto.randomBytes(32).toString('hex');
+  await c.query(
+    `UPDATE clientes SET cpf_cifrado = 'v1.x.y.z', cpf_hash = $2, cpf_final = '25', data_nascimento = '1990-05-17',
+            telefone = '11912345678', cep = '01310100', logradouro = 'Rua', numero_endereco = '1', bairro = 'B',
+            cidade = 'C', uf = 'SP', dados_obrigatorios = true WHERE id = $1`, [a.id, hash]);
+  await remover(c, a.email, true);
+  const { rows: [l] } = await c.query('SELECT * FROM clientes WHERE id = $1', [a.id]);
+  for (const k of ['cpf_cifrado', 'cpf_hash', 'cpf_final', 'data_nascimento', 'telefone', 'cep', 'logradouro',
+    'numero_endereco', 'complemento', 'bairro', 'cidade', 'uf']) assert.equal(l[k], null, k);
+  assert.equal(l.dados_obrigatorios, false);
+  // o CPF pode ser usado de novo
+  const b = await conta();
+  await c.query('UPDATE clientes SET cpf_hash = $2 WHERE id = $1', [b.id, hash]);
+});
