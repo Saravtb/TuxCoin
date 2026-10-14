@@ -75,6 +75,8 @@ Erros comuns:
 | `disponivel: false` | variável faltando ou conexão mal formada (precisa de `endpoint=https://...;accesskey=...`) |
 | `HTTP 401` | chave errada ou rotacionada; copiar a cadeia de novo |
 | `HTTP 403` ou `DomainNotLinked` | o domínio não está conectado ao `acs-tuxcoin` (passo 1.5) |
+| `HTTP 400`, `Request body validation error ... 'senderAddress'` | valor de `ACS_EMAIL_REMETENTE` inválido. Em 14/10/2026 veio com lixo copiado do Portal (`...azurecomm.net","DoNotReply`). Conferir com `printenv ACS_EMAIL_REMETENTE`: só o endereço, nada depois do `.net` |
+| `HTTP 404`, `DomainNotLinked` | o domínio não está conectado ao `acs-tuxcoin`. Em *Email > Domínios* do `acs-tuxcoin`, **Connect domain** e concluir com **Connect** (escolher na lista não basta). Confirmar com **Refresh** que o domínio aparece |
 | `HTTP 400` com `InvalidSenderAddress` ou parecido | remetente diferente do endereço MailFrom do domínio |
 | `HTTP 429` | limite de envio do domínio gerenciado; esperar |
 | `nao respondeu em 10 s` | saída de rede do app bloqueada (ver WB-20, NSG da sub-rede de saída) |
@@ -102,6 +104,6 @@ voltam a responder 503 em produção. O segredo no cofre pode ficar.
   do envio; quem não receber pede o reenvio.
 - O envio sai depois da resposta ao navegador, de propósito (o tempo de entrega não
   pode denunciar se o e-mail tem conta). Falha de envio vai só para o log do app.
-- O esquema do corpo do envio foi escrito pela documentação do serviço, sem teste
-  contra o serviço real. O comando `email:testar` existe para mostrar qualquer
-  divergência.
+- O esquema do corpo do envio foi validado contra o serviço real em 14/10/2026: o
+  `email:testar` retornou 202 e a mensagem chegou na caixa de entrada. O comando
+  continua útil para diagnosticar mudanças de configuração.

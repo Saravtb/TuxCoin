@@ -513,3 +513,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Passo a passo do Portal:** `docs/infra/email-acs.md` (recurso de e-mail, domínio gerenciado, Communication Services, segredo no cofre, três App Settings, teste).
 - **Aviso de honestidade:** o corpo da requisição foi escrito pela documentação do serviço e não foi testado contra o serviço real daqui. O comando de teste existe para mostrar qualquer divergência na primeira execução.
 - **Sem efeito até as variáveis existirem.** Com `EMAIL_PROVIDER=acs` mal configurado, os fluxos continuam fechados (503).
+
+### E-mail real validado (14/10/2026)
+
+- **Feito (Sara, no Portal):** recurso `email-tuxcoin` com domínio gerenciado (SPF e DKIM verificados), `acs-tuxcoin` com o domínio conectado, segredo `acs-email-connection` no cofre e as três variáveis no app (`EMAIL_PROVIDER=acs`, `ACS_EMAIL_CONNECTION_STRING`, `ACS_EMAIL_REMETENTE`).
+- **Resultado:** `npm run email:testar` voltou 202 e o e-mail chegou. O formato do corpo do envio, que era a dúvida do PR #63, está confirmado no serviço real. Nenhuma mudança de código foi necessária.
+- **Tropeços:** (1) `ACS_EMAIL_REMETENTE` copiado com texto a mais do Portal gerou `HTTP 400 ... senderAddress`; (2) domínio ainda não conectado ao `acs-tuxcoin` gerou `HTTP 404 DomainNotLinked`. Os dois estão na tabela de erros de `docs/infra/email-acs.md`.
+- **Próximo:** testar cadastro, ativação do MFA e `/esqueci-senha` de ponta a ponta.
