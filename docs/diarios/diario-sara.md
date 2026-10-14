@@ -458,3 +458,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `src/risco/rigorLogin.js`. Depois de senha e segundo fator, login alto ou muito alto avisa o dono (`atividade_incomum`, no máximo uma por hora) e atrasa a resposta (2 s em alto, 5 s em muito alto). Não nega acesso. A auditoria do `login` ganha `rigor`. 201 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Sem efeito enquanto `RISCO_MODO_LOGIN` estiver em observação.
 - **Pendências da fase 2:** prova de trabalho, sessão restrita.
+
+### Fechamento do dia (14/10/2026)
+
+- **No ar:** PR #56 (recuperação por faixa) e PR #57 (aviso e atraso por faixa). Login ainda em observação, então sem efeito para quem entra.
+- **Confirmado:** Giovanni confirmou a Basic Auth do SCM desligada. `CADASTRO_DEMO=0` em produção, cadastro indisponível (testado na tela).
+- **Próximo:** deixar o login em observação por alguns dias, rodar `npm run risco:relatorio`, calibrar e decidir sobre ligar `RISCO_MODO_LOGIN=imposicao`. Fase 2 restante: prova de trabalho e sessão restrita (podem ficar como projetadas).
