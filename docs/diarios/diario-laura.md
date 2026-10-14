@@ -73,7 +73,7 @@ Dar um tempo de vida aos logs. Hoje eles ficam guardados para sempre.
 
 ### Próximos passos
 
-- Sara revisar e mesclar o PR #43; depois, rodar o script pelo SSH do App Service e acrescentá-lo à tabela de comandos de manutenção do README.
+- Revisar e mesclar o PR #43; depois, rodar o script pelo SSH do App Service e acrescentá-lo à tabela de comandos de manutenção do README.
 - **Decidir com o time:** o prazo (90 dias é só o padrão), quem roda e com que frequência.
 - **Blob:** criar a regra de ciclo de vida do container `logs-auditoria` no Azure (Sara ou Luiz, já que tenho só leitura nele).
 - Decidir o que fazer com o e-mail mascarado e o motor de risco, e com o IP completo nos logs.
