@@ -1,11 +1,17 @@
 import { cabecalhoFingerprint } from "./fingerprint";
 import { cabecalhoComportamento, medirEnvio } from "./comportamento";
+import { desafioValido, resolverProva } from "./provaTrabalho";
 const API = "/api";
 
 // A sessao vive em cookies HttpOnly (o JavaScript da pagina nao enxerga o
 // token). O unico segredo em memoria e o token anti-CSRF, que se perde ao
 // recarregar a pagina e e pedido de novo em /auth/sessao.
 let csrfToken: string | null = null;
+
+// Avisa a tela de login enquanto a prova de trabalho (anti-robo) esta sendo
+// resolvida, para mostrar uma mensagem em vez de um botao parado.
+let aoProvar: ((ativo: boolean) => void) | null = null;
+export function registrarAoProvar(fn: ((ativo: boolean) => void) | null) { aoProvar = fn; }
 
 // Versoes antigas guardavam o JWT em localStorage (WB-21). Se sobrou algum,
 // apaga: o token agora so existe em cookie HttpOnly.
@@ -81,7 +87,8 @@ async function request<T>(
   options: RequestInit & { corpoEhArquivo?: boolean } = {},
   jaRenovou = false,
   jaRecuperouCsrf = false,
-  jaPediuStepUp = false
+  jaPediuStepUp = false,
+  jaProvou = false
 ): Promise<T> {
   const { corpoEhArquivo, ...fetchOptions } = options;
   const metodo = (fetchOptions.method ?? "GET").toUpperCase();
@@ -94,7 +101,20 @@ async function request<T>(
       ...(fetchOptions.headers ?? {}),
     },
   });
-  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string; acao?: string };
+  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string; acao?: string; desafio?: unknown };
+
+  // Anti-robo: o servidor pede uma prova de trabalho antes de conferir a senha.
+  // Resolve e repete a mesma chamada com X-Prova. Uma vez so.
+  if (res.status === 428 && data.codigo === "PROVA_NECESSARIA" && desafioValido(data.desafio) && !jaProvou) {
+    aoProvar?.(true);
+    let prova: string;
+    try { prova = await resolverProva(data.desafio); } finally { aoProvar?.(false); }
+    return request<T>(
+      path,
+      { ...options, headers: { ...(options.headers ?? {}), "X-Prova": prova } },
+      jaRenovou, jaRecuperouCsrf, jaPediuStepUp, true
+    );
+  }
 
   if (res.status === 401 && data.codigo === "TOKEN_EXPIRADO" && !jaRenovou) {
     const r = await renovar();
@@ -230,13 +250,39 @@ export interface MfaStatus {
   codigosRestantes: number;
 }
 
+export type TipoChavePix = "cpf" | "email" | "telefone" | "aleatoria";
+export interface ChavePix { id: number; tipo: TipoChavePix; exibicao: string; criadaEm: string }
+
+export type DadosPessoais = {
+  cpf: string; dataNascimento: string; telefone: string; cep: string; logradouro: string; numero: string;
+  complemento?: string; bairro: string; cidade: string; uf: string;
+};
+
+// Resposta de GET /conta/dados. Contas antigas sem CPF voltam com preenchidos=false.
+export type DadosConta =
+  | { preenchidos: false }
+  | {
+      preenchidos: true; cpfMascarado: string; dataNascimento: string | null; telefone: string | null;
+      endereco: {
+        cep: string | null; logradouro: string | null; numero: string | null; complemento: string | null;
+        bairro: string | null; cidade: string | null; uf: string | null;
+      };
+    };
+
 export const api = {
   // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
   cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
     request<RespostaCodigo>("/cadastro", { method: "POST", body: JSON.stringify({ email, aceiteTermos }) }),
   cadastroReenviar: (email: string) =>
     request<RespostaCodigo>("/cadastro/reenviar", { method: "POST", body: JSON.stringify({ email }) }),
-  cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean }) =>
+  recuperarSenhaPedir: (email: string) =>
+    request<{ mensagem: string; expiraEmMinutos: number }>("/recuperar-senha", { method: "POST", body: JSON.stringify({ email }) }),
+  recuperarSenhaConcluir: (dados: { email: string; codigo: string; novaSenha: string; mfaCodigo?: string; mfaRecuperacao?: string }) =>
+    request<{ mensagem: string }>("/recuperar-senha/concluir", { method: "POST", body: JSON.stringify(dados) }),
+  dadosConta: () => request<DadosConta>("/conta/dados"),
+  dadosPessoaisSalvar: (dados: DadosPessoais) =>
+    request<{ mensagem: string }>("/conta/dados", { method: "POST", body: JSON.stringify(dados) }),
+  cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean } & DadosPessoais) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 
   login: async (email: string, senha: string): Promise<ResultadoLogin> => {
@@ -307,6 +353,8 @@ export const api = {
       csrfToken: string;
       // Conta nova que ainda nao ativou o segundo fator: so o MFA esta liberado.
       mfaConfiguracaoPendente?: boolean;
+      // Conta antiga que o admin mandou completar os dados pessoais.
+      dadosPendentes?: boolean;
     }>("/auth/sessao");
     csrfToken = r.csrfToken;
     return r;
@@ -337,6 +385,24 @@ export const api = {
       body: JSON.stringify({ senhaAtual, novaSenha }),
     }),
 
+  trocarEmailPedir: (novoEmail: string, senha: string) =>
+    request<{ mensagem: string; expiraEmMinutos: number }>("/conta/email", {
+      method: "POST",
+      body: JSON.stringify({ novoEmail, senha }),
+    }),
+
+  trocarEmailConfirmar: (codigo: string) =>
+    request<{ ok: boolean; email: string; encerradas: number }>("/conta/email/confirmar", {
+      method: "POST",
+      body: JSON.stringify({ codigo }),
+    }),
+
+  encerrarConta: (senha: string, confirmacao: string) =>
+    request<{ ok: boolean }>("/conta/encerrar", {
+      method: "POST",
+      body: JSON.stringify({ senha, confirmacao }),
+    }),
+
   notificacoes: (antes?: string) =>
     request<{ itens: Notificacao[]; naoLidas: number; proximo: string | null }>(
       `/notificacoes?limite=20${antes ? `&antes=${encodeURIComponent(antes)}` : ""}`
@@ -352,8 +418,13 @@ export const api = {
 
   getMe: () => request<Cliente>("/clientes/me"),
 
-  buscarCliente: (email: string) =>
-    request<{ nome: string; email: string }>(`/clientes/buscar?email=${encodeURIComponent(email)}`),
+  // Chaves Pix: o destinatario se acha so por chave (nunca por e-mail solto).
+  pixChaves: () => request<{ chaves: ChavePix[] }>("/pix/chaves"),
+  pixCriarChave: (tipo: TipoChavePix) =>
+    request<{ id: number; tipo: TipoChavePix }>("/pix/chaves", { method: "POST", body: JSON.stringify({ tipo }) }),
+  pixRemoverChave: (id: number) => request<{ mensagem: string }>(`/pix/chaves/${id}`, { method: "DELETE" }),
+  pixResolver: (tipo: TipoChavePix, chave: string) =>
+    request<{ nome: string }>(`/pix/resolver?tipo=${tipo}&chave=${encodeURIComponent(chave)}`),
 
   getTransacoes: (filtro: FiltroTransacoes = {}) => {
     const qs = new URLSearchParams();
@@ -371,11 +442,11 @@ export const api = {
   // chamada com a mesma chave (clique duplo, nova tentativa apos timeout)
   // nao transfere duas vezes. Quem chama deve reaproveitar a chave ao tentar
   // de novo a mesma transferencia.
-  transferir: (emailDestino: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
+  transferir: (tipoChave: TipoChavePix, chave: string, valorCentavos: number, chaveIdempotencia: string = crypto.randomUUID()) =>
     request<{ comprovante_url_temporaria?: string }>("/transacoes/transferir", {
       method: "POST",
       headers: { "Idempotency-Key": chaveIdempotencia },
-      body: JSON.stringify({ emailDestino, valorCentavos }),
+      body: JSON.stringify({ tipoChave, chave, valorCentavos }),
     }),
 
   getComprovante: (id: number) =>

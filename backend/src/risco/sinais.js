@@ -14,11 +14,15 @@ async function sinaisDeFalhas(pool, ctx, cfg) {
         WHERE cliente_id = $1 AND acao = 'login_falhou'
           AND criado_em > now() - make_interval(mins => $2)`,
       [ctx.clienteId, cfg.JANELA_FALHAS_MIN]),
+    // So falhas contra OUTRAS contas (ou e-mails que nem existem): as senhas
+    // erradas desta propria conta ja pontuam em falhas_recentes, e contar de
+    // novo aqui faria um erro de digitacao valer como dois indicios de ataque.
     !ctx.ip ? { rows: [{ n: 0 }] } : pool.query(
       `SELECT count(*)::int AS n FROM logs_auditoria
         WHERE ip = $1 AND acao = 'login_falhou'
+          AND cliente_id IS DISTINCT FROM $3
           AND criado_em > now() - make_interval(mins => $2)`,
-      [ctx.ip, cfg.JANELA_FALHAS_MIN]),
+      [ctx.ip, cfg.JANELA_FALHAS_MIN, ctx.clienteId]),
     !ctx.ip ? { rows: [{ n: 0 }] } : pool.query(
       `SELECT count(DISTINCT detalhes->>'email')::int AS n FROM logs_auditoria
         WHERE ip = $1 AND acao = 'login_falhou'

@@ -75,4 +75,26 @@ const limitarConclusao = rateLimit({
   message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
 });
 
-module.exports = { limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao };
+// Esqueci minha senha: pedidos de codigo por IP por hora (e-mails para
+// terceiros e sondagem de contas). Mesmo teto e mesma variavel de teste do cadastro.
+const limitarRecuperacao = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: MAX_CADASTRO,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipDoCliente,
+  message: { erro: 'Muitas tentativas. Tente novamente mais tarde.' },
+});
+
+// Consulta de chave Pix (resolver destinatario): por cliente, conta toda
+// chamada, para frear a tentativa de varrer CPFs e celulares.
+const limitarBuscaPix = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.cliente ? String(req.cliente.id) : ipDoCliente(req)),
+  message: { erro: 'Muitas consultas de chave. Tente novamente em alguns minutos.' },
+});
+
+module.exports = { limitarBuscaPix, limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao, limitarRecuperacao };

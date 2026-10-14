@@ -373,6 +373,13 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Para usar:** sem urgência, de tempos em tempos, com a URL de administrador montada como nas migrações. Não precisa de migração nem de deploy para funcionar.
 - **Pendências:** decidir a purga de `refresh_tokens` antigos, MFA obrigatório no cadastro, motor de risco em imposição.
 
+### Revisão dos commits da Laura (13/10/2026)
+
+- **O que entrou:** filtro `sanitizar.js` na auditoria (chaves sensíveis viram `[REDIGIDO]`, e-mail mascarado, JWT e string de conexão limpos em texto livre), com testes. Revisado: correto e já ativo em produção.
+- **Pontos:** os commits foram direto na `main`, sem PR (regra 5 do `docs/README.md`), e redeployaram sem revisão. E o filtro engolia a chave `codigo` da auditoria `mover_saldo_recusado`, perdendo o motivo da recusa. Corrigido com a chave `motivo` e um teste. Regra para quem grava auditoria: nenhuma chave de `detalhes` pode conter `senha`, `token`, `codigo`, `hash`, `chave`, `cpf` e afins no nome, senão o valor some.
+- **Pendência:** ativar proteção de branch na `main` (exigir PR, bloquear push direto) e combinar o fluxo de PR com a equipe.
+- **Decisão posterior (Sara, 13/10/2026 à noite):** não exigir aprovação de PR na `main`. Fica como risco aceito (WB-24 e seção de proteção da `main` na WB).
+
 ### MFA obrigatório para contas novas (13/10/2026)
 
 - **Decisão:** vale só para contas criadas pelo cadastro (coluna `mfa_obrigatorio`, migração 010). As antigas ficam como estão, com MFA opcional.
@@ -424,3 +431,160 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `preenchimento_instantaneo` (5 pontos, header `X-Comportamento`, sinal muito fraco), faixas de rigor do login (`src/risco/faixas.js`) e tabela por faixa no `risco:relatorio`. 192 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável.
 - **Pendências:** calibração da contagem dupla das falhas (decisão), depois a fase 2 (rigor que só aperta).
+
+### Fim do dia (13/10/2026)
+
+- **No ar:** PRs #48 (fingerprint), #49 (país novo), #51 (IP sem porta) e #52 (comportamento e faixas), mais o #53 do Giovanni (deploy por OIDC). O relatório por faixa já roda em produção.
+- **Docs conferidos:** roadmap (geolocalização e fingerprint), janela de deploy (OIDC) e WB-24 atualizados.
+- **Pendências para amanhã:** decisão sobre a contagem dupla das falhas por IP, remover `CADASTRO_DEMO`, confirmar com o Giovanni o desligamento da Basic Auth, PR #39 e #43 aguardando a Laura, e a fase 2 (rigor que só aperta).
+
+### Contagem dupla das falhas de senha (14/10/2026)
+
+- **Decisão (Sara):** o sinal por IP (`sucesso_apos_falhas_ip`) passa a contar só falhas contra outras contas. As senhas erradas da própria conta pontuam uma vez, em `falhas_recentes`.
+- **Efeito:** três erros de digitação seguidos de acerto somam 25 pontos, não 55 (nem 95 em aparelho novo). Quem tenta adivinhar uma conta só soma 25, coberto pelo limite de 10 falhas, pelo segundo fator e pelo `credential_stuffing`.
+- **Feito:** consulta do sinal com `cliente_id IS DISTINCT FROM` a conta que está entrando; teste do caso próprio contra outra conta. 194 testes. Sem migração e sem variável.
+- **Fase 1 completa.** Próxima: fase 2 (rigor que só aperta).
+
+### Fase 2, item 1: recuperação por faixa (14/10/2026)
+
+- **Decisão (Sara):** com o login em imposição, o código de recuperação do MFA é recusado a partir da faixa **alto** (não de suspeito). Motivo: quem perdeu o celular costuma entrar de um aparelho novo, e hoje não existe outro caminho de recuperação de conta.
+- **Feito:** prévia do risco sem gravar nada (`simular`), recusa `403 RECUPERACAO_INDISPONIVEL` antes de gastar o código, conta como tentativa do desafio, auditoria `login_recuperacao_recusada_risco`. Falha da prévia recusa. 196 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Só tem efeito com `RISCO_MODO_LOGIN=imposicao`, que continua desligado.
+- **Pendências da fase 2:** notificação e atraso, prova de trabalho, sessão restrita.
+
+### Fase 2, item 2: aviso e atraso por faixa (14/10/2026)
+
+- **Decisão (Sara):** seguir pela notificação e atraso. Vale a partir da faixa **alto**, só com o login em imposição.
+- **Feito:** `src/risco/rigorLogin.js`. Depois de senha e segundo fator, login alto ou muito alto avisa o dono (`atividade_incomum`, no máximo uma por hora) e atrasa a resposta (2 s em alto, 5 s em muito alto). Não nega acesso. A auditoria do `login` ganha `rigor`. 201 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Sem efeito enquanto `RISCO_MODO_LOGIN` estiver em observação.
+- **Pendências da fase 2:** prova de trabalho, sessão restrita.
+
+### Fechamento do dia (14/10/2026)
+
+- **No ar:** PR #56 (recuperação por faixa) e PR #57 (aviso e atraso por faixa). Login ainda em observação, então sem efeito para quem entra.
+- **Confirmado:** Giovanni confirmou a Basic Auth do SCM desligada. `CADASTRO_DEMO=0` em produção, cadastro indisponível (testado na tela).
+- **Próximo:** deixar o login em observação por alguns dias, rodar `npm run risco:relatorio`, calibrar e decidir sobre ligar `RISCO_MODO_LOGIN=imposicao`. Fase 2 restante: prova de trabalho e sessão restrita (podem ficar como projetadas).
+
+### Calibração do login (14/10/2026)
+
+- **Dados:** `risco:relatorio` de 7 dias, 53 logins: 21 normais, 24 suspeitos, 8 altos, 0 muito altos. Cinco "negar" na sombra; quatro eram uso legítimo (aparelho novo + rede nova, ou senha errada + aparelho novo).
+- **Decisão (Sara):** seguir a proposta: no login, negar só com sinal de ataque (falhas contra outras contas seguidas de acerto, viagem impossível, credential stuffing, regra dura). O resto vira step-up, com aviso e atraso quando a imposição estiver ligada.
+- **Feito:** `decisaoDoLogin` e `LOGIN_NEGAR_COM`. Transferências e pesos sem mudança. 202 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Login segue em observação.
+
+### Fase 2, item 4: sessão restrita por risco (14/10/2026)
+
+- **Feito:** com o login em imposição, login de faixa alta em conta sem MFA ativo marca a conta como `mfa_obrigatorio` e reaproveita a barreira das contas novas (só rotas do MFA e logout até ativar). Auditoria e notificação. 203 testes.
+- **Atenção:** a marca é permanente até ativar o MFA. Conta de seed ou de teste sem MFA que cair em faixa alta fica restrita; para soltar, `UPDATE clientes SET mfa_obrigatorio = false WHERE email = '...'`.
+- **Para colocar no ar:** mesclar. Sem migração e sem variável (o app já tem UPDATE em `clientes`). Sem efeito enquanto o login estiver em observação.
+- **Fase 2 restante:** prova de trabalho anti-robô.
+
+### Fase 2, item 3: prova de trabalho anti-robô (14/10/2026)
+
+- **Decisão de desenho (registrada):** a prova depende do abuso do IP, não da faixa da conta, porque a faixa só existe depois de conferir a senha. Vem antes da senha e antes do limitador, então o `428` não gasta a cota de falhas.
+- **Feito:** `src/provaTrabalho.js` (desafio sem estado por HMAC, uso único), migração 011 `provas_usadas`, solucionador no front com repetição automática do login e mensagem "Verificando...". App Settings opcionais `RISCO_PROVA_BITS` e `RISCO_ATRASO_LOGIN_MS`. 210 testes. Teste cruzado: o solucionador real do front resolve em 0,25 s (16 bits) e 1,5 s (18 bits) no Node, e o servidor aceita uma vez só.
+- **Correção:** `config.js` é congelado, então os testes anteriores que mudavam `ATRASO_LOGIN_MS` por atribuição não tinham efeito (passavam por acaso, com o atraso padrão). Agora os dois parâmetros são lidos de variável de ambiente no uso, e os testes usam isso.
+- **Para colocar no ar:** mesclar, deploy, depois `npm run migrar` (tabela nova). Sem efeito enquanto o login estiver em observação.
+- **Fase 2 completa.** Falta calibrar com mais dados e decidir sobre ligar a imposição no login.
+
+### TLS do Postgres verificado (WB-22, 14/10/2026)
+
+- **Achado:** com `sslmode=require` na URL, o `pg` 8.23 resolve o `ssl` efetivo para `{}` (verificação completa) e ignora o `rejectUnauthorized: false` do código. Provado com um Postgres local de certificado autoassinado: o código antigo já recusava. A produção já verificava o certificado, só não estava dito no código.
+- **Feito:** `src/dbSsl.js` (explícito: `require`, `verify-ca` e `verify-full` verificam; `no-verify` só se pedido; `DB_SSL_CA_FILE` opcional), usado por `db.js` e `migrar.js`. 215 testes.
+- **Para colocar no ar:** mesclar e conferir que `/api/health` responde `ok` (se a conexão com o banco falhar, o health mostra). Sem migração e sem variável. Se algo der errado, `sslmode=no-verify` na `DATABASE_URL` volta a conectar sem verificar (só para diagnóstico).
+
+### Esqueci minha senha (14/10/2026)
+
+- **Pedido (Sara):** faltava o cadastro funcionar de verdade e um "esqueci minha senha". Os dois dependem de e-mail real; o cadastro já está pronto e desligado (`CADASTRO_DEMO=0`) justamente por isso.
+- **Feito:** fluxo de redefinição por código no e-mail (migração 012, `routes/recuperarSenha.js`, tela `/esqueci-senha`, link no login). Anti-enumeração igual ao cadastro, **sem modo demonstração** (o código na tela seria tomada de conta), conta com MFA exige o código do autenticador além do e-mail, todas as sessões caem ao concluir, aviso ao dono. 224 testes.
+- **Para colocar no ar:** mesclar, deploy, `npm run migrar` (cria `redefinicoes_senha`). Em produção, enquanto não houver provedor de e-mail real, o fluxo responde 503 e ninguém recebe código.
+- **Próximo passo (decisão):** provedor de e-mail real. Proposta: Azure Communication Services Email com domínio gerenciado pelo Azure (chave no Key Vault). Com ele o cadastro e a redefinição passam a funcionar.
+
+### Erros claros no `migrar` (14/10/2026)
+
+- **Motivo:** na subida da migração 011/012 apareceram `permission denied for schema public` (conexão do app, sem DDL) e `ENOTFOUND base` (colagem de várias linhas no console). Ambos eram corretos, mas não diziam o que fazer.
+- **Feito:** `db/migrar.js` valida que a URL é `postgres(ql)://` e traduz permissão (42501), DNS, recusa de rede, senha errada, banco inexistente e certificado TLS em frases com a ação a tomar. Nunca imprime a URL. Vale para `migrar` direto; os outros scripts administrativos usam o mesmo `configCliente`, então ganham a validação da URL. Teste novo `migrarErros.test.js`.
+- **Para colocar no ar:** nada além de mesclar; não há migração nem variável.
+
+### E-mail real: ACS Email (14/10/2026)
+
+- **Decisão (Sara):** implementar o e-mail real para poder testar o cadastro e a recuperação de senha.
+- **Feito:** cliente do Azure Communication Services Email sem dependência nova (`src/email/acs.js`, assinatura HMAC conferida de forma independente nos testes), textos de cadastro e de redefinição, `npm run email:testar -- destino@...` para diagnosticar. O envio do cadastro agora sai depois da resposta (antes, com provedor real, o tempo de entrega denunciaria se o e-mail já tinha conta, WB-30). 231 testes.
+- **Passo a passo do Portal:** `docs/infra/email-acs.md` (recurso de e-mail, domínio gerenciado, Communication Services, segredo no cofre, três App Settings, teste).
+- **Aviso de honestidade:** o corpo da requisição foi escrito pela documentação do serviço e não foi testado contra o serviço real daqui. O comando de teste existe para mostrar qualquer divergência na primeira execução.
+- **Sem efeito até as variáveis existirem.** Com `EMAIL_PROVIDER=acs` mal configurado, os fluxos continuam fechados (503).
+
+### E-mail real validado (14/10/2026)
+
+- **Feito (Sara, no Portal):** recurso `email-tuxcoin` com domínio gerenciado (SPF e DKIM verificados), `acs-tuxcoin` com o domínio conectado, segredo `acs-email-connection` no cofre e as três variáveis no app (`EMAIL_PROVIDER=acs`, `ACS_EMAIL_CONNECTION_STRING`, `ACS_EMAIL_REMETENTE`).
+- **Resultado:** `npm run email:testar` voltou 202 e o e-mail chegou. O formato do corpo do envio, que era a dúvida do PR #63, está confirmado no serviço real. Nenhuma mudança de código foi necessária.
+- **Tropeços:** (1) `ACS_EMAIL_REMETENTE` copiado com texto a mais do Portal gerou `HTTP 400 ... senderAddress`; (2) domínio ainda não conectado ao `acs-tuxcoin` gerou `HTTP 404 DomainNotLinked`. Os dois estão na tabela de erros de `docs/infra/email-acs.md`.
+- **Próximo:** testar cadastro, ativação do MFA e `/esqueci-senha` de ponta a ponta.
+
+### Repetir a senha no cadastro e na redefinição (14/10/2026)
+
+- **Pedido (Sara),** depois de testar o fluxo de ponta a ponta com e-mail real: pedir a senha duas vezes ao definir a senha nova.
+- **Feito:** campo "Repita a senha" em `/cadastro` e "Repita a nova senha" em `/esqueci-senha`, com aviso na hora se não baterem e botão desabilitado enquanto forem diferentes. O Enter no segundo campo também respeita a checagem. Só o navegador confere: o servidor continua recebendo uma senha só e aplicando a mesma política de antes. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável.
+
+### Comando para exigir MFA das contas antigas (14/10/2026)
+
+- **Feito:** `npm run mfa:exigir [-- <email>] [--confirmar]` (`db/exigirMfa.js`). Sem `--confirmar` só lista (e-mails mascarados) e não grava nada. Com ele, liga `mfa_obrigatorio` nas contas que ainda não exigem nem têm MFA ativo, grava `conta_mfa_obrigatorio_por_admin` na auditoria e manda um aviso em Notificações. Ignora contas removidas. Rodar de novo não duplica nada. No próximo login a conta fica em sessão restrita até ativar o autenticador, igual às contas novas.
+- **Testes:** 6 novos (simulação não grava, confirmar audita e avisa, quem já exige ou tem MFA ou foi removida não muda, repetir não duplica, sem e-mail pega todas as elegíveis). Suíte: 240, 239 passam, 1 pulado.
+- **Para colocar no ar:** mesclar e fazer deploy. Sem migração e sem variável. **Não rodar com `--confirmar` ainda:** primeiro `npm run mfa:exigir` (simulação) para ver a lista, e só depois decidir a data. As contas do seed também entram, então quem usa a demonstração terá de ativar o autenticador.
+- **Passo no SSH (uma linha por vez):** `read -s -p "URL do admin-database-url: " ADM; echo`, colar, Enter, depois `DATABASE_ADMIN_URL="$ADM" npm run mfa:exigir`, depois `unset ADM`.
+
+### Troca de e-mail dentro do app (14/10/2026)
+
+- **Pedido (Sara):** um espaço no app para trocar o e-mail depois de cadastrar o MFA. O time vai entrar cada um na sua conta do seed, ativar o MFA e vincular um e-mail real. Também notou que o cadastro não coleta CPF nem telefone e que não há passkey (anotados em `melhorias-futuras.md`).
+- **Feito:** cartão **E-mail** em Configurações e `POST /api/conta/email` + `/confirmar` (migração 013, `trocas_email`). Só com MFA ativo. Pede senha e código do autenticador (step-up `trocar_email`) e manda um código de 6 dígitos ao NOVO endereço. Ao confirmar: outras sessões caem, o endereço antigo recebe aviso por e-mail, a conta recebe notificação e a auditoria registra `email_trocado`. Anti-enumeração igual ao cadastro (endereço em uso responde igual e não envia nada). Sem modo demonstração.
+- **Testes:** 10 novos (fluxo completo, sem MFA, senha errada, sem token e token de outra ação, reuso do token, e-mail em uso, inválido ou igual, tentativas, vencido, código preso ao endereço, limites de envio, endereço tomado no meio). Quatro falhas provocadas de propósito foram pegas. Suíte: 250, 249 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** mesclar, deploy, `npm run migrar` (cria `trocas_email`) e depois `npm run papeis` não é necessário (a migração já dá a permissão ao `tuxcoin_app`). Usa o e-mail real do ACS que já está configurado.
+- **Passo a passo do time:** liberar os dispositivos (`dispositivos:liberar -- --mfa-pendente`, PR #69), entrar na conta do seed, ativar o MFA, ir em Configurações > E-mail e trocar para o endereço real.
+
+### MFA exigido nas contas do seed e liberação de dispositivos (14/10/2026)
+
+- **Feito em produção (Sara):** `npm run mfa:exigir -- --confirmar` nas 4 contas do seed (#2 a #5), depois de ver a simulação.
+- **Problema achado:** a conta do Giovanni, sem MFA, bateu o limite de 3 dispositivos e o login respondeu "Limite de dispositivos atingido". Sem MFA ativo, a pessoa não recebe a lista de dispositivos no login (seria vazamento para quem só tem a senha), então não tinha saída pela tela, e a conta é justamente a que precisa entrar para ativar o autenticador.
+- **Feito:** `npm run dispositivos:liberar -- <email> | --mfa-pendente [--confirmar]` (`db/liberarDispositivos.js`). Revoga os dispositivos ativos, encerra as sessões deles e grava `dispositivos_liberados_por_admin`. `--mfa-pendente` pega só quem exige MFA e ainda não o ativou. Simulação por padrão. Substitui o `UPDATE` manual da seção 10.4. 6 testes novos.
+- **Efeito:** no próximo login a pessoa entra como dispositivo novo, que é registrado normalmente, e cai no fluxo de ativar o MFA. O motor de risco vê "dispositivo novo" nesse acesso (login ainda em observação).
+- **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
+
+### Encerrar a conta (14/10/2026)
+
+- **Pedido (Sara):** faltava uma opção para apagar a conta. Decisões dela: exigir saldo zero e encerrar na hora, com confirmação forte.
+- **Feito:** cartão **Encerrar conta** em Configurações e `POST /api/conta/encerrar`. Só com MFA ativo; pede senha, código do autenticador e a palavra ENCERRAR. Como o livro-razão e a auditoria são imutáveis, o cliente é **anonimizado** (nome, e-mail aleatório `.invalid`, senha inutilizada), o acesso é apagado ou esvaziado (dispositivos, sessões, MFA, notificações) e o histórico financeiro fica sem identificar ninguém. O e-mail original fica livre para novo cadastro. Conta encerrada não recebe transferência (barreira no livro-razão, depois de travar as contas). Aviso por e-mail ao endereço da conta.
+- **Testes:** 7 novos (anonimização e histórico preservado, saldo, operação pendente, sem MFA, palavra/senha/step-up e a palavra errada não gasta o código, transferência para conta encerrada, duas execuções simultâneas). Duas falhas provocadas (sem checar saldo; ledger aceitando crédito) foram pegas. Suíte: 263, 262 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
+- **Limites conhecidos:** o arquivo do avatar no armazenamento fica (falta função de apagar blob; o PR #67 do Luiz mexe nessa área, então fica para depois dele). Eventos de risco só saem pela retenção de 90 dias.
+- **Cuidado ao testar em produção:** é irreversível. Teste com uma conta descartável criada pelo cadastro, nunca com uma conta que o time precisa.
+
+### Cadastro com CPF e dados pessoais (14/10/2026)
+
+- **Pedido (Sara):** CPF no cadastro e, se possível, telefone, data de nascimento, CEP e outros dados comuns de abertura de conta.
+- **Feito:** terceiro passo no cadastro com CPF, nascimento (18+), celular com DDD e endereço completo (CEP, rua, número, complemento, bairro, cidade, UF). Validação só no servidor, sem consulta externa. O CPF fica **cifrado** (AES-256-GCM, chave `dados-cpf-chave-v1`), com hash com chave só para um CPF por conta e os 2 últimos dígitos para mascarar. `npm run gerar-cpf` gera CPFs fictícios válidos. CPF repetido recebe mensagem genérica (não revela quem tem conta). Encerrar a conta apaga tudo isso e libera o CPF. Migração 014.
+- **Falha fechado:** sem a chave do CPF em produção o cadastro fica indisponível.
+- **Testes:** 11 novos (validadores, chave, gravação cifrada, cada campo inválido, CPF repetido, encerramento). Duas falhas provocadas (CPF em claro; encerramento sem apagar o CPF) foram pegas. Suíte: 274, 273 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Ordem para colocar no ar (importante):** 1) criar a chave `dados-cpf-chave-v1` e a variável `DADOS_CPF_CHAVE_V1` (key-vault.md 6.8) **antes**; 2) mesclar e deploy; 3) `npm run migrar` (migração 014). Se o deploy sair antes da migração ou da chave, o cadastro dá erro/indisponível, o login não é afetado.
+- **Atenção ao pentest do time:** o cadastro muda de formato (campos novos obrigatórios em `POST /api/cadastro/concluir`). Avisar quem estiver testando.
+- **Fora deste passo:** ver/completar os dados nas contas antigas, verificação do celular por SMS, consulta de CEP, passkey.
+
+### Dados obrigatórios para contas antigas (14/10/2026)
+
+- **Pedido (Sara):** as contas que já existem precisam preencher os novos dados assim que acessarem, como no MFA pendente.
+- **Feito:** `npm run dados:exigir` (simulação antes, `--confirmar` aplica, e-mail opcional) marca as contas sem CPF (migração 015). Conta marcada, no próximo acesso, só vê a tela "Complete seus dados" (mesmo formulário do cadastro); o resto da API responde 403 até salvar. O MFA pendente vem primeiro. `GET/POST /api/conta/dados` (CPF mascarado na leitura, preenche uma vez). Ninguém é afetado antes do comando de admin.
+- **Testes:** 6 novos (simulação, aplicação com auditoria, contas ignoradas, conta presa e liberada depois de salvar, CPF repetido, sem marca nada muda). Duas falhas provocadas (portão desligado; conta nunca liberada) foram pegas.
+- **Para colocar no ar:** a chave do CPF precisa existir (key-vault.md 6.8). Mesclar, deploy, `npm run migrar` (015), e só então `npm run dados:exigir` (simulação) e `-- --confirmar`.
+
+### Correção: remoção de conta de teste apagava só parte dos dados (14/10/2026)
+
+- **Achado:** `npm run conta:remover` não limpava as colunas novas (CPF cifrado, hash, nascimento, celular, endereço). A conta removida ficaria com os dados e o CPF preso. O encerramento pelo app já limpava.
+- **Feito:** o script agora apaga esses campos e desliga as marcas de MFA e dados obrigatórios. 1 teste novo (falha sem a correção). Suíte: 281, 280 passam, 1 pulado.
+
+### Chaves Pix (14/10/2026)
+
+- **Pedido (Sara):** o Pix com chave que a própria pessoa escolhe. Decisões dela: tipos CPF, e-mail, celular e aleatória; transferência **só por chave**; nenhuma chave obrigatória.
+- **Feito:** tabela `chaves_pix` (migração 016, só o HMAC da chave no banco), cartão **Chaves Pix** em Configurações (uma de cada tipo, remover, copiar a aleatória), consulta `GET /api/pix/resolver` que devolve só o nome (20 por 10 min por conta) e transferência por `tipoChave` + `chave`. A busca por e-mail (`/api/clientes/buscar`) e o campo `emailDestino` foram removidos, o que fecha o ponto 3 de melhorias-futuras e boa parte do WB-07. Trocar o e-mail apaga a chave de e-mail; encerrar a conta e `conta:remover` apagam todas.
+- **Mudança visível:** a tela "Recentes" da transferência saiu (dependia do e-mail do destinatário). Quem quiser pode voltar com um recurso novo depois.
+- **Testes:** 11 novos e 5 arquivos ajustados. Três falhas provocadas (resolver vazando e-mail, troca de e-mail sem apagar a chave, encerramento sem apagar as chaves) foram pegas. Suíte: 295, 294 passam, 1 pulado. `tsc` e `eslint` limpos.
+- **Para colocar no ar:** a chave do CPF precisa existir (já criada), mesclar, deploy e `npm run migrar` (016). **Ninguém tem chave no começo:** antes de testar transferência, cada pessoa cadastra ao menos uma em Configurações > Chaves Pix. Avisar o time do pentest: o contrato de `POST /transacoes/transferir` mudou.

@@ -54,3 +54,15 @@ test('distancia entre horas e circular', () => {
   assert.equal(distanciaHoras(10, 10), 0);
   assert.equal(distanciaHoras(0, 12), 12);
 });
+
+test('login: 60 pontos sem sinal de ataque viram step-up; com sinal ou regra dura, negar', () => {
+  const { decisaoDoLogin } = require('../src/risco/pontuacao');
+  const dn = [{ sinal: 'dispositivo_novo' }, { sinal: 'ip_faixa_nova' }];
+  assert.equal(decisaoDoLogin('negar', dn), 'stepup');
+  assert.equal(decisaoDoLogin('negar', [...dn, { sinal: 'sucesso_apos_falhas_ip' }]), 'negar');
+  assert.equal(decisaoDoLogin('negar', [{ sinal: 'viagem_impossivel' }]), 'negar');
+  assert.equal(decisaoDoLogin('negar', [{ sinal: 'r', regraDura: true }]), 'negar');
+  assert.equal(decisaoDoLogin('stepup', dn), 'stepup');
+  assert.equal(decisaoDoLogin('permitir', []), 'permitir');
+  assert.equal(decisaoDoLogin('negar', dn, { LOGIN_NEGAR_COM: [] }), 'negar', 'lista vazia desliga');
+});

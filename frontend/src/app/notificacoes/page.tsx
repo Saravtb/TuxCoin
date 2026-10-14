@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Bell, KeyRound, Laptop, ShieldAlert, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Bell, KeyRound, Laptop, ShieldAlert, type LucideIcon } from "lucide-react";
 import { api, type Notificacao } from "@/lib/api";
 import { useCliente } from "@/components/ClientLayout";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ const ICONES: Record<string, LucideIcon> = {
   login_bloqueado: ShieldAlert,
   sessao_encerrada_seguranca: ShieldAlert,
   atividade_incomum: AlertTriangle,
+  transferencia_enviada: ArrowUpRight,
+  transferencia_recebida: ArrowDownLeft,
 };
 // Avisos de seguranca em destaque (cor de alerta).
 const ALERTAS = new Set(["login_bloqueado", "sessao_encerrada_seguranca", "atividade_incomum"]);

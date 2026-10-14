@@ -31,6 +31,9 @@ async function remover(c, email, confirmar) {
   const tabelas = [
     ['refresh_tokens', 'sessao_id IN (SELECT id FROM sessoes WHERE cliente_id = $1)'],
     ['troca_dispositivo', 'cliente_id = $1'],
+    ['redefinicoes_senha', 'cliente_id = $1'],
+    ['trocas_email', 'cliente_id = $1'],
+    ['chaves_pix', 'cliente_id = $1'],
     ['mfa_stepup', 'cliente_id = $1'],
     ['sessoes', 'cliente_id = $1'],
     ['dispositivos', 'cliente_id = $1'],
@@ -50,7 +53,11 @@ async function remover(c, email, confirmar) {
     // Anonimiza em vez de apagar: a auditoria continua apontando para a linha.
     // Hash que nenhuma senha gera, para a conta nao ser mais acessivel.
     await c.query(
-      `UPDATE clientes SET nome = 'Conta removida', email = $2, senha_hash = '!removida', avatar_url = NULL
+      `UPDATE clientes SET nome = 'Conta removida', email = $2, senha_hash = '!removida', avatar_url = NULL,
+              mfa_obrigatorio = false, dados_obrigatorios = false,
+              cpf_cifrado = NULL, cpf_hash = NULL, cpf_final = NULL, data_nascimento = NULL, telefone = NULL,
+              cep = NULL, logradouro = NULL, numero_endereco = NULL, complemento = NULL, bairro = NULL,
+              cidade = NULL, uf = NULL
         WHERE id = $1`,
       [cli.id, `removida-${cli.id}@removida.invalid`]);
     contagem.clientes_anonimizados = 1;

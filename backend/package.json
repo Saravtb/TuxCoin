@@ -12,11 +12,17 @@
     "migrar": "node db/migrar.js",
     "papeis": "node db/papeis.js",
     "risco:relatorio": "node db/relatorioRisco.js",
+    "auditoria:purgar": "node db/purgarAuditoria.js",
     "risco:purgar": "node db/purgarRisco.js",
     "tokens:purgar": "node db/purgarTokens.js",
     "geo:atualizar": "node db/atualizarGeo.js",
     "conta:remover": "node db/removerConta.js",
+    "mfa:exigir": "node db/exigirMfa.js",
+    "dados:exigir": "node db/exigirDados.js",
+    "gerar-cpf": "node db/gerarCpf.js",
+    "dispositivos:liberar": "node db/liberarDispositivos.js",
     "auditoria:alertas": "node db/alertasAuditoria.js",
+    "email:testar": "node db/testarEmail.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {

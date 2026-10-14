@@ -19,7 +19,7 @@ tempo com um item de produto.
    `backend/src/senha.js` (já usada na troca de senha), confirmação de senha e
    validação de formato de email no formulário, e um checkbox simples de consentimento (exercício de
    LGPD, não precisa ser jurídico de verdade).
-3. **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
+3. ~~**Chave PIX opaca**~~ **Feito em 14/10/2026** (migração 016, seção 4.22 de `aplicacao.md`): a pessoa escolhe CPF, e-mail, celular ou chave aleatória; a busca por e-mail foi removida e a consulta tem limite próprio. Texto original: **Chave PIX opaca** definida/gerada no cadastro, substituindo a busca de
    destinatário por email (hoje previsível, `nome@tuxcoin.test`) na rota
    `GET /api/clientes/buscar` — mais rate limit nessa rota especificamente
    (hoje não tem, diferente de login/transferência).
@@ -81,11 +81,17 @@ tempo com um item de produto.
     reflexão solta no checklist antigo; com cadastro de cliente real
     entrando em cena (item 2), fica mais concreto decidir isso agora em vez
     de deixar para depois.
+    **Implementado em 14/10/2026** (anonimização, só com saldo zero e MFA; ver
+    `aplicacao.md`, seção 4.20). Pendente: apagar o arquivo do avatar no
+    armazenamento e decidir se o encerramento ganha prazo para desistir.
 15. **Fluxo de "esqueci minha senha"** (pode ser simulado, sem email de
     verdade) — hoje nem existia porque não havia cadastro; com cadastro
     chegando, alguém vai esquecer senha de teste.
     A troca de senha com a senha atual já existe (10/10/2026); falta só a
     recuperação para quem esqueceu.
+    **Implementado em 14/10/2026** (código por e-mail, MFA obrigatório para contas com
+    segundo fator, sem modo demonstração). Depende de provedor de e-mail real para
+    funcionar em produção. Ver `aplicacao.md`, seção 4.18.
 
 ## Decisões a documentar explicitamente (não são lacunas, são escolhas conscientes)
 
@@ -285,8 +291,12 @@ decidir quem puxa cada um.
 - [ ] Contadores de limite do cadastro em armazenamento persistente se houver
       mais de uma instância (WB-08, WB-30).
 - [x] MFA obrigatório no cadastro (13/10/2026, migração 010, só contas novas).
-- [ ] CPF fictício cifrado no cadastro (o Key Vault já existe).
-- [ ] Comando de manutenção para exigir MFA de contas antigas (hoje é um `UPDATE` manual) e decidir a data em que todas passam a exigir.
+- [x] CPF fictício cifrado no cadastro, com nascimento, celular e endereço (14/10/2026, migração 014, seção 4.21 de `aplicacao.md`). Contas antigas são obrigadas a completar com `npm run dados:exigir` (migração 015). Pendente: tela para consultar os dados depois, rotação com recifragem.
+- [x] Troca de e-mail dentro do app, só com MFA ativo (14/10/2026, seção 4.19 de `aplicacao.md`).
+- [x] Telefone no cadastro (14/10/2026, sem verificação). [ ] Verificação do celular por SMS (depende de serviço de SMS e custo).
+- [ ] Passkey (WebAuthn) como segundo fator ou entrada sem senha: registro, login, recuperação e o efeito no motor de risco.
+- [x] Comando de manutenção para exigir MFA de contas antigas: `npm run mfa:exigir` (14/10/2026).
+- [ ] Decidir a data em que todas as contas antigas passam a exigir MFA e rodar o comando.
 - [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.
 - [ ] **(segurança)** Troca de dispositivo com TOTP quando o limite de 3 estiver cheio.
 - [x] Purga de tokens vencidos (`npm run tokens:purgar`, 13/10/2026): `mfa_desafios`, `mfa_stepup`, `troca_dispositivo` e `cadastros_pendentes`. Fica pendente decidir a purga de `refresh_tokens` antigos (hoje servem para detectar reuso).
@@ -364,3 +374,5 @@ decidir quem puxa cada um.
       ajuste pra tela pequena.
 - [ ] Mensagens de erro mais amigáveis pro cliente final, em vez de texto
       cru vindo direto da API.
+
+- [ ] Proteção de branch na `main` no GitHub (exigir PR, bloquear push direto). Em 12/10/2026 houve commits diretos na `main` que redeployaram sem revisão (regra 5 do `docs/README.md`).

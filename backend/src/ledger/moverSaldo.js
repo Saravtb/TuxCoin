@@ -121,6 +121,15 @@ async function moverSaldo(args, opts = {}) {
       const destino = contas.find((x) => x.id == destinoContaId);
       if (!origem || !destino) throw new ErroMover('CONTA_INVALIDA', 'Conta nao encontrada.');
 
+      // Conta de cliente encerrado nao recebe nada. O encerramento trava as contas
+      // e so segue com saldo zero; esta checagem, feita depois de travar, fecha a
+      // janela de uma transferencia que chegasse no mesmo instante.
+      if (destino.cliente_id != null) {
+        const { rowCount } = await c.query(
+          `SELECT 1 FROM clientes WHERE id = $1 AND senha_hash = '!removida'`, [destino.cliente_id]);
+        if (rowCount) throw new ErroMover('CONTA_INVALIDA', 'Conta nao encontrada.');
+      }
+
       if (!opts.interno && (clienteId == null || origem.cliente_id !== clienteId)) {
         throw new ErroMover('CONTA_INVALIDA', 'Conta nao encontrada.'); // mesma resposta: nao revela existencia
       }
@@ -193,7 +202,7 @@ async function moverSaldo(args, opts = {}) {
     if (err instanceof ErroMover) {
       await auditar(opts, {
         clienteId, acao: 'mover_saldo_recusado',
-        detalhes: { codigo: err.codigo, tipo, valorCentavos },
+        detalhes: { motivo: err.codigo, tipo, valorCentavos },
         ip: opts.ip || null,
       });
     }

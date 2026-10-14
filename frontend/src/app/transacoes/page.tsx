@@ -1,13 +1,21 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
-import { Search, CheckCircle, FileText, ArrowRight, Send, Zap, Clock, ChevronRight } from "lucide-react";
-import { api, type Transacao } from "@/lib/api";
+import { useState, useRef } from "react";
+import { Search, CheckCircle, FileText, ArrowRight, Send, Zap, ChevronRight } from "lucide-react";
+import { api, type TipoChavePix } from "@/lib/api";
+import { ROTULO_CHAVE } from "@/components/ChavesPixCard";
 import { formatarReais } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
 type Etapa = "busca" | "valor" | "confirmacao" | "sucesso";
-interface Destinatario { nome: string; email: string; }
+interface Destinatario { nome: string; }
+
+const PLACEHOLDER: Record<TipoChavePix, string> = {
+  cpf: "CPF do destinatário",
+  email: "E-mail do destinatário",
+  telefone: "Celular com DDD",
+  aleatoria: "Chave aleatória",
+};
 interface Resultado { comprovante_url_temporaria?: string; }
 
 function Avatar({ nome, size = "md" }: { nome: string; size?: "sm" | "md" | "lg" }) {
@@ -37,53 +45,28 @@ function EtapaPendente({ numero, titulo, texto }: { numero: number; titulo: stri
   );
 }
 
-function extrairContatos(transacoes: Transacao[]): { nome: string; email: string }[] {
-  const vistos = new Set<string>();
-  const contatos: { nome: string; email: string }[] = [];
-  for (const t of transacoes) {
-    if (t.tipo !== "transferencia_enviada" || !t.email_destino) continue;
-    if (!vistos.has(t.email_destino)) {
-      vistos.add(t.email_destino);
-      const match = t.descricao?.match(/^Transferencia para (.+)$/);
-      const nome = match ? match[1] : t.email_destino;
-      contatos.push({ nome, email: t.email_destino });
-      if (contatos.length >= 4) break;
-    }
-  }
-  return contatos;
-}
-
 export default function TransferirPage() {
   const [etapa, setEtapa]               = useState<Etapa>("busca");
-  const [email, setEmail]               = useState("");
+  const [tipoChave, setTipoChave]       = useState<TipoChavePix>("cpf");
+  const [chave, setChave]               = useState("");
   const [buscando, setBuscando]         = useState(false);
   const [destinatario, setDestinatario] = useState<Destinatario | null>(null);
   const [erroBusca, setErroBusca]       = useState("");
   const [valor, setValor]               = useState("");
   const [transferindo, setTransferindo] = useState(false);
-  const intencao = useRef<{ chave: string; email: string; centavos: number } | null>(null);
+  const intencao = useRef<{ chave: string; destino: string; centavos: number } | null>(null);
   const [erroTransf, setErroTransf]     = useState("");
   const [resultado, setResultado]       = useState<Resultado | null>(null);
   const [valorEnviado, setValorEnviado] = useState(0);
-  const [transacoes, setTransacoes]     = useState<Transacao[]>([]);
 
-  useEffect(() => {
-    api.getTransacoes({ tipo: "transferencia_enviada", limite: 50 })
-      .then((p) => setTransacoes(p.itens))
-      .catch(() => {});
-  }, []);
-
-  const contatos = extrairContatos(transacoes);
-
-  async function buscar(emailParam?: string) {
-    const alvo = (emailParam ?? email).trim();
+  async function buscar() {
+    const alvo = chave.trim();
     if (!alvo) return;
-    if (emailParam) setEmail(emailParam);
     setBuscando(true);
     setErroBusca("");
     setDestinatario(null);
     try {
-      const c = await api.buscarCliente(alvo);
+      const c = await api.pixResolver(tipoChave, alvo);
       setDestinatario(c);
       setEtapa("valor");
     } catch (err) {
@@ -102,11 +85,12 @@ export default function TransferirPage() {
       const centavos = Math.round(valorReais * 100);
       // Mesma chave enquanto for a mesma transferencia (destino e valor): se a
       // resposta se perder e o usuario tentar de novo, o servidor nao duplica.
-      const alvo = email.trim();
-      if (!intencao.current || intencao.current.email !== alvo || intencao.current.centavos !== centavos) {
-        intencao.current = { chave: crypto.randomUUID(), email: alvo, centavos };
+      const alvo = chave.trim();
+      const destino = `${tipoChave}:${alvo}`;
+      if (!intencao.current || intencao.current.destino !== destino || intencao.current.centavos !== centavos) {
+        intencao.current = { chave: crypto.randomUUID(), destino, centavos };
       }
-      const res = await api.transferir(alvo, centavos, intencao.current.chave);
+      const res = await api.transferir(tipoChave, alvo, centavos, intencao.current.chave);
       intencao.current = null;
       setResultado(res);
       setValorEnviado(centavos);
@@ -119,7 +103,7 @@ export default function TransferirPage() {
   }
 
   function nova() {
-    setEtapa("busca"); setEmail(""); setValor("");
+    setEtapa("busca"); setChave(""); setValor("");
     setDestinatario(null); setResultado(null);
     intencao.current = null;
     setErroBusca(""); setErroTransf("");
@@ -138,34 +122,9 @@ export default function TransferirPage() {
         </div>
         <div>
           <h2 className="text-xl font-bold text-[#111]">Transferir</h2>
-          <p className="text-sm text-[#888]">Transferência instantânea para qualquer cliente TuxCoin.</p>
+          <p className="text-sm text-[#888]">Transferência instantânea por chave Pix para qualquer cliente TuxCoin.</p>
         </div>
       </div>
-
-      {/* Contatos recentes */}
-      {contatos.length > 0 && etapa === "busca" && (
-        <div className="mb-6">
-          <div className="flex items-center gap-2 mb-3">
-            <Clock size={13} className="text-[#aaa]" />
-            <p className="text-xs font-semibold text-[#aaa] uppercase tracking-wide">Recentes</p>
-          </div>
-          <div className="flex gap-3">
-            {contatos.map((c) => (
-              <button
-                key={c.email}
-                onClick={() => buscar(c.email)}
-                className="flex flex-col items-center gap-1.5 group"
-                title={`${c.nome} — ${c.email}`}
-              >
-                <div className="ring-2 ring-transparent group-hover:ring-[#e3a943] rounded-full transition-all">
-                  <Avatar nome={c.nome} size="md" />
-                </div>
-                <span className="text-xs text-[#777] max-w-[56px] truncate">{c.nome.split(" ")[0]}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Em tela larga as tres etapas ficam lado a lado, com a mesma largura e a mesma altura */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-stretch">
@@ -179,20 +138,33 @@ export default function TransferirPage() {
           <p className="font-semibold text-[#111] text-sm">Quem vai receber?</p>
         </div>
         <div className="p-5 flex flex-col gap-3">
+          <select
+            aria-label="Tipo da chave"
+            value={tipoChave}
+            onChange={(e) => { setTipoChave(e.target.value as TipoChavePix); setChave(""); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
+            disabled={etapa === "sucesso"}
+            className="h-10 w-full rounded-lg border border-[--border] bg-[#f9fafb] px-3 text-sm text-[--foreground] focus:outline-none focus:border-[#e3a943] disabled:opacity-50"
+          >
+            {(Object.keys(ROTULO_CHAVE) as TipoChavePix[]).map((t) => (
+              <option key={t} value={t}>{ROTULO_CHAVE[t]}</option>
+            ))}
+          </select>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#bbb]" />
               <Input
-                type="email"
-                placeholder="E-mail do destinatário"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
+                type="text"
+                inputMode={tipoChave === "cpf" || tipoChave === "telefone" ? "numeric" : undefined}
+                autoComplete="off"
+                placeholder={PLACEHOLDER[tipoChave]}
+                value={chave}
+                onChange={(e) => { setChave(e.target.value); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
                 onKeyDown={(e) => e.key === "Enter" && buscar()}
                 disabled={etapa === "sucesso"}
                 className="pl-8"
               />
             </div>
-            <Button variant="outline" onClick={() => buscar()} disabled={buscando || !email.trim() || etapa === "sucesso"} className="shrink-0 px-4">
+            <Button variant="outline" onClick={() => buscar()} disabled={buscando || !chave.trim() || etapa === "sucesso"} className="shrink-0 px-4">
               {buscando ? <span className="animate-pulse">...</span> : "Buscar"}
             </Button>
           </div>
@@ -208,7 +180,7 @@ export default function TransferirPage() {
               <Avatar nome={destinatario.nome} size="md" />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-[#111] text-sm">{destinatario.nome}</p>
-                <p className="text-xs text-[#888] truncate">{destinatario.email}</p>
+                <p className="text-xs text-[#888] truncate">Chave: {ROTULO_CHAVE[tipoChave]}</p>
               </div>
               <CheckCircle size={16} className="text-green-500 flex-shrink-0" />
             </div>
@@ -292,7 +264,7 @@ export default function TransferirPage() {
                 <div>
                   <p className="text-xs text-[#999]">Destinatário</p>
                   <p className="font-semibold text-[#111]">{destinatario.nome}</p>
-                  <p className="text-xs text-[#aaa]">{destinatario.email}</p>
+                  <p className="text-xs text-[#aaa]">Chave: {ROTULO_CHAVE[tipoChave]}</p>
                 </div>
               </div>
               <div className="border-t border-[#ececec] pt-3 flex justify-between items-center">

@@ -14,7 +14,12 @@ const { exigirStepUp } = require('../contratos/stepup');
 const trocaDispositivo = require('../trocaDispositivo');
 const mfaServico = require('../mfa/servico');
 const { lerFingerprint } = require('../fingerprint');
+const { faixaDoLogin, atinge } = require('../risco/faixas');
+const { aplicarRigorDoLogin } = require('../risco/rigorLogin');
+const CFG_RISCO = require('../risco/config');
 const cifraMfa = require('../mfa/cifra');
+const mfaObrigatorio = require('../mfa/obrigatorio');
+const { exigirProva } = require('../provaTrabalho');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -44,6 +49,29 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
       clienteId: cliente.id, acao: 'login_negado_risco', detalhes: { motivos: avaliacao.motivos }, ip: req.ip,
     });
     return res.status(403).json({ erro: 'Acesso nao autorizado. Tente novamente mais tarde.' });
+  }
+  // Imposicao: faixa alta ou muito alta avisa o dono e atrasa a resposta.
+  let rigor = null;
+  if (risco.modoAtual('login') === 'imposicao') {
+    rigor = await aplicarRigorDoLogin({ clienteId: cliente.id, motivos: avaliacao.motivos, pontos: avaliacao.pontos });
+    // Conta sem segundo fator entrando com risco alto: sessao restrita (so as
+    // rotas do MFA e o logout) ate ativar o MFA. Falha aqui nao derruba o login.
+    if (rigor.rigor && !fator) {
+      try {
+        if (await mfaObrigatorio.exigirPorRisco(cliente.id)) {
+          await registrarAuditoria({
+            clienteId: cliente.id, acao: 'conta_mfa_obrigatorio_por_risco', detalhes: { faixa: rigor.faixa }, ip: req.ip,
+          });
+          await notificacoes.enviar(cliente.id, {
+            tipo: 'mfa_obrigatorio_por_risco',
+            titulo: 'Ative a verificação em duas etapas',
+            corpo: 'Houve um acesso incomum na sua conta. Para continuar usando o app, ative a verificação em duas etapas.',
+          });
+        }
+      } catch (err) {
+        console.error('Falha ao exigir MFA por risco:', err.message);
+      }
+    }
   }
 
   let s;
@@ -91,13 +119,13 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
   }
   await registrarAuditoria({
     clienteId: cliente.id, acao: 'login',
-    detalhes: { sessaoId: s.sessaoId, dispositivoNovo: s.novoDispositivo, risco: avaliacao.decisaoSombra, ...(fator ? { fator } : {}) },
+    detalhes: { sessaoId: s.sessaoId, dispositivoNovo: s.novoDispositivo, risco: avaliacao.decisaoSombra, ...(rigor && rigor.rigor ? { rigor: rigor.faixa } : {}), ...(fator ? { fator } : {}) },
     ip: req.ip,
   });
   return respostaSessao(res, cliente, s);
 }
 
-router.post('/login', limitarLogin, async (req, res) => {
+router.post('/login', exigirProva(), limitarLogin, async (req, res) => {
   const { email: emailBruto, senha } = req.body || {};
   const email = typeof emailBruto === 'string' ? normalizarEmail(emailBruto) : emailBruto;
   if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {
@@ -143,6 +171,28 @@ router.post('/login/mfa', limitarLogin, async (req, res) => {
     const d = await mfaServico.buscarDesafio(desafio);
     if (!d) {
       return res.status(401).json({ erro: 'Desafio invalido ou expirado. Entre novamente.', codigo: 'DESAFIO_INVALIDO' });
+    }
+    // Login em imposicao: em faixa alta o codigo de recuperacao nao vale, so o
+    // do aplicativo. A previa nao grava evento e roda ANTES de conferir, entao
+    // o codigo de recuperacao nao e gasto. Conta como uma tentativa do desafio,
+    // para ninguem usar a recusa para sondar o risco sem limite. Erro da previa
+    // tambem recusa (falha fechada).
+    if (typeof recuperacao === 'string' && recuperacao.trim() && risco.modoAtual('login') === 'imposicao') {
+      let recusar = true;
+      try {
+        const previa = await risco.avaliar(
+          await contextoDaRequisicao(req, { momento: 'login', clienteId: d.clienteId }), { simular: true });
+        recusar = atinge(faixaDoLogin(previa.motivos, previa.pontos), CFG_RISCO.RECUPERACAO_RECUSADA_A_PARTIR);
+      } catch (err) {
+        console.error('Falha na previa de risco da recuperacao:', err.message);
+      }
+      if (recusar) {
+        await mfaServico.falhaNoDesafio(d.id);
+        await registrarAuditoria({ clienteId: d.clienteId, acao: 'login_recuperacao_recusada_risco', ip: req.ip });
+        return res.status(403).json({
+          erro: 'Neste acesso, use o código do aplicativo autenticador.', codigo: 'RECUPERACAO_INDISPONIVEL',
+        });
+      }
     }
     let r;
     try {
@@ -264,6 +314,7 @@ router.get('/sessao', exigirAutenticacao, (req, res) => {
     cliente: { id: req.cliente.id, nome: req.cliente.nome, email: req.cliente.email },
     csrfToken: csrfDaSessao(req.cliente.sessaoId),
     mfaConfiguracaoPendente: req.cliente.mfaPendente === true,
+    dadosPendentes: req.cliente.dadosPendentes === true,
   });
 });
 

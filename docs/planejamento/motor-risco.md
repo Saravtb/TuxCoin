@@ -53,7 +53,7 @@ tipos que não movem dinheiro do cliente não são avaliados.
 | `agente_diferente` | navegador nunca visto nos últimos 90 dias | 10 |
 | `horario_fora_padrao` | a hora fica a mais de 3 h de qualquer login anterior (mínimo de 5 logins) | 10 |
 | `falhas_recentes` | 2 ou mais senhas erradas da conta em 15 min | 25 |
-| `sucesso_apos_falhas_ip` | 3 ou mais falhas do mesmo IP em 15 min | 30 |
+| `sucesso_apos_falhas_ip` | 3 ou mais falhas do mesmo IP em 15 min **contra outras contas** (ou e-mails que não existem); as senhas erradas da própria conta não contam aqui | 30 |
 | `credential_stuffing` | 5 ou mais e-mails distintos errados do mesmo IP em 10 min | 30 |
 | `viagem_impossivel` | mais de 100 km a mais de 900 km/h desde o último evento com localização | 40 |
 | `destinatario_novo` | primeira transferência para essa conta | 15 |
@@ -86,7 +86,21 @@ faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
 | alto | `falhas_recentes`, `sucesso_apos_falhas_ip`, `viagem_impossivel` ou 60 pontos ou mais (por exemplo, aparelho novo em rede nova) |
 | muito_alto | `credential_stuffing` ou regra dura |
 
-Calibração pendente: `falhas_recentes` e `sucesso_apos_falhas_ip` contam as mesmas senhas erradas duas vezes (por conta e por IP). Quem erra a senha três vezes em casa soma 55 pontos, e num aparelho novo chega a 95. Antes de ligar a imposição no login, decidir se o sinal por IP deve contar só falhas contra outras contas.
+Calibração feita em 14/10/2026: `falhas_recentes` e `sucesso_apos_falhas_ip` contavam as mesmas senhas erradas duas vezes (por conta e por IP), e quem errava a senha três vezes em casa somava 55 pontos (95 num aparelho novo). Agora o sinal por IP conta só falhas contra outras contas, então o mesmo erro pontua uma vez (25). Contrapartida aceita: quem tenta adivinhar a senha de uma conta só, sem tocar em outras, soma 25 em vez de 55. Continuam valendo o limite de 10 falhas em 15 minutos, o segundo fator e o `credential_stuffing`.
+
+### Uso das faixas no login (fase 2)
+
+Com `RISCO_MODO_LOGIN=imposicao`, `POST /api/auth/login/mfa` com `recuperacao` faz antes uma **prévia** do risco (`avaliar(ctx, { simular: true })`: calcula sem gravar evento, auditar nem notificar). Se a faixa for **alto** ou **muito_alto** (`RECUPERACAO_RECUSADA_A_PARTIR`), recusa com `403 RECUPERACAO_INDISPONIVEL` antes de conferir, então o código de recuperação não é gasto. Erro na prévia também recusa (falha fechada). Em observação, nada muda.
+
+Também em imposição, ao concluir o login (`src/risco/rigorLogin.js`), faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) envia ao dono o aviso `atividade_incomum` (uma por `NOTIFICAR_A_CADA_MIN`, compartilhada com o aviso de negar) e atrasa a resposta em `ATRASO_LOGIN_MS` (alto 2 s, muito_alto 5 s). Em conta **sem MFA ativo**, o mesmo login também marca a conta como `mfa_obrigatorio` (sessão restrita até ativar o MFA). O texto do aviso não mostra pontuação nem sinais. Falha ao avisar não derruba o login.
+
+### Negar no login só com sinal de ataque (calibração de 14/10/2026)
+
+Os dados de 7 dias (53 logins) mostraram 5 "negar" no login. Quatro eram gente legítima: aparelho novo + rede nova (40 + 20 = 60, o limite), com ou sem `agente_diferente`, e um caso de senha errada + aparelho novo (65). Só um tinha sinal de ataque (`sucesso_apos_falhas_ip`). Como não há outro caminho de recuperação de conta, bloquear quem troca de celular e entra pelo 4G seria um bloqueio indevido.
+
+Regra atual (`decisaoDoLogin` em `pontuacao.js`, lista `LOGIN_NEGAR_COM` em `config.js`): no **login**, a soma só nega se houver `sucesso_apos_falhas_ip`, `viagem_impossivel`, `credential_stuffing` ou regra dura; senão a decisão cai para `stepup` (que no login não é imposto). As pontuações e as faixas de rigor não mudam: aparelho novo + rede nova continua "alto" e, em imposição, gera aviso e atraso. Transferências não mudam. Lista vazia desliga o rebaixamento. A decisão sombra gravada em `eventos_risco` passa a refletir a regra, então os relatórios anteriores a esta data contam esses casos como "negar".
+
+Também em imposição, o login de um IP com abuso (3 ou mais falhas em 15 min, ou credential stuffing) exige antes uma prova de trabalho (`src/provaTrabalho.js`, `428 PROVA_NECESSARIA`). Não usa a pontuação da conta, só o histórico do IP.
 
 ## O que ainda não existe
 

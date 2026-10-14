@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
+const { dadosValidos } = require('./helpers/dadosPessoais');
 const bcrypt = require('bcryptjs');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
@@ -40,7 +41,7 @@ async function cadastrar() {
   const nav = new Navegador();
   const r = await nav.req('POST', '/api/cadastro', { csrf: false, corpo: { email, aceiteTermos: true } });
   const c = await nav.req('POST', '/api/cadastro/concluir', {
-    csrf: false, corpo: { email, codigo: r.json.codigoDemo, nome: 'Maria Souza', senha: SENHA, aceiteTermos: true } });
+    csrf: false, corpo: { email, codigo: r.json.codigoDemo, nome: 'Maria Souza', senha: SENHA, aceiteTermos: true, ...dadosValidos() } });
   assert.equal(c.status, 201);
   return email;
 }

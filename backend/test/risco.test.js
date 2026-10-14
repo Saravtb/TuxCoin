@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
+const { chaveEmail } = require('./helpers/pix');
 const bcrypt = require('bcryptjs');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
@@ -29,6 +30,7 @@ async function cliente(saldo = 0) {
     await L.moverSaldo({ origemContaId: tesouraria, destinoContaId: Number(k.id), valorCentavos: Math.min(resta, 500000), tipo: 'saldo_inicial' },
       { pool: appPool, interno: true, auditoria: semAuditoria });
   }
+  await chaveEmail(admin, c.id, email);
   return { id: c.id, email, conta: Number(k.id) };
 }
 
@@ -39,6 +41,10 @@ async function comHistorico(ip = '200.9.23.5', ua = UA) {
   return { ...c, cookie: s.cookieDispositivo, sessaoId: s.sessaoId, ip, ua };
 }
 
+// Senhas erradas deste IP contra contas que nao sao a de quem entra: sinal de ataque.
+const falhasDoIp = (ip, n = 3) => admin.query(
+  `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip)
+   SELECT NULL, 'login_falhou', '{}', $1 FROM generate_series(1, $2)`, [ip, n]);
 const deps = (extra = {}) => ({ pool: appPool, auditoria: semAuditoria, ...extra });
 const ctxLogin = (c, extra = {}) => ({
   momento: 'login', clienteId: c.id, ip: c.ip, userAgent: c.ua, cookieDispositivo: c.cookie, ...extra });
@@ -83,16 +89,16 @@ test('login conhecido (mesmo dispositivo, rede e navegador): zero pontos', { ski
   assert.deepEqual(r.motivos, []);
 });
 
-test('dispositivo novo em rede nova: sombra nega, mas a observacao nao bloqueia e grava o evento', { skip: pular }, async () => {
+test('dispositivo novo em rede nova: no login a sombra pede segundo fator (nao nega) e grava o evento', { skip: pular }, async () => {
   const c = await comHistorico();
   const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'cookie-desconhecido', ip: '189.1.2.3' }), deps());
   assert.deepEqual(nomes(r), ['dispositivo_novo', 'ip_faixa_nova']);
   assert.equal(r.pontos, 60);
-  assert.equal(r.decisaoSombra, 'negar');
+  assert.equal(r.decisaoSombra, 'stepup', 'sem sinal de ataque, 60 pontos no login nao negam');
   assert.equal(r.decisao, 'permitir', 'observacao nunca bloqueia');
   assert.equal(r.modo, 'observacao');
   const ev = (await eventos(c.id)).at(-1);
-  assert.equal(ev.decisao, 'permitir'); assert.equal(ev.decisao_sombra, 'negar');
+  assert.equal(ev.decisao, 'permitir'); assert.equal(ev.decisao_sombra, 'stepup');
   assert.equal(ev.ip_faixa, '189.1.2.0/24'); assert.equal(ev.pontos, 60);
   assert.deepEqual(ev.motivos.map((m) => m.sinal).sort(), ['dispositivo_novo', 'ip_faixa_nova']);
 });
@@ -196,11 +202,29 @@ test('faixas do login: normal, suspeito, alto e muito alto', () => {
   assert.equal(faixaDoLogin([{ sinal: 'x', regraDura: true }], 0), 'muito_alto');
 });
 
+test('previa (simular) calcula sem gravar evento nem notificar; atinge compara faixas', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const antes = (await eventos(c.id)).length;
+  const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'desconhecido', ip: '189.1.2.3' }), deps({ simular: true }));
+  assert.equal(r.pontos, 60);
+  assert.deepEqual(nomes(r), ['dispositivo_novo', 'ip_faixa_nova']);
+  assert.equal((await eventos(c.id)).length, antes, 'nada gravado');
+  const { atinge } = require('../src/risco/faixas');
+  assert.ok(atinge('alto', 'alto')); assert.ok(atinge('muito_alto', 'alto'));
+  assert.ok(!atinge('suspeito', 'alto')); assert.ok(!atinge('normal', 'alto'));
+  assert.ok(!atinge('inexistente', 'alto')); assert.ok(!atinge('alto', 'inexistente'));
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();
   const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro', ip: '189.1.2.3' }), deps());
-  assert.equal(r.decisao, 'negar');
+  assert.equal(r.pontos, 60);
+  assert.equal(r.decisao, 'stepup', 'aparelho novo em rede nova nao nega no login');
+  await falhasDoIp('189.1.2.3');
+  const ataque = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro', ip: '189.1.2.3' }), deps());
+  assert.ok(ataque.motivos.includes('sucesso_apos_falhas_ip'));
+  assert.equal(ataque.decisao, 'negar', 'com sinal de ataque, nega');
   const so = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'outro' }), deps());
   assert.equal(so.pontos, 40); assert.equal(so.decisao, 'stepup');
 });
@@ -209,6 +233,7 @@ test('sombra negar notifica o cliente uma vez por janela, sem mostrar pontuacao'
   const c = await comHistorico();
   const notificacoes = require('../src/contratos/notificacoes');
   const forte = ctxLogin(c, { cookieDispositivo: 'x', ip: '189.1.2.3' });
+  await falhasDoIp('189.1.2.3');
   await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
   await motor.avaliar(forte, deps({ notificar: notificacoes.enviar }));
   const { rows } = await admin.query(`SELECT * FROM notificacoes WHERE cliente_id=$1 AND tipo='atividade_incomum'`, [c.id]);
@@ -229,14 +254,32 @@ test('falhas recentes, sucesso apos falhas do IP e credential stuffing', { skip:
   for (let i = 0; i < 2; i += 1) await falha(c.id, ipAtacante, c.email);
   const r1 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
   assert.ok(r1.motivos.includes('falhas_recentes'));
-  assert.ok(!r1.motivos.includes('sucesso_apos_falhas_ip'), 'so 2 do IP');
+  assert.ok(!r1.motivos.includes('sucesso_apos_falhas_ip'), 'as proprias senhas erradas nao contam duas vezes');
+  assert.deepEqual(nomes(r1), ['falhas_recentes', 'ip_faixa_nova'], 'so 25 das falhas, mais os 20 da rede nova');
+  await falha(c.id, ipAtacante, c.email); // 3 erros da propria conta: continua so em falhas_recentes
+  assert.ok(!(await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
   await falha(null, ipAtacante, 'outro1@x.test');
+  await falha(null, ipAtacante, 'outro2@x.test');
+  assert.ok(!(await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps())).motivos.includes('sucesso_apos_falhas_ip'), 'so 2 de outras contas');
+  await falha(null, ipAtacante, 'outro3@x.test');
   const r2 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
-  assert.ok(r2.motivos.includes('sucesso_apos_falhas_ip'));
-  assert.ok(!r2.motivos.includes('credential_stuffing'), 'so 3 e-mails distintos');
-  for (const e of ['a', 'b', 'c']) await falha(null, ipAtacante, `${e}@x.test`);
+  assert.ok(r2.motivos.includes('sucesso_apos_falhas_ip'), '3 falhas contra outras contas');
+  assert.ok(!r2.motivos.includes('credential_stuffing'), 'so 4 e-mails distintos');
+  await falha(null, ipAtacante, 'a@x.test');
   const r3 = await motor.avaliar(ctxLogin(c, { ip: ipAtacante }), deps());
   assert.ok(r3.motivos.includes('credential_stuffing'));
+});
+
+test('falhas contra outra conta do mesmo IP contam; as da propria conta nao somam no sinal por IP', { skip: pular }, async () => {
+  const a = await comHistorico(); const b = await comHistorico();
+  const ip = `45.8.${Math.floor(Math.random() * 200) + 1}.9`;
+  for (let i = 0; i < 3; i += 1) {
+    await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou',$2,$3)`,
+      [a.id, JSON.stringify({ email: a.email }), ip]);
+  }
+  // As 3 falhas sao da conta A. Para B (quem entra agora) sao falhas de OUTRA conta no mesmo IP.
+  assert.ok((await motor.avaliar(ctxLogin(b, { ip }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
+  assert.ok(!(await motor.avaliar(ctxLogin(a, { ip }), deps())).motivos.includes('sucesso_apos_falhas_ip'));
 });
 
 test('viagem impossivel: Sao Paulo e depois Toquio 10 minutos depois', { skip: pular }, async () => {
@@ -377,7 +420,7 @@ test('integracao HTTP: login e transferencia geram eventos; negacao nao vaza pon
   assert.equal(ev1.length, 1); assert.equal(ev1[0].momento, 'login'); assert.equal(ev1[0].pontos, 0);
 
   const k = () => ({ 'Idempotency-Key': crypto.randomBytes(12).toString('hex') });
-  const ok = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 1000 }, headers: k() });
+  const ok = await nav.req('POST', '/api/transacoes/transferir', { corpo: { tipoChave: 'email', chave: b.email, valorCentavos: 1000 }, headers: k() });
   assert.equal(ok.status, 201);
   const ev2 = await eventos(a.id);
   assert.equal(ev2.at(-1).momento, 'acao'); assert.equal(ev2.at(-1).acao, 'transferencia');
@@ -386,7 +429,7 @@ test('integracao HTTP: login e transferencia geram eventos; negacao nao vaza pon
   // Regra dura em imposicao: senha trocada ha pouco + valor alto.
   process.env.RISCO_MODO = 'imposicao';
   await admin.query(`INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'troca_senha','{}','1.1.1.1')`, [a.id]);
-  const neg = await nav.req('POST', '/api/transacoes/transferir', { corpo: { emailDestino: b.email, valorCentavos: 200000 }, headers: k() });
+  const neg = await nav.req('POST', '/api/transacoes/transferir', { corpo: { tipoChave: 'email', chave: b.email, valorCentavos: 200000 }, headers: k() });
   assert.equal(neg.status, 403);
   assert.deepEqual(neg.json, { erro: 'Operacao nao autorizada.' });
 });

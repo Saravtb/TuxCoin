@@ -16,6 +16,8 @@ const ACOES = Object.freeze([
   'trocar_senha',
   'revogar_dispositivo',
   'encerrar_outras',
+  'trocar_email',
+  'encerrar_conta',
 ]);
 
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');

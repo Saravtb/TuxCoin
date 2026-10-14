@@ -123,7 +123,7 @@ Tela `/cadastro`, três chamadas, nenhuma exige sessão.
 
 Regras do código: 6 dígitos, vale 10 minutos, 5 tentativas, uso único, guardado só como HMAC (chave derivada do `JWT_SECRET`).
 
-**Modo demonstração.** Não existe provedor de e-mail real. Em desenvolvimento, e em produção com `CADASTRO_DEMO=1`, a resposta do passo 1 traz o código (`demo: true`, `codigoDemo`) e a tela o mostra num aviso. Em produção com `EMAIL_PROVIDER=simulado`, o código vai para o provedor simulado, que guarda em memória e não escreve o código no log. Em produção sem nenhuma das duas variáveis o cadastro responde `503`. Para e-mail já cadastrado, o modo demonstração devolve um código falso, que falha na conclusão com a mesma mensagem de um código errado.
+**Modo demonstração.** Com `EMAIL_PROVIDER=acs` (e as variáveis do ACS) o código vai por e-mail de verdade, sem modo demonstração, e o envio sai depois da resposta (WB-30). Sem isso, não há provedor real. Em desenvolvimento, e em produção com `CADASTRO_DEMO=1`, a resposta do passo 1 traz o código (`demo: true`, `codigoDemo`) e a tela o mostra num aviso. Em produção com `EMAIL_PROVIDER=simulado`, o código vai para o provedor simulado, que guarda em memória e não escreve o código no log. Em produção sem nenhuma das duas variáveis o cadastro responde `503`. Para e-mail já cadastrado, o modo demonstração devolve um código falso, que falha na conclusão com a mesma mensagem de um código errado.
 
 **Anti-enumeração.** E-mail novo e e-mail existente recebem resposta de mesmo formato e mesma mensagem, e o passo 1 responde sempre depois de pelo menos 150 ms, com as mesmas consultas nos dois ramos (WB-30). Se o envio de e-mail real um dia passar de 150 ms, o piso precisa subir.
 
@@ -193,14 +193,14 @@ Uma consequência: o motor de risco usa "senha trocada há menos de 24 horas" nu
 Telas `/transacoes` (transferir) e `/transferencias` (extrato).
 
 **No front:**
-1. A pessoa digita o e-mail do destinatário. `GET /api/clientes/buscar?email=` devolve nome e e-mail (404 se não existir, 400 se for o próprio e-mail).
+1. A pessoa escolhe o tipo da chave (CPF, e-mail, celular ou aleatória) e digita a chave. `GET /api/pix/resolver?tipo=&chave=` devolve **só o nome** (404 se não existir, 400 se for a própria chave). Não existe mais busca por e-mail solto.
 2. Informa o valor e confirma.
 3. O front gera uma chave de idempotência (`crypto.randomUUID()`) e a mantém enquanto for a mesma intenção (mesmo destino e mesmo valor). Clique duplo ou nova tentativa depois de um tempo esgotado reaproveitam a chave.
 4. Chama `POST /api/transacoes/transferir` com o cabeçalho `Idempotency-Key`.
 
 **No servidor** (`backend/src/routes/transacoes.js` e `backend/src/ledger/moverSaldo.js`):
-1. Valida o corpo: `emailDestino` (normalizado) e `valorCentavos` inteiro maior que zero. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
-2. Busca origem e destino. Destino inexistente: `404`. Transferir para si mesmo: `400`.
+1. Valida o corpo: `tipoChave` (`cpf`, `email`, `telefone` ou `aleatoria`), `chave` (normalizada) e `valorCentavos` inteiro maior que zero. O corpo antigo com `emailDestino` responde `400`. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
+2. Busca origem e, pelo HMAC da chave em `chaves_pix`, o destino. Chave inexistente ou de conta encerrada: `404`. Transferir para si mesmo: `400`.
 3. `moverSaldo` valida o valor (teto de R$ 5.000,00 por operação), o tipo e a chave de idempotência. Consulta o motor de risco. Abre **uma transação**, registra a operação (a idempotência é resolvida pelo índice único do banco, mesmo com pedidos simultâneos) e trava as duas contas em **ordem de id**, o que evita deadlock em transferências cruzadas.
 4. Confere o dono da conta de origem, o saldo e o limite diário (R$ 10.000,00 por dia, no fuso de São Paulo, somando transferências e pagamentos de QR).
 5. Grava os dois lançamentos (débito e crédito), atualiza os dois saldos e, **na mesma transação**, as duas linhas do extrato (`transferencia_enviada` e `transferencia_recebida`).
@@ -263,6 +263,63 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
+### 4.22 Chaves Pix
+
+- **O que é:** a pessoa escolhe quais chaves cadastrar, uma de cada tipo no máximo: **CPF**, **e-mail**, **celular** e **aleatória** (UUID gerado pelo servidor). CPF e celular saem dos dados do cadastro (4.21); a conta precisa tê-los preenchido. Nenhuma chave é obrigatória: sem chave a pessoa envia mas não recebe.
+- **Implementação:** `backend/src/routes/pix.js`, `backend/src/pixChave.js` e migração 016 (`chaves_pix`). Cartão **Chaves Pix** em Configurações (`ChavesPixCard`).
+- **Rotas (`/api/pix`):** `GET /chaves` (as minhas, com CPF e celular mascarados), `POST /chaves { tipo }`, `DELETE /chaves/:id` e `GET /resolver?tipo=&chave=` (devolve só `{ nome }`). Transferir usa `{ tipoChave, chave, valorCentavos }`.
+- **Como a chave fica no banco:** só o HMAC (`valor_hash`, chave derivada da versão mais baixa da chave do CPF, rótulo próprio, então o hash da chave Pix nunca é igual ao `cpf_hash`). Para a chave aleatória o valor também fica em claro (`valor_aleatoria`), para o dono copiar. O CPF e o celular nunca ficam em claro nesta tabela.
+- **Regras:** a chave é normalizada antes do hash (CPF só com dígitos, e-mail minúsculo, celular com 11 dígitos, aceita `+55`). O mesmo valor não vale em duas contas; se o celular já é chave de outra conta, a resposta é genérica (`CHAVE_INDISPONIVEL`) e não diz de quem é.
+- **Ciclo de vida:** trocar o e-mail da conta apaga a chave de e-mail antiga (a pessoa cadastra de novo); encerrar a conta e `conta:remover` apagam todas as chaves e liberam os valores.
+- **Defesa contra varredura:** `resolver` tem limite de 20 consultas por 10 minutos por conta (conta toda chamada), e quem consulta só vê o nome. Auditoria: `pix_chave_criada`, `pix_chave_removida`, `pix_chave_recusada`.
+- **Falha fechado:** sem a chave do CPF (`DADOS_CPF_CHAVE_V1`) em produção, `resolver` e `POST /chaves` respondem 503.
+- **Mudança de comportamento:** a tela "Recentes" da transferência saiu (ela dependia do e-mail do destinatário no extrato). O extrato ainda devolve `email_destino` por compatibilidade.
+
+### 4.21 Dados pessoais no cadastro (CPF, nascimento, celular, endereço)
+
+- **O que pede:** depois do código, nome e senha, o cadastro tem um terceiro passo com CPF, data de nascimento, celular com DDD e endereço (CEP, rua, número, complemento opcional, bairro, cidade, UF). Todos obrigatórios no cadastro novo; no banco as colunas aceitam nulo porque as contas antigas não têm (migração 014).
+- **Validação (`backend/src/dadosPessoais.js`, só no servidor, sem consulta externa):** CPF pelos dígitos verificadores (módulo 11) e recusa sequências repetidas; nascimento com data real e idade de 18 a 120 anos; celular brasileiro (DDD 11 a 99, 9 + 8 dígitos, aceita +55); CEP de 8 dígitos; UF da lista oficial; textos sem `<` e `>`. O CEP **não** é consultado em serviço externo: o endereço é digitado.
+- **CPF fictício:** projeto de estudo, só usar CPF gerado por `npm run gerar-cpf [-- quantidade]` (`db/gerarCpf.js`), nunca CPF real. O script não grava nada.
+- **Como o CPF fica no banco (`backend/src/cpfCifra.js`):** nunca em claro. `cpf_cifrado` é AES-256-GCM (`v1.<iv>.<tag>.<texto>`, dado associado `tuxcoin:cpf:<clienteId>`); `cpf_hash` é HMAC-SHA256 com chave secreta, só para garantir um CPF por conta (índice único parcial); `cpf_final` guarda os 2 últimos dígitos para exibir `***.***.***-NN`. A chave do hash deriva da **menor** versão de chave (v1), que por isso nunca pode ser removida; trocar a chave de cifra (`DADOS_CPF_CHAVE_V2`) não muda o hash.
+- **Falha fechado:** sem `DADOS_CPF_CHAVE_V1` em produção o cadastro responde 503 (passos 1 e final). Em desenvolvimento e teste a chave deriva do `JWT_SECRET`.
+- **Anti-enumeração:** CPF já usado devolve a mesma mensagem genérica de qualquer CPF recusado ("Não foi possível usar esse CPF...") e o código de e-mail continua válido para corrigir e tentar de novo. Auditoria `cadastro_cpf_recusado`.
+- **Encerramento da conta:** apaga todos esses campos (inclusive o hash), então o CPF fica livre para novo cadastro.
+- **Contas antigas (sem CPF):** `npm run dados:exigir` (simulação por padrão, `--confirmar` aplica, `-- <email>` para uma conta) liga `clientes.dados_obrigatorios` (migração 015), grava `conta_dados_obrigatorios_por_admin` e avisa em Notificações. Enquanto a conta marcada não tiver CPF, a sessão só alcança `GET/POST /api/conta/dados`, o estado da sessão, o logout e as rotas do MFA; o resto responde 403 `DADOS_PESSOAIS_OBRIGATORIOS`. O MFA pendente tem prioridade (primeiro o autenticador, depois os dados). A sessão informa `dadosPendentes` e o front mostra a tela "Complete seus dados" (mesmo formulário do cadastro). Sem a marca, nada muda para ninguém. Tolerante à migração: sem a coluna ninguém fica preso.
+- **`/api/conta/dados`:** `GET` devolve os dados com o CPF mascarado (nunca em claro); `POST` preenche uma única vez (409 `DADOS_JA_PREENCHIDOS` depois), com as mesmas regras e a mesma mensagem genérica de CPF recusado do cadastro. Auditoria `dados_pessoais_preenchidos` e `dados_cpf_recusado`.
+- **Ainda não existe:** tela para consultar/editar os dados depois de preenchidos, verificação do celular por SMS, troca de CPF, rotação com recifragem.
+
+### 4.20 Encerrar a conta
+
+Implementado em `backend/src/contaEncerramento.js` e `backend/src/routes/encerrarConta.js` (sem migração) e no cartão **Encerrar conta** de Configurações (`EncerrarContaCard`). É o direito de eliminação da LGPD aplicado a um livro-razão imutável: a conta **não some, o cliente é anonimizado**.
+
+- **Quem pode e como:** só com **MFA ativo**. `POST /api/conta/encerrar` com `{ senha, confirmacao: "ENCERRAR" }` e o step-up da ação `encerrar_conta` (a janela do autenticador abre sozinha). A palavra é conferida **antes** de gastar o código do autenticador.
+- **Pré-condições (409):** todas as contas do cliente com **saldo zero** (`SALDO_NAO_ZERO`, com `saldoCentavos`) e nenhuma operação pendente (`OPERACAO_PENDENTE`). Tudo numa transação, com as contas travadas, para nenhum crédito chegar no meio.
+- **O que acontece:** nome vira "Conta encerrada"; o e-mail vira `encerrada-<24 hex aleatórios>@encerrada.invalid` (ninguém consegue digitá-lo, e o e-mail original **fica livre** para um novo cadastro); a senha vira o marcador `!removida` e nunca mais confere; avatar desvinculado. Dispositivos e sessões são encerrados e perdem nome do navegador, impressão digital, faixa de IP e agente; refresh tokens ficam inutilizados; notificações são esvaziadas; MFA (segredo e códigos de recuperação), step-up e pedidos de redefinição ou troca de e-mail são **apagados**. Todas as sessões caem, inclusive a atual, e a tela volta ao login. O e-mail da conta recebe um aviso.
+- **O que fica:** contas (saldo zero), lançamentos, operações e transações (o histórico financeiro, sem identificar ninguém), a auditoria (`conta_encerrada`, com o e-mail mascarado) e os eventos de risco (limpos pela retenção de 90 dias de `npm run risco:purgar`). O app não tem permissão de apagar sessões, dispositivos, notificações e eventos de risco (WB-19), por isso eles são esvaziados e não apagados. O arquivo de avatar no armazenamento não é apagado por aqui (ainda não há função de apagar blob).
+- **Conta encerrada não recebe nada:** o livro-razão recusa crédito em conta de cliente encerrado (`CONTA_INVALIDA`, depois de travar as contas, o que fecha a corrida com uma transferência simultânea) e a rota de transferência responde "cliente de destino não encontrado".
+- **Diferença para `conta:remover`:** aquele comando (administrador, contas de teste) apaga as contas e recusa quem tem movimentação; este é o caminho do cliente e preserva o livro-razão.
+
+### 4.19 Troca de e-mail
+
+Implementado em `backend/src/routes/trocaEmail.js` (migração 013, tabela `trocas_email`) e no cartão **E-mail** de Configurações (`EmailCard`).
+
+- **Quem pode:** só conta com **MFA ativo**, em qualquer ambiente (`403 MFA_NECESSARIO` sem ele). O e-mail é a porta de recuperação da conta, então trocar é ação sensível. Também é o caminho para as contas do seed (e-mail fictício `@tuxcoin.test`) passarem para um endereço real: entrar, ativar o MFA e trocar.
+- **Passo 1** (`POST /api/conta/email`, `{ novoEmail, senha }` + `X-StepUp-Token` da ação `trocar_email`): confere senha e código do autenticador (a janela de step-up abre sozinha) e manda um código de 6 dígitos ao **novo** endereço. Válido por 10 min, 5 tentativas, 30 s entre envios e 3 por hora por conta (`429 LIMITE_ENVIOS`). O banco guarda só o HMAC do código, amarrado ao cliente e ao endereço pedido: pedir outro endereço invalida o código anterior.
+- **Anti-enumeração:** endereço livre e endereço de outra conta respondem igual (`202` e a mesma mensagem), e se estiver em uso nada é enviado (auditoria `troca_email_em_uso`, e-mail mascarado). A unicidade é conferida de novo na hora de gravar (`400 EMAIL_INDISPONIVEL`).
+- **Passo 2** (`POST /api/conta/email/confirmar`, `{ codigo }`): troca o e-mail de forma atômica com o consumo do código. As **outras sessões caem** (a atual continua), o endereço **antigo** recebe um aviso por e-mail (com o novo mascarado), a conta recebe a notificação `email_alterado` e a auditoria registra `email_trocado`. O login passa a valer só com o endereço novo.
+- **Sem modo demonstração:** sem provedor de e-mail responde `503 EMAIL_INDISPONIVEL`.
+- **Não muda** senha, MFA, dispositivos nem saldo.
+
+### 4.18 Esqueci minha senha
+Implementado em `backend/src/routes/recuperarSenha.js` (migração 012, tabela `redefinicoes_senha`) e na tela `/esqueci-senha`.
+
+- **Passo 1** (`POST /api/recuperar-senha`, `{ email }`): sempre `202` com a mesma mensagem, exista a conta ou não. Se existe, gera um código de 6 dígitos (válido por 10 min, 5 tentativas), grava só o HMAC dele e manda por e-mail **depois de responder** (o tempo da entrega não denuncia a conta). Piso de 150 ms e mesmas consultas nos dois ramos. Limites: 30 s entre pedidos e 3 por hora por conta (barrado responde igual e não troca o código vigente), mais o limite por IP. Auditoria: `redefinicao_solicitada`, `redefinicao_limite`, `redefinicao_email_desconhecido` (e-mail mascarado).
+- **Sem modo demonstração, nunca.** O código só existe no e-mail. Sem provedor de e-mail (`emailProvider.disponivel()` falso) os dois passos respondem `503 RECUPERACAO_INDISPONIVEL`. Em produção, enquanto só existir o provedor simulado, **ninguém recebe o código**: o fluxo fica fechado de fato até haver provedor real.
+- **Passo 2** (`POST /api/recuperar-senha/concluir`, `{ email, codigo, novaSenha, mfaCodigo? | mfaRecuperacao? }`): confere a política de senha (`SENHA_FRACA`), o código (erro, vencido, esgotado ou conta inexistente dão a mesma resposta `400` e o mesmo piso de tempo) e que a nova senha não é a atual (`SENHA_IGUAL`, sem gastar o código).
+- **O e-mail não passa por cima do MFA.** Conta com segundo fator ativo precisa do código do aplicativo (ou de recuperação) além do e-mail: sem ele, `400 MFA_NECESSARIO` e o código do e-mail **não é gasto**. O fator é conferido pela mesma rotina do login (atraso progressivo, uso único do TOTP), e a troca da senha e o consumo do código do e-mail acontecem na mesma transação. Conta com MFA que perdeu o aplicativo e os códigos de recuperação não tem caminho por aqui (só o administrador).
+- **Efeito:** a senha muda, o pedido é apagado, **todas as sessões caem** (`redefinicao_senha`), auditoria `senha_redefinida` (com o método de MFA usado) e notificação `senha_alterada`. O cliente não entra sozinho: volta ao login e passa pelo fluxo normal (risco, MFA).
+- **Front:** link "Esqueci minha senha" no login; `/esqueci-senha` com dois passos (e-mail; código, nova senha e, só se o servidor pedir, o código do autenticador).
+
 ### 4.17 MFA obrigatório para contas novas
 Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/auth.js`), `routes/cadastro.js` e `routes/mfa.js` (migração 010, coluna `clientes.mfa_obrigatorio`).
 
@@ -271,7 +328,8 @@ Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/aut
 - **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular se faz com os códigos de recuperação (regenerar) ou pelo suporte.
 - **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
 - **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
-- **Contas antigas:** para exigir de uma conta existente, o administrador roda `UPDATE clientes SET mfa_obrigatorio = true WHERE email = '...'`. Um comando próprio fica como melhoria.
+- **Por risco:** com `RISCO_MODO_LOGIN=imposicao`, um login de faixa alto ou muito_alto em conta sem MFA ativo marca a conta como `mfa_obrigatorio` (auditoria `conta_mfa_obrigatorio_por_risco`, notificação `mfa_obrigatorio_por_risco`). A marca só sai quando a pessoa ativa o MFA.
+- **Contas antigas:** `npm run mfa:exigir` (seção 10) liga a exigência nas contas que ainda não têm o segundo fator, com simulação antes e `--confirmar` para aplicar.
 
 ### 4.16 Troca de dispositivo com limite cheio
 Implementado em `backend/src/trocaDispositivo.js` e `routes/auth.js` (migração 009, tabela `troca_dispositivo`).
@@ -291,7 +349,7 @@ Implementado em `backend/src/mfa/stepup.js` e `backend/src/contratos/stepup.js` 
 - **Uso:** o front manda o token no cabeçalho `X-StepUp-Token` na chamada da ação. O servidor consome o token (uma vez só); token de outra sessão, outra conta, outra ação, vencido ou já usado dá `403 STEPUP_INVALIDO`.
 - **Quem tem MFA:** sem token, a ação responde `403 STEPUP_REQUERIDO` (com a `acao`). O front (`StepUpHost`, no layout) abre uma janela pedindo o código e repete **a mesma chamada** (mesmo corpo e mesma chave de idempotência) com o token. Não há atalho nem em desenvolvimento.
 - **Quem não tem MFA:** a ação só existe para quem ativou o segundo fator: `403 MFA_NECESSARIO` ("ative a verificação em duas etapas em Configurações"). **Exceção: trocar a senha** segue só com a senha, porque é a saída de quem acha que a conta foi invadida. Em desenvolvimento e teste (`NODE_ENV`), a ausência de MFA libera, para os testes e o desenvolvimento das telas.
-- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
+- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /conta/email`, `POST /conta/encerrar`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
 - **Ordem nas rotas:** a senha é conferida **antes** do token ser gasto, para uma senha errada não queimar o código (o mesmo código não vale duas vezes).
 - **Falha fechado:** sem sessão identificada, erro de banco ou tabela ausente (deploy antes da migração 008), a resposta é `403 STEPUP_INDISPONIVEL`, nunca liberar.
 - **Auditoria:** `stepup_emitido` e `stepup_falhou`.
@@ -334,7 +392,8 @@ Erros relevantes:
 - `POST /refresh`: `401` com `codigo` `SEM_REFRESH`, `REFRESH_INVALIDO`, `SESSAO_ENCERRADA`, `SESSAO_EXPIRADA` ou `REFRESH_REUSADO`; `409 REFRESH_CONCORRENTE`.
 - `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
-- `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
+- `POST /login`: `428 PROVA_NECESSARIA` (só com `RISCO_MODO_LOGIN=imposicao` e IP com abuso: 3 ou mais senhas erradas do IP em 15 min, ou credential stuffing). Vem **antes** de conferir a senha e do limitador de login (não gasta a cota de falhas) e traz `desafio` `{ sal, expira, dificuldade, assinatura }`. O navegador repete o login com `X-Prova: <sal>.<expira>.<dificuldade>.<assinatura>.<nonce>`. `503 PROVA_INDISPONIVEL` se o banco falhar (falha fechado). Ver seção 7.x abaixo.
+- `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`, `403 RECUPERACAO_INDISPONIVEL` (só com `RISCO_MODO_LOGIN=imposicao`: em faixa alta ou muito alta o código de recuperação é recusado sem ser gasto, conta como uma das 5 tentativas do desafio e grava `login_recuperacao_recusada_risco`; o código do aplicativo continua valendo).
 - `POST /mfa/stepup`: `400 ACAO_INVALIDA`, `401 CODIGO_INVALIDO`, `409` sem MFA ativo, `429 MFA_BLOQUEADO`, `503 MFA_INDISPONIVEL`.
 - Conta nova sem MFA ativo: `403 MFA_CONFIGURACAO_OBRIGATORIA` em qualquer rota fora do MFA, e `403 MFA_OBRIGATORIO` ao tentar desativar o MFA de uma conta que o exige (seção 4.17).
 - Ações com step-up: `403 STEPUP_REQUERIDO`, `403 STEPUP_INVALIDO`, `403 MFA_NECESSARIO`, `403 STEPUP_INDISPONIVEL` (seção 4.15).
@@ -352,15 +411,46 @@ Públicas, sem sessão e sem CSRF (não há sessão para proteger), mas com a ch
 
 Erros: `400` e-mail inválido, termos não aceitos, nome fora de 2 a 100 caracteres ou com `<` ou `>`, senha fraca (com a mensagem do motivo), código inválido ou expirado (uma única mensagem para código errado, vencido, esgotado ou inexistente); `429` limite; `503` cadastro indisponível (sem modo demonstração nem provedor de e-mail).
 
+### 5.2.1 Recuperação de senha (`/api/recuperar-senha`)
+
+Públicas, sem sessão e sem CSRF, com a checagem de `Origin`. Detalhes em 4.18.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 5 pedidos por hora por IP | `email` | `202` `{ mensagem, expiraEmMinutos }`, igual para conta existente e inexistente |
+| `POST /concluir` | 20 tentativas por 15 min por IP | `email`, `codigo`, `novaSenha`, `mfaCodigo` ou `mfaRecuperacao` (só com MFA ativo) | `200` `{ ok, mensagem }` |
+
+Erros: `400` e-mail ou corpo inválido, `400 SENHA_FRACA`, `400 SENHA_IGUAL`, `400 MFA_NECESSARIO`, `400` código inválido ou expirado (mensagem única), `401 CODIGO_INVALIDO` e `429 MFA_BLOQUEADO` (segundo fator errado), `503 RECUPERACAO_INDISPONIVEL` (sem provedor de e-mail).
+
+### 5.2.2 Troca de e-mail (`/api/conta/email`)
+
+Exigem sessão e CSRF. Detalhes em 4.19.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 10 falhas por 15 min por cliente | `novoEmail`, `senha` + cabeçalho `X-StepUp-Token` (ação `trocar_email`) | `202` `{ mensagem, expiraEmMinutos }`, igual para endereço livre e em uso |
+| `POST /confirmar` | 10 falhas por 15 min por cliente | `codigo` | `200` `{ ok, email, encerradas }` |
+
+Erros: `400` e-mail inválido ou igual ao atual, `400` código inválido ou expirado (mensagem única), `400 EMAIL_INDISPONIVEL`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, `403 STEPUP_REQUERIDO` ou `STEPUP_INVALIDO`, `429 LIMITE_ENVIOS`, `503 EMAIL_INDISPONIVEL`.
+
+### 5.2.3 Encerrar a conta (`/api/conta/encerrar`)
+
+Exige sessão e CSRF. Detalhes em 4.20.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 10 falhas por 15 min por cliente | `senha`, `confirmacao` (`ENCERRAR`) + cabeçalho `X-StepUp-Token` (ação `encerrar_conta`) | `200` `{ ok }` e os cookies de sessão são limpos |
+
+Erros: `400 CONFIRMACAO_INVALIDA`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, `403 STEPUP_REQUERIDO` ou `STEPUP_INVALIDO`, `409 SALDO_NAO_ZERO`, `409 OPERACAO_PENDENTE`, `409 JA_ENCERRADA`.
+
 ### 5.3 Clientes (`/api/clientes`)
 
 | Método e caminho | Sessão | CSRF | Limite | Corpo | Resposta |
 | --- | --- | --- | --- | --- | --- |
-| `GET /buscar?email=` | sim | não | nenhum | nenhum | `200` `{ nome, email }` |
 | `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria }` |
 | `POST /me/avatar` | sim | sim | 10 por 15 min por cliente | `multipart`, campo `avatar` | `200` `{ avatar_url_temporaria }` |
 
-Erros: `/buscar` responde `400` sem e-mail, `404` cliente não encontrado e `400` se o e-mail for o do próprio cliente. `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
+Erros: `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
 
 Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em `/me` e `valor_centavos` e `saldo_apos_centavos` no extrato chegam como **string** no JSON. O front converte ao formatar. Já as respostas de `POST /transferir` trazem número.
 
@@ -373,7 +463,7 @@ Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em
 | `GET /:id/comprovante` | sim | não | nenhum | nenhum | `200` `{ url }` |
 | `POST /transferir` | sim | sim | 30 por 15 min por cliente | corpo e cabeçalho abaixo | `201`, ou `200` se repetida |
 
-Corpo de `POST /transferir`: `emailDestino` (texto), `valorCentavos` (inteiro maior que zero) e `descricao` (opcional, até 140 caracteres). Cabeçalho obrigatório: `Idempotency-Key`, de 8 a 80 caracteres entre letras, números, `_` e `-`.
+Corpo de `POST /transferir`: `tipoChave` e `chave` (texto), `valorCentavos` (inteiro maior que zero) e `descricao` (opcional, até 140 caracteres). Cabeçalho obrigatório: `Idempotency-Key`, de 8 a 80 caracteres entre letras, números, `_` e `-`.
 
 Resposta `201`: `{ saldo_centavos, transacaoId, comprovante_url_temporaria }`. Resposta `200` de uma tentativa repetida: os mesmos campos mais `repetida: true`.
 
@@ -417,6 +507,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 
 | Tabela | Origem | Para que serve |
 | --- | --- | --- |
+| `chaves_pix` | 016 | Chaves Pix: `cliente_id`, `tipo` (cpf, email, telefone, aleatoria), `valor_hash` único e `valor_aleatoria` (só para a aleatória). Uma por tipo e cliente. O app tem SELECT, INSERT e DELETE |
 | `clientes` | schema | Id, nome, e-mail único (minúsculo), `senha_hash` (bcrypt), `avatar_url`, `aceite_termos_em` (006) e `saldo_centavos`, hoje um **espelho somente de leitura** mantido por gatilho |
 | `transacoes` | schema, 004 | Extrato por cliente: tipo, valor, saldo após, descrição, caminho do comprovante e `operacao_id` ligando ao livro-razão |
 | `logs_auditoria` | schema | Auditoria de ações (ver seção 4.13) |
@@ -464,7 +555,7 @@ As camadas abaixo se somam. Os números WB-xx apontam para `docs/seguranca/ponto
 - **Acesso curto e sessão revogável:** o token de acesso dura 10 minutos, mas cada requisição confere a sessão no banco. Encerrar uma sessão vale na hora.
 - **Refresh rotativo de uso único**, com detecção de reuso (seção 4.4).
 - **Fixação do algoritmo** do JWT (HS256) com emissor e audiência conferidos (WB-05). Tokens de sessão e de mídia usam chaves derivadas diferentes (WB-04).
-- **Enumeração de usuários:** hash falso no login (WB-06), resposta igual e piso de tempo no cadastro (WB-30). Continua aberta a enumeração por `GET /clientes/buscar` e `POST /transferir` (WB-07).
+- **Enumeração de usuários:** hash falso no login (WB-06), resposta igual e piso de tempo no cadastro (WB-30). A busca por e-mail (`GET /clientes/buscar`) foi removida: o destinatário se acha por chave Pix (seção 4.22), com limite de 20 consultas por 10 min por conta; a enumeração por e-mail previsível deixou de existir, e sobra tentar adivinhar CPF ou celular (WB-07).
 
 ### 7.2 Requisições
 
@@ -506,14 +597,18 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | Variável | Obrigatória | Efeito |
 | --- | --- | --- |
 | `JWT_SECRET` | sim | Segredo (mínimo de 32 caracteres) de que derivam as chaves de sessão, CSRF, mídia e cadastro. Trocar invalida todas as sessões. Em produção vem do segredo `app-jwt-secret` do Key Vault |
-| `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` na string liga o SSL |
-| `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`. Se ausente, os scripts usam `DATABASE_URL` |
+| `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` (ou `verify-ca`, `verify-full`) liga o TLS **com verificação do certificado** (`src/dbSsl.js`, WB-22). `sslmode=no-verify` é a escolha explícita de não verificar |
+| `DB_SSL_CA_FILE` | não | Caminho de um arquivo PEM com a(s) CA(s) de confiança do Postgres, para quando a raiz do servidor não estiver no repositório de certificados do Node. Hoje não é necessária |
+| `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`, `mfa:exigir`. Se ausente, os scripts usam `DATABASE_URL` |
 | `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
 | `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
 | `PORT` | não | Porta do Express |
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
 | `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
-| `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
+| `EMAIL_PROVIDER` | não | `simulado` liga o provedor simulado em produção; `acs` liga o envio real pelo Azure Communication Services (ver `docs/infra/email-acs.md`) |
+| `ACS_EMAIL_CONNECTION_STRING` | com `acs` | `endpoint=https://...;accesskey=...` do recurso de Communication Services (referência do Key Vault) |
+| `ACS_EMAIL_REMETENTE` | com `acs` | Endereço MailFrom do domínio, ex.: `DoNotReply@<guid>.azurecomm.net` |
+| `ACS_EMAIL_API_VERSION` | não | Versão da API do envio (padrão `2023-03-31`) |
 | `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
 | `GEO_DB_SHA256` | não | SHA-256 aprovado da base de IPs (impresso por `npm run geo:atualizar`). Sem ele a base não carrega |
 | `GEO_DB_PATH` | não | Caminho do arquivo MMDB. Padrão `/home/data/geo/dbip-city-lite.mmdb` (persiste entre deploys) |
@@ -523,6 +618,8 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |
 | `TUXCOIN_APP_DB_PASSWORD` | só em `papeis.js` | Senha do usuário `tuxcoin_app` |
 | `MFA_CHAVE_V1` (`_V2`...) | sim, para o MFA em produção | Chave de 32 bytes em base64 que cifra o segredo TOTP e assina os códigos de recuperação. Em produção vem do segredo `dados-mfa-chave-v1` do Key Vault. Sem ela o MFA fica indisponível e falha fechado. Em desenvolvimento e teste, deriva-se uma chave do `JWT_SECRET` |
+| `DADOS_CPF_CHAVE_V1` (`_V2`...) | sim, para o cadastro em produção | Chave de 32 bytes em base64 que cifra o CPF e, pela v1, gera o hash de unicidade. Segredo `dados-cpf-chave-v1` do Key Vault. Sem ela o cadastro fica indisponível (falha fechado). Em desenvolvimento e teste deriva do `JWT_SECRET` |
+| `DADOS_CPF_CHAVE_ATUAL` | não | Versão que cifra CPFs novos. Padrão: a maior |
 | `MFA_CHAVE_ATUAL` | não | Número da versão que cifra os segredos novos. Padrão: a maior versão definida |
 
 Constantes de sessão (`backend/src/sessao.js`): acesso de 10 minutos, ocioso de 30 minutos, máximo absoluto de 8 horas, 3 dispositivos, dispositivo inativo conta por 90 dias, tolerância de 10 segundos entre duas abas.
@@ -534,14 +631,18 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | Rota | Tela | O que faz | Chamadas principais |
 | --- | --- | --- | --- |
 | `/` | Login | E-mail e senha, link "Criar conta" | `POST /auth/login` |
+| `/esqueci-senha` | Esqueci minha senha | Dois passos: e-mail; código do e-mail, nova senha e (só se o servidor pedir) código do autenticador | `POST /recuperar-senha`, `/recuperar-senha/concluir` |
 | `/cadastro` | Cadastro | Três passos: e-mail e termos, código e dados, confirmação. Mostra o aviso de modo demonstração | `POST /cadastro`, `/cadastro/reenviar`, `/cadastro/concluir` |
 | `/dashboard` | Início | Saldo (com ocultar), transferências de hoje, atalhos, 5 últimas transações | `GET /clientes/me`, `GET /transacoes` |
-| `/transacoes` | Transferir | Busca o destinatário pelo e-mail, valor, confirmação, comprovante. Lista as transferências enviadas | `GET /clientes/buscar`, `POST /transacoes/transferir`, `GET /transacoes` |
+| `/transacoes` | Transferir | Escolhe o tipo da chave e a digita, mostra o nome, valor, confirmação, comprovante | `GET /pix/resolver`, `POST /transacoes/transferir` |
 | `/transferencias` | Extrato | Lista com filtro de tipo e período (7, 30, 90 dias ou tudo), paginação, totais e download do comprovante | `GET /transacoes`, `GET /transacoes/resumo`, `GET /transacoes/:id/comprovante` |
 | `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
-| `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
+| `/configuracoes` | Configurações | Perfil e avatar, e-mail, chaves Pix, troca de senha, dispositivos conectados, encerrar conta | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
 
 **IP do cliente:** o App Service entrega o `X-Forwarded-For` como `ip:porta`. O servidor normaliza `req.ip` uma vez, logo depois de `trust proxy` (`backend/src/ip.js`), tirando a porta e o prefixo `::ffff:`. Antes disso a consulta de geolocalização falhava (`geo_pais` nulo) e os sinais de falhas por IP (`sucesso_apos_falhas_ip`, `credential_stuffing`) comparavam `ip:porta` com a porta de outra conexão e quase nunca casavam.
+
+**Prova de trabalho anti-robô** (`backend/src/provaTrabalho.js`, `frontend/src/lib/provaTrabalho.ts`, migração 011 `provas_usadas`). Só com `RISCO_MODO_LOGIN=imposicao`. A decisão usa só o IP (a faixa de risco da conta só existe depois da senha): 3 ou mais falhas de login do IP na janela de 15 min pedem a prova normal (`16` bits); 8 ou mais falhas, ou 5 e-mails distintos em 10 min (credential stuffing), pedem a forte (`18` bits). O desafio é sem estado (HMAC com chave derivada do `JWT_SECRET`, presa ao IP, validade de 120 s); o navegador procura um nonce tal que `SHA-256("<sal>:<nonce>")` tenha N bits zero no início. Cada prova vale **uma** tentativa: o sal é gravado em `provas_usadas` (as vencidas são apagadas a cada uso). Limite assumido: barra script que não implementa o desafio e encarece tentativa em massa, mas não detém quem paga por computação. Quem acerta a senha depois de uma prova passa pelo restante do motor normalmente.
+App Settings opcionais (valem sem deploy): `RISCO_PROVA_BITS="normal,forte"` (8 a 24, padrão `16,18`) e `RISCO_ATRASO_LOGIN_MS="alto,muito_alto"` (padrão `2000,5000`; `0,0` desliga o atraso). **Depois do deploy, rode `npm run migrar`** (cria `provas_usadas`); sem a tabela, em imposição o login de IP com abuso responde 503.
 
 O login também manda `X-Comportamento: t=<ms>;k=<teclas>` (`frontend/src/lib/comportamento.ts`): tempo do primeiro foco no formulário até o envio da senha e número de teclas. Fica guardado e acompanha o passo do segundo fator, que é onde o motor avalia as contas com MFA. O servidor só aceita esse formato (`backend/src/comportamento.js`) e soma 5 pontos se o tempo for menor que 1,5 s (`preenchimento_instantaneo`). É sinal muito fraco: gerenciador de senhas e colagem preenchem na hora.
 
@@ -581,16 +682,23 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
+| `npm run dados:exigir [-- <email>]` | Simula quais contas sem CPF passariam a ser obrigadas a preencher os dados no próximo acesso. Com `--confirmar`, liga `dados_obrigatorios`, audita e avisa o dono. Ignora contas com CPF, já marcadas e encerradas. Rodar com o administrador, depois da migração 015 |
+| `npm run gerar-cpf [-- <quantidade>]` | Imprime CPFs fictícios válidos (máx. 50) para testar o cadastro. Não grava nada |
+| `npm run mfa:exigir [-- <email>]` | Simula quais contas passariam a exigir MFA (as que ainda não exigem nem têm MFA ativo). Com `--confirmar`, liga `mfa_obrigatorio`, grava auditoria `conta_mfa_obrigatorio_por_admin` e avisa o dono em Notificações. Sem e-mail, vale para todas. Ignora contas removidas. Rodar com o administrador |
+| `npm run dispositivos:liberar -- <email> \| --mfa-pendente` | Simula a liberação dos dispositivos de uma conta (ou de todas que exigem MFA e ainda não o ativaram). Com `--confirmar`, revoga os dispositivos ativos, encerra as sessões deles e grava a auditoria `dispositivos_liberados_por_admin`. Não mexe em senha, MFA nem saldo. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |
 
 `conta:remover` recusa contas do seed (sem aceite de termos) e contas com movimentação. O cliente é **anonimizado**, não apagado, porque a auditoria é append-only e continua apontando para ele. Detalhes em `docs/planejamento/cadastro.md`.
 
-**Liberar os dispositivos de um cliente (manual, ainda sem comando próprio).** Usado quando a conta bateu o limite de 3 dispositivos e a pessoa não tem mais nenhum navegador conhecido. Rodar em `/home/site/wwwroot`, trocando o e-mail pelo da conta (o mesmo que se digita no login):
+**Liberar os dispositivos de um cliente.** Usado quando a conta bateu o limite de 3 dispositivos e a pessoa não tem mais nenhum navegador conhecido (conta sem MFA não tem saída pela tela de login). Em `/home/site/wwwroot`, com o administrador passado na hora (seção 6.5 de `docs/infra/key-vault.md`):
 
 ```
-node -e 'const {Pool}=require("pg");const p=new Pool({connectionString:process.env.DATABASE_URL});p.query("UPDATE dispositivos SET revogado_em=now() WHERE revogado_em IS NULL AND cliente_id=(SELECT id FROM clientes WHERE email=$1)",[process.argv[1]]).then(r=>{console.log("revogados:",r.rowCount);return p.end()})' email@exemplo
+DATABASE_ADMIN_URL="$ADM" npm run dispositivos:liberar -- email@exemplo
+DATABASE_ADMIN_URL="$ADM" npm run dispositivos:liberar -- email@exemplo --confirmar
 ```
+
+Para todas as contas que passaram a exigir MFA e ainda não o ativaram (depois do `mfa:exigir`), troque o e-mail por `--mfa-pendente`. Sem `--confirmar` só lista.
 
 Imprime quantos dispositivos foram revogados. Com `revogados: 0` o e-mail não bate com nenhuma conta, e nada foi alterado. O aviso longo de SSL que aparece antes do resultado é o WB-22. Este comando só deve ser usado por quem opera a infra, porque tira o limite de quem o roda. Um `npm run dispositivos:liberar` com simulação por padrão está previsto em `docs/planejamento/melhorias-futuras.md`.
 
@@ -609,7 +717,6 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 - **Credenciais fracas no seed** (WB-01).
 - **Link de mídia é um bearer na URL** por 15 minutos (WB-13).
 - **Gatilho de append-only da auditoria fora do repositório** (WB-17).
-- **TLS do Postgres** com `rejectUnauthorized: false` no `Pool`, e o aviso do `pg` sobre `sslmode=require` (WB-22).
 - **CPF, QR, aplicação, cofrinho** previstos no roadmap e ainda sem rotas.
 - **Pedidos de cadastro vencidos** sem rotina de purga.
 - **Reconciliação do livro-razão** só nos testes, ainda não periódica.
@@ -618,6 +725,9 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 
 | Código | HTTP | Significado |
 | --- | --- | --- |
+| `RECUPERACAO_INDISPONIVEL` | 503 | Esqueci minha senha sem provedor de e-mail |
+| `MFA_NECESSARIO` | 400 | Redefinir senha de conta com MFA exige o código do autenticador |
+| `SENHA_IGUAL` | 400 | A nova senha é igual à atual |
 | `SEM_SESSAO` | 401 | Sem cookie de acesso |
 | `TOKEN_EXPIRADO` | 401 | Acesso vencido; o front renova |
 | `SESSAO_INVALIDA` | 401 | Token de acesso inválido |

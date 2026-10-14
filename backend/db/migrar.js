@@ -8,16 +8,40 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Client } = require('pg');
+const { configurarSsl } = require('../src/dbSsl');
 
 const DIR = path.join(__dirname, 'migrations');
 
 function configCliente() {
   const url = process.env.DATABASE_ADMIN_URL || process.env.DATABASE_URL;
   if (!url) throw new Error('Defina DATABASE_ADMIN_URL (ou DATABASE_URL).');
-  return {
-    connectionString: url,
-    ssl: url.includes('sslmode=require') ? { rejectUnauthorized: false } : false,
-  };
+  // Nunca mostra a URL (tem a senha). Colar varias linhas de uma vez no console
+  // faz o `read` consumir a linha errada e a URL vira lixo.
+  if (!/^postgres(ql)?:\/\//i.test(url)) {
+    throw new Error('A URL do banco nao parece uma conexao Postgres (esperado postgresql://usuario:senha@host/banco). '
+      + 'Confira DATABASE_ADMIN_URL. Se colou varias linhas de uma vez, cole uma por vez.');
+  }
+  return configurarSsl(url);
+}
+
+// Traduz os erros comuns de conexao e de permissao em uma frase que diz o que
+// fazer. Nunca inclui a URL nem a senha.
+function explicarErro(err) {
+  const msg = String((err && err.message) || err);
+  if ((err && err.code === '42501') || /permission denied/i.test(msg)) {
+    return 'Sem permissao para alterar o banco: esta conexao nao e de administrador (o app usa o tuxcoin_app, sem DDL). '
+      + 'Passe o administrador na hora: DATABASE_ADMIN_URL="$ADM" npm run migrar (docs/infra/key-vault.md, secao 6.5).';
+  }
+  if (err && err.code === 'ENOTFOUND') return 'Host do banco nao encontrado (DNS). Confira o endereco na URL.';
+  if (err && (err.code === 'ECONNREFUSED' || err.code === 'ETIMEDOUT')) {
+    return 'Nao foi possivel conectar ao banco. Confira o endereco, a porta e as regras de rede (firewall do Postgres).';
+  }
+  if (err && err.code === '28P01') return 'O banco recusou o usuario ou a senha da URL.';
+  if (err && err.code === '3D000') return 'O banco informado na URL nao existe.';
+  if (/self.signed|certificate|CERT_|unable to verify/i.test(msg)) {
+    return 'O certificado TLS do banco foi recusado. Confira a URL (sslmode) ou DB_SSL_CA_FILE (WB-22).';
+  }
+  return msg;
 }
 
 async function migrar(cliente) {
@@ -64,19 +88,26 @@ async function migrar(cliente) {
   }
 }
 
-module.exports = { migrar, configCliente };
+module.exports = { migrar, configCliente, explicarErro };
 
 if (require.main === module) {
   (async () => {
-    const cliente = new Client(configCliente());
-    await cliente.connect();
+    let cliente;
+    try {
+      cliente = new Client(configCliente());
+      await cliente.connect();
+    } catch (err) {
+      console.error(explicarErro(err));
+      process.exitCode = 1;
+      return;
+    }
     try {
       const aplicadas = await migrar(cliente);
       console.log(aplicadas.length
         ? `Migracoes aplicadas: ${aplicadas.join(', ')}`
         : 'Nada a aplicar: banco ja esta atualizado.');
     } catch (err) {
-      console.error(err.message);
+      console.error(explicarErro(err));
       process.exitCode = 1;
     } finally {
       await cliente.end();

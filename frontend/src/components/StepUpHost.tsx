@@ -10,6 +10,8 @@ const TEXTO_DA_ACAO: Record<string, string> = {
   trocar_senha: "trocar a senha",
   revogar_dispositivo: "encerrar este dispositivo",
   encerrar_outras: "encerrar as outras sessões",
+  trocar_email: "trocar o e-mail da conta",
+  encerrar_conta: "encerrar a conta",
 };
 
 interface Pedido {

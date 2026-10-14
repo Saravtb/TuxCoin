@@ -186,6 +186,12 @@ trocar a senha dele. Antes, o app conectava com o administrador do Postgres,
 que cria e apaga tabelas. Agora usa o `tuxcoin_app`, sem DDL, e a credencial do
 administrador saiu das App Settings.
 
+Se rodar `npm run migrar` sem passar o administrador, o script avisa com
+clareza ("esta conexão não é de administrador") em vez de só mostrar
+`permission denied`. Também avisa quando a URL colada não é uma conexão Postgres
+(sinal de que várias linhas foram coladas de uma vez: cole uma por vez). Esses
+avisos nunca imprimem a URL nem a senha.
+
 Pré-requisito: o deploy com o `papeis.js` atual precisa estar no ar (o console
 SSH roda o código que está lá). Todos os comandos rodam no console SSH do app.
 Ele abre em `/home`, então sempre começar com `cd /home/site/wwwroot`. Senhas e
@@ -286,6 +292,17 @@ O app não usa essa senha desde a seção 6.5, então trocá-la não derruba nad
 
 Feito em 12/10/2026.
 
+### 6.8 Criar a chave do CPF (`dados-cpf-chave-v1`)
+
+Mesmo procedimento da 6.7, com outro valor (**nunca reutilizar a chave do MFA**).
+
+1. No console SSH do `tuxcoin-app`: `node -e 'console.log(require("crypto").randomBytes(32).toString("base64"))'`. Copiar a linha inteira, inclusive o `=` final.
+2. Key Vault > Segredos > Gerar/Importar, nome `dados-cpf-chave-v1`, colar o valor. Fechar a aba do SSH. Sem print dessa tela.
+3. App Service > Variáveis de ambiente > `DADOS_CPF_CHAVE_V1` = `@Microsoft.KeyVault(VaultName=kv-tuxcoin-sv01;SecretName=dados-cpf-chave-v1)`. Aplicar (reinicia).
+4. Em um console SSH **novo**: `node -e 'console.log(Buffer.from(process.env.DADOS_CPF_CHAVE_V1,"base64").length)'` deve dar `32`.
+
+**A v1 nunca sai do cofre:** o hash que garante um CPF por conta deriva dela. Rotação da cifra: criar `dados-cpf-chave-v2`, adicionar `DADOS_CPF_CHAVE_V2` (e `DADOS_CPF_CHAVE_ATUAL=2` se quiser); CPFs novos usam a v2 e os antigos continuam abrindo com a v1. **Perder a chave** = não conseguir mais ler os CPFs (o cadastro e o login continuam funcionando; o CPF só seria lido por tela futura).
+
 ### 6.7 Criar a chave do MFA (`dados-mfa-chave-v1`)
 
 Sem esta chave, o app sobe, mas o segundo fator fica indisponível: quem já o tem ativo não consegue entrar (falha fechado, `503 MFA_INDISPONIVEL`) e ninguém consegue ativá-lo.
@@ -358,6 +375,6 @@ e senha do administrador trocada.
 1. Identidade gerenciada no Storage e remoção da chave de conta (WB-18).
 2. Ligar logs de diagnóstico do cofre e um alerta de leitura anormal.
 3. Definir validade e rotina de rotação dos segredos.
-4. Criar a chave de cifra do CPF quando o cadastro completo for implementado. Criar a `dados-mfa-chave-v1` (seção 6.7) junto com o PR do TOTP.
+4. Criar a chave de cifra do CPF (`dados-cpf-chave-v1`, seção 6.8) **antes** de subir o cadastro com dados pessoais; sem ela o cadastro fica fechado. A `dados-mfa-chave-v1` (seção 6.7) já existe.
 5. Exigir MFA nas contas com papel de dados.
 6. Reavaliar o ponto de extremidade privado.

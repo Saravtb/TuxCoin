@@ -18,4 +18,13 @@ function faixaDoLogin(motivos = [], pontos = 0, cfg = CFG) {
   return 'normal';
 }
 
-module.exports = { faixaDoLogin, FAIXAS: ['normal', 'suspeito', 'alto', 'muito_alto'] };
+const FAIXAS = ['normal', 'suspeito', 'alto', 'muito_alto'];
+
+// A faixa dada e igual ou mais grave que a minima? Faixa desconhecida nao atinge.
+function atinge(faixa, minima) {
+  const a = FAIXAS.indexOf(faixa);
+  const m = FAIXAS.indexOf(minima);
+  return a >= 0 && m >= 0 && a >= m;
+}
+
+module.exports = { faixaDoLogin, atinge, FAIXAS };

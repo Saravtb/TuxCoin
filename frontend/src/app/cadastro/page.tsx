@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { api, type RespostaCodigo } from "@/lib/api";
+import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -15,12 +16,13 @@ const BOTAO =
 
 export default function CadastroPage() {
   const router = useRouter();
-  const [passo, setPasso] = useState<1 | 2 | 3>(1);
+  const [passo, setPasso] = useState<1 | 2 | 3 | 4>(1);
   const [email, setEmail] = useState("");
   const [termos, setTermos] = useState(false);
   const [codigo, setCodigo] = useState("");
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
+  const [confirmaSenha, setConfirmaSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [resposta, setResposta] = useState<RespostaCodigo | null>(null);
   const [erro, setErro] = useState("");
@@ -29,7 +31,7 @@ export default function CadastroPage() {
 
   // Depois de criar a conta, volta para o login.
   useEffect(() => {
-    if (passo !== 3) return;
+    if (passo !== 4) return;
     const t = setTimeout(() => router.push("/"), 2500);
     return () => clearTimeout(t);
   }, [passo, router]);
@@ -60,11 +62,11 @@ export default function CadastroPage() {
       setAviso("Pedimos um novo código. Se o anterior ainda não venceu, ele continua valendo.");
     });
 
-  const concluir = () =>
-    executar(async () => {
-      await api.cadastroConcluir({ email, codigo, nome, senha, aceiteTermos: termos });
-      setPasso(3);
-    });
+  const seguir = () => {
+    if (senha !== confirmaSenha) { setErro("As senhas não são iguais."); return; }
+    setErro("");
+    setPasso(3);
+  };
 
   return (
     <div className={`${raleway.className} min-h-screen bg-[#0c0c0f] text-white flex items-center justify-center px-6 py-16`}>
@@ -136,7 +138,6 @@ export default function CadastroPage() {
               <input
                 id="senha" type={mostrarSenha ? "text" : "password"} autoComplete="new-password" placeholder="Mínimo de 12 caracteres"
                 value={senha} onChange={(e) => setSenha(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && concluir()}
                 className={`${CAMPO} pr-12`}
               />
               <button type="button" onClick={() => setMostrarSenha(!mostrarSenha)}
@@ -145,12 +146,28 @@ export default function CadastroPage() {
                 {mostrarSenha ? <Eye size={18} /> : <EyeOff size={18} />}
               </button>
             </div>
-            <p className="text-xs text-[#9a9aa2] mb-7">
+            <p className="text-xs text-[#9a9aa2] mb-4">
               Use 12 caracteres ou mais, sem o seu nome e sem senhas comuns. Uma frase longa funciona bem.
             </p>
 
-            <button onClick={concluir} disabled={loading || codigo.length !== 6 || !nome.trim() || !senha} className={BOTAO}>
-              {loading ? "Criando..." : <>Criar conta <ArrowRight size={18} /></>}
+            <label htmlFor="senha2" className="block text-sm mb-2">Repita a senha</label>
+            <div className="relative mb-2">
+              <Lock size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#e4e4e8] pointer-events-none" />
+              <input
+                id="senha2" type={mostrarSenha ? "text" : "password"} autoComplete="new-password" placeholder="Repita a senha"
+                value={confirmaSenha} onChange={(e) => setConfirmaSenha(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && senha && senha === confirmaSenha && codigo.length === 6 && nome.trim() && seguir()}
+                aria-invalid={confirmaSenha.length > 0 && confirmaSenha !== senha}
+                className={CAMPO}
+              />
+            </div>
+            {confirmaSenha.length > 0 && confirmaSenha !== senha && (
+              <p role="alert" className="text-xs text-[#ff8a8a] mb-2">As senhas não são iguais.</p>
+            )}
+            <div className="mb-5" />
+
+            <button onClick={seguir} disabled={loading || codigo.length !== 6 || !nome.trim() || !senha || senha !== confirmaSenha} className={BOTAO}>
+              Continuar <ArrowRight size={18} />
             </button>
             <button onClick={reenviar} disabled={loading} className="w-full mt-4 text-sm text-[#e3a943] hover:underline disabled:opacity-60">
               Não recebi o código
@@ -159,6 +176,22 @@ export default function CadastroPage() {
         )}
 
         {passo === 3 && (
+          <>
+            <DadosPessoaisForm
+              carregando={loading}
+              rotuloBotao="Criar conta"
+              onVoltar={() => setPasso(2)}
+              onEnviar={(dados) =>
+                executar(async () => {
+                  await api.cadastroConcluir({ email, codigo, nome, senha, aceiteTermos: termos, ...dados });
+                  setPasso(4);
+                })
+              }
+            />
+          </>
+        )}
+
+        {passo === 4 && (
           <div role="status" className="rounded-lg border border-[#2c2c33] bg-[#131317] p-6">
             <p className="font-bold text-[#e3a943] mb-2">Conta criada</p>
             <p className="text-[#d8d8dc] text-sm">
@@ -170,7 +203,7 @@ export default function CadastroPage() {
         {erro && <p role="alert" className="text-red-400 text-sm mt-4">{erro}</p>}
         {aviso && <p className="text-[#b9b9c0] text-sm mt-4">{aviso}</p>}
 
-        {passo !== 3 && (
+        {passo !== 4 && (
           <p className="text-sm text-[#b9b9c0] mt-8">
             Já tem conta? <Link href="/" className="text-[#e3a943] font-semibold hover:underline">Entrar</Link>
           </p>

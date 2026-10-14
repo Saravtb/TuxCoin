@@ -101,8 +101,14 @@ Andamento:
 - Fase 1, sinais de comportamento: implementado (`preenchimento_instantaneo`, 5 pontos; sinal muito fraco, só em observação).
 - Fase 1, relatório por faixa: implementado (`npm run risco:relatorio` mostra normal, suspeito, alto e muito_alto).
 - Fase 1, correção do IP com porta (PR #51): `geo_pais` e os sinais de falhas por IP passaram a funcionar em produção.
-- Fase 1, calibração: pendente a decisão sobre a contagem dupla das falhas (ver `motor-risco.md`). Depois dela, a fase 1 está completa.
-- Fase 2: a fazer.
+- Fase 1, calibração: feita em 14/10/2026 (o sinal por IP conta só falhas contra outras contas; ver `motor-risco.md`). **A fase 1 está completa.**
+- Fase 2, item 1 (sem código de recuperação em login de risco): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao` (hoje desligado). **Decisão (Sara):** recusa a partir da faixa **alto**, não de suspeito, porque quem perdeu o celular costuma entrar de aparelho novo (suspeito) e hoje não há outro caminho de recuperação de conta. O desenho original dizia "a partir de suspeito"; fica registrado o desvio. Ajustável em `RECUPERACAO_RECUSADA_A_PARTIR` (`src/risco/config.js`).
+- Fase 2, item 2 (notificação e atraso): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. Depois de senha e segundo fator conferidos, login de faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) avisa o dono (notificação `atividade_incomum`, no máximo uma por hora) e atrasa a resposta (`ATRASO_LOGIN_MS`: 2 s em alto, 5 s em muito_alto). Não nega nada. A auditoria do `login` ganha `rigor: <faixa>`.
+- Calibração (14/10/2026): no login, `negar` só vale com sinal de ataque (`LOGIN_NEGAR_COM`); aparelho novo + rede nova vira step-up, com aviso e atraso em imposição. Detalhes em `motor-risco.md`.
+- Fase 2, item 4 (sessão restrita): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. Login de faixa alto ou muito_alto numa conta **sem MFA ativo** marca a conta como `mfa_obrigatorio` (`exigirPorRisco`, `src/mfa/obrigatorio.js`): a sessão passa a alcançar só as rotas do MFA e o logout até ativar o segundo fator. Auditoria `conta_mfa_obrigatorio_por_risco` e notificação ao dono. Só aperta: quem já tem MFA ou já exige não muda. A marca fica até a pessoa ativar o MFA (não volta sozinha).
+- Fase 2, item 3 (prova de trabalho anti-robô): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. **Desvio do desenho:** a prova não depende da faixa de risco da conta (que só existe depois da senha, tarde demais para barrar força bruta); depende do abuso do **IP** (3 ou mais senhas erradas em 15 min, ou credential stuffing) e vem antes de conferir a senha. Detalhes em `aplicacao.md`.
+
+**Fase 2 completa** (recuperação por faixa, aviso e atraso, prova de trabalho, sessão restrita). Falta ligar a imposição no login, depois de calibrar com mais dados.
 
 Ainda em aberto:
 

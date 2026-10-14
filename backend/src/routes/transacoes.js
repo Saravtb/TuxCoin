@@ -1,4 +1,5 @@
 const express = require('express');
+const pixChave = require('../pixChave');
 const { pool } = require('../db');
 const { exigirAutenticacao, assinarTokenMidia } = require('../auth');
 const { registrarAuditoria } = require('../auditoria');
@@ -9,11 +10,16 @@ const { moverSaldo, ErroMover } = require('../ledger');
 const { contextoDaRequisicao } = require('../risco/contexto');
 const mfaServico = require('../mfa/servico');
 const stepupServico = require('../mfa/stepup');
+const { notificacoes } = require('../contratos');
 
 const router = express.Router();
 
 const LIMITE_PADRAO = 20;
 const LIMITE_MAXIMO = 100;
+
+function formatarReais(centavos) {
+  return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 // "transferencias" = enviadas + recebidas (o extrato do front nao mostra
 // deposito). Lista branca: o valor da query nunca vai direto pro SQL.
@@ -182,9 +188,11 @@ const HTTP_POR_CODIGO = {
 // Gera o comprovante em PDF de forma sincrona, ja no retorno desta chamada.
 router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req, res) => {
   const { valorCentavos, descricao } = req.body || {};
-  const emailDestino = typeof (req.body || {}).emailDestino === 'string' ? req.body.emailDestino.trim().toLowerCase() : (req.body || {}).emailDestino;
-  if (typeof emailDestino !== 'string' || !emailDestino || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
-    return res.status(400).json({ erro: 'Informe emailDestino e valorCentavos (inteiro > 0).' });
+  // O destinatario se acha SO por chave Pix (tipoChave + chave), nunca por e-mail solto.
+  const { tipoChave, chave: chaveBruta } = req.body || {};
+  const chavePix = pixChave.TIPOS.includes(tipoChave) ? pixChave.normalizar(tipoChave, chaveBruta) : null;
+  if (!chavePix || !Number.isSafeInteger(valorCentavos) || valorCentavos <= 0) {
+    return res.status(400).json({ erro: 'Informe tipoChave, chave e valorCentavos (inteiro > 0).' });
   }
   const desc = limparDescricao(descricao);
   if (!desc.ok) return res.status(400).json({ erro: 'Descricao invalida (texto de ate 140 caracteres).' });
@@ -196,18 +204,26 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
   let contaOrigem;
   let contaDestino;
   try {
-    const clientes = await pool.query(
-      `SELECT c.*, k.id AS conta_id FROM clientes c
-         JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
-        WHERE c.id = $1 OR c.email = $2`, [req.cliente.id, emailDestino]);
-    origem = clientes.rows.find((c) => c.id === req.cliente.id);
-    destino = clientes.rows.find((c) => c.email === emailDestino);
+    const hashChave = pixChave.hashar(tipoChave, chavePix);
+    const [o, d] = await Promise.all([
+      pool.query(
+        `SELECT c.*, k.id AS conta_id FROM clientes c
+           JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente' WHERE c.id = $1`, [req.cliente.id]),
+      pool.query(
+        `SELECT c.*, k.id AS conta_id FROM chaves_pix p
+           JOIN clientes c ON c.id = p.cliente_id
+           JOIN contas k ON k.cliente_id = c.id AND k.tipo = 'corrente'
+          WHERE p.valor_hash = $1`, [hashChave]),
+    ]);
+    origem = o.rows[0];
+    destino = d.rows[0];
   } catch (err) {
     console.error(err);
     return res.status(500).json({ erro: 'Erro ao processar transferencia.' });
   }
   if (!origem) return res.status(404).json({ erro: 'Cliente de origem sem conta.' });
-  if (!destino) return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
+  // Conta encerrada (anonimizada) nao recebe: responde como se nao existisse.
+  if (!destino || destino.senha_hash === '!removida') return res.status(404).json({ erro: 'Cliente de destino nao encontrado.' });
   if (destino.id === origem.id) {
     return res.status(400).json({ erro: 'Nao e possivel transferir para si mesmo.' });
   }
@@ -329,6 +345,20 @@ router.post('/transferir', exigirAutenticacao, limitarTransferencias, async (req
     acao: 'transferencia',
     detalhes: { transacaoId: transacaoOrigem.id, operacaoId: resultado.operacaoId, destinoId: destino.id, valorCentavos },
     ip: req.ip,
+  });
+
+  // Avisa as duas pontas na central de notificacoes. enviar() nunca derruba a
+  // requisicao: se falhar, a transferencia ja esta valida.
+  const valorTexto = formatarReais(valorCentavos);
+  await notificacoes.enviar(origem.id, {
+    tipo: 'transferencia_enviada',
+    titulo: `Transferência enviada: ${valorTexto}`,
+    corpo: `Você enviou ${valorTexto} para ${destino.nome}.`,
+  });
+  await notificacoes.enviar(destino.id, {
+    tipo: 'transferencia_recebida',
+    titulo: `Transferência recebida: ${valorTexto}`,
+    corpo: `Você recebeu ${valorTexto} de ${origem.nome}.`,
   });
 
   res.status(201).json({
