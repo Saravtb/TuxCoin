@@ -62,6 +62,7 @@ tipos que não movem dinheiro do cliente não são avaliados.
 | `sessao_navegador_mudou` | o navegador da requisição difere do da sessão | 40 |
 | `sessao_ip_mudou` | a faixa de IP da requisição difere da da sessão | 20 |
 | `pais_novo` | país da localização diferente de todos os países dos logins avaliados nos últimos 90 dias (precisa de ao menos um login com país; ignora os que seriam negados) | 20 |
+| `preenchimento_instantaneo` | menos de 1,5 s entre o primeiro foco no formulário e o envio da senha (header `X-Comportamento`) | 5 |
 | `fingerprint_diferente` | login com a impressão do navegador diferente da gravada no dispositivo | 15 |
 | `fingerprint_ausente` | login sem impressão num dispositivo que já tinha uma gravada | 10 |
 
@@ -73,6 +74,19 @@ dispositivo, rede, navegador e horário novos não pontuam.
 
 O peso de `sessao_ip_mudou` (20) é menor que o do roadmap (40) porque a
 faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
+
+## Faixas de rigor do login
+
+`src/risco/faixas.js` agrupa cada login em uma faixa. Hoje só alimenta o relatório (`npm run risco:relatorio`); a fase 2 vai usá-la para decidir o rigor.
+
+| Faixa | Regra |
+|---|---|
+| normal | nenhum sinal |
+| suspeito | algum sinal comum (dispositivo, rede, navegador, horário, país, fingerprint, comportamento) |
+| alto | `falhas_recentes`, `sucesso_apos_falhas_ip`, `viagem_impossivel` ou 60 pontos ou mais (por exemplo, aparelho novo em rede nova) |
+| muito_alto | `credential_stuffing` ou regra dura |
+
+Calibração pendente: `falhas_recentes` e `sucesso_apos_falhas_ip` contam as mesmas senhas erradas duas vezes (por conta e por IP). Quem erra a senha três vezes em casa soma 55 pontos, e num aparelho novo chega a 95. Antes de ligar a imposição no login, decidir se o sinal por IP deve contar só falhas contra outras contas.
 
 ## O que ainda não existe
 

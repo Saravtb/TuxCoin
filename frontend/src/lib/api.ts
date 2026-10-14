@@ -1,4 +1,5 @@
 import { cabecalhoFingerprint } from "./fingerprint";
+import { cabecalhoComportamento, medirEnvio } from "./comportamento";
 const API = "/api";
 
 // A sessao vive em cookies HttpOnly (o JavaScript da pagina nao enxerga o
@@ -239,9 +240,10 @@ export const api = {
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 
   login: async (email: string, senha: string): Promise<ResultadoLogin> => {
+    medirEnvio();
     const r = await request<ResultadoLogin | LoginConcluido>("/auth/login", {
       method: "POST",
-      headers: await cabecalhoFingerprint(),
+      headers: { ...(await cabecalhoFingerprint()), ...cabecalhoComportamento() },
       body: JSON.stringify({ email, senha }),
     });
     if ("mfaNecessario" in r) return r;
@@ -254,7 +256,7 @@ export const api = {
   loginMfa: async (desafio: string, fator: FatorMfa): Promise<LoginConcluido> => {
     const r = await request<LoginConcluido>("/auth/login/mfa", {
       method: "POST",
-      headers: await cabecalhoFingerprint(),
+      headers: { ...(await cabecalhoFingerprint()), ...cabecalhoComportamento() },
       body: JSON.stringify({ desafio, ...fator }),
     });
     csrfToken = r.csrfToken;
@@ -265,7 +267,7 @@ export const api = {
   trocarDispositivo: async (troca: string, dispositivoId: string): Promise<LoginConcluido> => {
     const r = await request<LoginConcluido>("/auth/login/trocar-dispositivo", {
       method: "POST",
-      headers: await cabecalhoFingerprint(),
+      headers: { ...(await cabecalhoFingerprint()), ...cabecalhoComportamento() },
       body: JSON.stringify({ troca, dispositivoId }),
     });
     csrfToken = r.csrfToken;

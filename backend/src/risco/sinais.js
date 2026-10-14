@@ -112,6 +112,13 @@ async function sinalDePais(pool, ctx, cfg, geoArredondada) {
   return r.total > 0 && r.deste === 0 ? [sinal('pais_novo', cfg.PESOS.pais_novo, { pais: geoArredondada.pais })] : [];
 }
 
+// Sem o cabecalho (cliente antigo ou chamada direta) nao ha o que medir: nao pontua.
+function sinalDeComportamento(ctx, cfg) {
+  const c = ctx.comportamento;
+  if (!c || c.tempoMs >= cfg.PREENCHIMENTO_MIN_MS) return [];
+  return [sinal('preenchimento_instantaneo', cfg.PESOS.preenchimento_instantaneo, { tempoMs: c.tempoMs, teclas: c.teclas })];
+}
+
 async function coletarLogin(pool, ctx, cfg, geoArredondada) {
   const [falhas, hist, viagem, pais] = await Promise.all([
     sinaisDeFalhas(pool, ctx, cfg),
@@ -119,7 +126,7 @@ async function coletarLogin(pool, ctx, cfg, geoArredondada) {
     sinalDeViagem(pool, ctx, cfg, geoArredondada),
     sinalDePais(pool, ctx, cfg, geoArredondada),
   ]);
-  return { sinais: [...falhas, ...hist.sinais, ...viagem, ...pais], regras: [] };
+  return { sinais: [...falhas, ...hist.sinais, ...viagem, ...pais, ...sinalDeComportamento(ctx, cfg)], regras: [] };
 }
 
 async function coletarAcao(pool, ctx, cfg) {

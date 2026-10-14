@@ -416,3 +416,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `src/ip.js` normaliza `req.ip` no início da cadeia. Testes: unitário e um HTTP que falha sem a correção. 185 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Linhas antigas da auditoria continuam com porta e simplesmente deixam de casar.
 - **Conferir depois do deploy:** um login novo deve gravar `geo_pais = BR` em `eventos_risco`.
+
+### Sinais de comportamento e relatório por faixa (13/10/2026)
+
+- **Conferido em produção:** depois do PR #51, o login gravou `geo_pais = BR` e a auditoria passou a guardar o IP sem porta.
+- **Decisão (Sara):** não exigir aprovação de PR na `main`. Registrado na WB como risco aceito. A Laura mesclou o PR #50 (`auditoria:alertas`) direto; revisado depois, sem problemas.
+- **Feito:** `preenchimento_instantaneo` (5 pontos, header `X-Comportamento`, sinal muito fraco), faixas de rigor do login (`src/risco/faixas.js`) e tabela por faixa no `risco:relatorio`. 192 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável.
+- **Pendências:** calibração da contagem dupla das falhas (decisão), depois a fase 2 (rigor que só aperta).

@@ -98,7 +98,10 @@ Andamento:
 - Fase 1, base de IPs: implementada (PR #45) e carregada em produção em 13/10/2026.
 - Fase 1, fingerprint do navegador: implementado (sinal fraco, 15 e 10 pontos, em observação; aviso de privacidade na tela de login).
 - Fase 1, país novo: implementado (peso 20, em observação).
-- Fase 1, sinais de comportamento: a fazer.
+- Fase 1, sinais de comportamento: implementado (`preenchimento_instantaneo`, 5 pontos; sinal muito fraco, só em observação).
+- Fase 1, relatório por faixa: implementado (`npm run risco:relatorio` mostra normal, suspeito, alto e muito_alto).
+- Fase 1, correção do IP com porta (PR #51): `geo_pais` e os sinais de falhas por IP passaram a funcionar em produção.
+- Fase 1, calibração: pendente a decisão sobre a contagem dupla das falhas (ver `motor-risco.md`). Depois dela, a fase 1 está completa.
 - Fase 2: a fazer.
 
 Ainda em aberto:
