@@ -471,3 +471,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Decisão (Sara):** seguir a proposta: no login, negar só com sinal de ataque (falhas contra outras contas seguidas de acerto, viagem impossível, credential stuffing, regra dura). O resto vira step-up, com aviso e atraso quando a imposição estiver ligada.
 - **Feito:** `decisaoDoLogin` e `LOGIN_NEGAR_COM`. Transferências e pesos sem mudança. 202 testes.
 - **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Login segue em observação.
+
+### Fase 2, item 4: sessão restrita por risco (14/10/2026)
+
+- **Feito:** com o login em imposição, login de faixa alta em conta sem MFA ativo marca a conta como `mfa_obrigatorio` e reaproveita a barreira das contas novas (só rotas do MFA e logout até ativar). Auditoria e notificação. 203 testes.
+- **Atenção:** a marca é permanente até ativar o MFA. Conta de seed ou de teste sem MFA que cair em faixa alta fica restrita; para soltar, `UPDATE clientes SET mfa_obrigatorio = false WHERE email = '...'`.
+- **Para colocar no ar:** mesclar. Sem migração e sem variável (o app já tem UPDATE em `clientes`). Sem efeito enquanto o login estiver em observação.
+- **Fase 2 restante:** prova de trabalho anti-robô.

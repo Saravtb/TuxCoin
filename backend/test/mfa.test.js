@@ -360,6 +360,48 @@ test('rigor do login: faixa alta em imposicao avisa e atrasa; observacao nao', {
   }
 });
 
+test('conta sem MFA com login de faixa alta vira sessao restrita; limpo e observacao nao', { skip: pular }, async () => {
+  const antes = process.env.RISCO_MODO_LOGIN;
+  const cfg = require('../src/risco/config');
+  const atrasoAntes = cfg.ATRASO_LOGIN_MS;
+  const falhas = (id) => admin.query(
+    `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou','{}','127.0.0.1'), ($1,'login_falhou','{}','127.0.0.1')`, [id]);
+  const flag = async (id) => (await admin.query('SELECT mfa_obrigatorio FROM clientes WHERE id = $1', [id])).rows[0].mfa_obrigatorio;
+  try {
+    cfg.ATRASO_LOGIN_MS = { alto: 0, muito_alto: 0 };
+    process.env.RISCO_MODO_LOGIN = 'imposicao';
+
+    const c = await novoCliente();
+    await falhas(c.id);
+    const b = new Navegador();
+    const r = await entrarComSenha(b, c.email);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(await flag(c.id), true);
+    const barrado = await b.req('GET', '/api/clientes/me');
+    assert.equal(barrado.status, 403);
+    assert.equal(barrado.json.codigo, 'MFA_CONFIGURACAO_OBRIGATORIA');
+    const { rows: [aud] } = await admin.query(`SELECT count(*)::int AS n FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'conta_mfa_obrigatorio_por_risco'`, [c.id]);
+    assert.equal(aud.n, 1);
+
+    // Login limpo (nenhum sinal): nada muda.
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+    const l = await novoCliente();
+    const bl = new Navegador();
+    assert.equal((await entrarComSenha(bl, l.email)).status, 200);
+    assert.equal(await flag(l.id), false);
+
+    // Observacao: mesmo em faixa alta, nada muda.
+    process.env.RISCO_MODO_LOGIN = 'observacao';
+    const o = await novoCliente();
+    await falhas(o.id);
+    assert.equal((await entrarComSenha(new Navegador(), o.email)).status, 200);
+    assert.equal(await flag(o.id), false);
+  } finally {
+    cfg.ATRASO_LOGIN_MS = atrasoAntes;
+    if (antes === undefined) delete process.env.RISCO_MODO_LOGIN; else process.env.RISCO_MODO_LOGIN = antes;
+  }
+});
+
 test('codigo de recuperacao: uso unico, aceita maiusculas e sem hifen, avisa o dono', { skip: pular }, async () => {
   const c = await clienteComMfa();
   const cod = c.codigos[3];

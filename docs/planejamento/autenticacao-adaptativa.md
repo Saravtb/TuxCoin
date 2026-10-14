@@ -105,7 +105,8 @@ Andamento:
 - Fase 2, item 1 (sem código de recuperação em login de risco): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao` (hoje desligado). **Decisão (Sara):** recusa a partir da faixa **alto**, não de suspeito, porque quem perdeu o celular costuma entrar de aparelho novo (suspeito) e hoje não há outro caminho de recuperação de conta. O desenho original dizia "a partir de suspeito"; fica registrado o desvio. Ajustável em `RECUPERACAO_RECUSADA_A_PARTIR` (`src/risco/config.js`).
 - Fase 2, item 2 (notificação e atraso): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. Depois de senha e segundo fator conferidos, login de faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) avisa o dono (notificação `atividade_incomum`, no máximo uma por hora) e atrasa a resposta (`ATRASO_LOGIN_MS`: 2 s em alto, 5 s em muito_alto). Não nega nada. A auditoria do `login` ganha `rigor: <faixa>`.
 - Calibração (14/10/2026): no login, `negar` só vale com sinal de ataque (`LOGIN_NEGAR_COM`); aparelho novo + rede nova vira step-up, com aviso e atraso em imposição. Detalhes em `motor-risco.md`.
-- Fase 2, itens 3 e 4 (prova de trabalho anti-robô, sessão restrita para contas sem MFA): a fazer.
+- Fase 2, item 4 (sessão restrita): implementado em 14/10/2026, só vale com `RISCO_MODO_LOGIN=imposicao`. Login de faixa alto ou muito_alto numa conta **sem MFA ativo** marca a conta como `mfa_obrigatorio` (`exigirPorRisco`, `src/mfa/obrigatorio.js`): a sessão passa a alcançar só as rotas do MFA e o logout até ativar o segundo fator. Auditoria `conta_mfa_obrigatorio_por_risco` e notificação ao dono. Só aperta: quem já tem MFA ou já exige não muda. A marca fica até a pessoa ativar o MFA (não volta sozinha).
+- Fase 2, item 3 (prova de trabalho anti-robô): a fazer.
 
 Ainda em aberto:
 

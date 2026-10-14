@@ -18,6 +18,7 @@ const { faixaDoLogin, atinge } = require('../risco/faixas');
 const { aplicarRigorDoLogin } = require('../risco/rigorLogin');
 const CFG_RISCO = require('../risco/config');
 const cifraMfa = require('../mfa/cifra');
+const mfaObrigatorio = require('../mfa/obrigatorio');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -52,6 +53,24 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
   let rigor = null;
   if (risco.modoAtual('login') === 'imposicao') {
     rigor = await aplicarRigorDoLogin({ clienteId: cliente.id, motivos: avaliacao.motivos, pontos: avaliacao.pontos });
+    // Conta sem segundo fator entrando com risco alto: sessao restrita (so as
+    // rotas do MFA e o logout) ate ativar o MFA. Falha aqui nao derruba o login.
+    if (rigor.rigor && !fator) {
+      try {
+        if (await mfaObrigatorio.exigirPorRisco(cliente.id)) {
+          await registrarAuditoria({
+            clienteId: cliente.id, acao: 'conta_mfa_obrigatorio_por_risco', detalhes: { faixa: rigor.faixa }, ip: req.ip,
+          });
+          await notificacoes.enviar(cliente.id, {
+            tipo: 'mfa_obrigatorio_por_risco',
+            titulo: 'Ative a verificação em duas etapas',
+            corpo: 'Houve um acesso incomum na sua conta. Para continuar usando o app, ative a verificação em duas etapas.',
+          });
+        }
+      } catch (err) {
+        console.error('Falha ao exigir MFA por risco:', err.message);
+      }
+    }
   }
 
   let s;

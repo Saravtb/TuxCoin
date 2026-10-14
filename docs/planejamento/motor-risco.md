@@ -92,7 +92,7 @@ Calibração feita em 14/10/2026: `falhas_recentes` e `sucesso_apos_falhas_ip` c
 
 Com `RISCO_MODO_LOGIN=imposicao`, `POST /api/auth/login/mfa` com `recuperacao` faz antes uma **prévia** do risco (`avaliar(ctx, { simular: true })`: calcula sem gravar evento, auditar nem notificar). Se a faixa for **alto** ou **muito_alto** (`RECUPERACAO_RECUSADA_A_PARTIR`), recusa com `403 RECUPERACAO_INDISPONIVEL` antes de conferir, então o código de recuperação não é gasto. Erro na prévia também recusa (falha fechada). Em observação, nada muda.
 
-Também em imposição, ao concluir o login (`src/risco/rigorLogin.js`), faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) envia ao dono o aviso `atividade_incomum` (uma por `NOTIFICAR_A_CADA_MIN`, compartilhada com o aviso de negar) e atrasa a resposta em `ATRASO_LOGIN_MS` (alto 2 s, muito_alto 5 s). O texto do aviso não mostra pontuação nem sinais. Falha ao avisar não derruba o login.
+Também em imposição, ao concluir o login (`src/risco/rigorLogin.js`), faixa **alto** ou **muito_alto** (`RIGOR_LOGIN_A_PARTIR`) envia ao dono o aviso `atividade_incomum` (uma por `NOTIFICAR_A_CADA_MIN`, compartilhada com o aviso de negar) e atrasa a resposta em `ATRASO_LOGIN_MS` (alto 2 s, muito_alto 5 s). Em conta **sem MFA ativo**, o mesmo login também marca a conta como `mfa_obrigatorio` (sessão restrita até ativar o MFA). O texto do aviso não mostra pontuação nem sinais. Falha ao avisar não derruba o login.
 
 ### Negar no login só com sinal de ataque (calibração de 14/10/2026)
 
