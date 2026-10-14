@@ -29,6 +29,7 @@ const PRIVILEGIOS = [
   ['mfa_desafios', 'SELECT, INSERT, UPDATE, DELETE'],
   ['mfa_stepup', 'SELECT, INSERT, UPDATE, DELETE'],
   ['troca_dispositivo', 'SELECT, INSERT, UPDATE, DELETE'],
+  ['provas_usadas', 'SELECT, INSERT, DELETE'],
 ];
 
 // Permissoes por coluna. O link do comprovante so existe depois do commit da

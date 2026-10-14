@@ -19,6 +19,7 @@ const { aplicarRigorDoLogin } = require('../risco/rigorLogin');
 const CFG_RISCO = require('../risco/config');
 const cifraMfa = require('../mfa/cifra');
 const mfaObrigatorio = require('../mfa/obrigatorio');
+const { exigirProva } = require('../provaTrabalho');
 
 const router = express.Router();
 const { COOKIES, ErroSessao } = sessao;
@@ -124,7 +125,7 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
   return respostaSessao(res, cliente, s);
 }
 
-router.post('/login', limitarLogin, async (req, res) => {
+router.post('/login', exigirProva(), limitarLogin, async (req, res) => {
   const { email: emailBruto, senha } = req.body || {};
   const email = typeof emailBruto === 'string' ? normalizarEmail(emailBruto) : emailBruto;
   if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) {

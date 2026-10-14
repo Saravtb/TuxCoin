@@ -100,6 +100,8 @@ Os dados de 7 dias (53 logins) mostraram 5 "negar" no login. Quatro eram gente l
 
 Regra atual (`decisaoDoLogin` em `pontuacao.js`, lista `LOGIN_NEGAR_COM` em `config.js`): no **login**, a soma só nega se houver `sucesso_apos_falhas_ip`, `viagem_impossivel`, `credential_stuffing` ou regra dura; senão a decisão cai para `stepup` (que no login não é imposto). As pontuações e as faixas de rigor não mudam: aparelho novo + rede nova continua "alto" e, em imposição, gera aviso e atraso. Transferências não mudam. Lista vazia desliga o rebaixamento. A decisão sombra gravada em `eventos_risco` passa a refletir a regra, então os relatórios anteriores a esta data contam esses casos como "negar".
 
+Também em imposição, o login de um IP com abuso (3 ou mais falhas em 15 min, ou credential stuffing) exige antes uma prova de trabalho (`src/provaTrabalho.js`, `428 PROVA_NECESSARIA`). Não usa a pontuação da conta, só o histórico do IP.
+
 ## O que ainda não existe
 
 - **Fingerprint como identidade:** nunca. Hoje ele entra só como sinal fraco (`fingerprint_diferente`, `fingerprint_ausente`), calculado no navegador a partir de fuso, idioma, plataforma, núcleos, tela e densidade de pixels, sem canvas nem fontes. Vai no cabeçalho `X-Fingerprint` só nas chamadas de login e vira referência do dispositivo depois de um login completo. Dispositivo sem impressão gravada não é comparado.

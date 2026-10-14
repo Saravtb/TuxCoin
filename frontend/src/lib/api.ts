@@ -1,11 +1,17 @@
 import { cabecalhoFingerprint } from "./fingerprint";
 import { cabecalhoComportamento, medirEnvio } from "./comportamento";
+import { desafioValido, resolverProva } from "./provaTrabalho";
 const API = "/api";
 
 // A sessao vive em cookies HttpOnly (o JavaScript da pagina nao enxerga o
 // token). O unico segredo em memoria e o token anti-CSRF, que se perde ao
 // recarregar a pagina e e pedido de novo em /auth/sessao.
 let csrfToken: string | null = null;
+
+// Avisa a tela de login enquanto a prova de trabalho (anti-robo) esta sendo
+// resolvida, para mostrar uma mensagem em vez de um botao parado.
+let aoProvar: ((ativo: boolean) => void) | null = null;
+export function registrarAoProvar(fn: ((ativo: boolean) => void) | null) { aoProvar = fn; }
 
 // Versoes antigas guardavam o JWT em localStorage (WB-21). Se sobrou algum,
 // apaga: o token agora so existe em cookie HttpOnly.
@@ -81,7 +87,8 @@ async function request<T>(
   options: RequestInit & { corpoEhArquivo?: boolean } = {},
   jaRenovou = false,
   jaRecuperouCsrf = false,
-  jaPediuStepUp = false
+  jaPediuStepUp = false,
+  jaProvou = false
 ): Promise<T> {
   const { corpoEhArquivo, ...fetchOptions } = options;
   const metodo = (fetchOptions.method ?? "GET").toUpperCase();
@@ -94,7 +101,20 @@ async function request<T>(
       ...(fetchOptions.headers ?? {}),
     },
   });
-  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string; acao?: string };
+  const data = (await res.json().catch(() => ({}))) as { erro?: string; codigo?: string; acao?: string; desafio?: unknown };
+
+  // Anti-robo: o servidor pede uma prova de trabalho antes de conferir a senha.
+  // Resolve e repete a mesma chamada com X-Prova. Uma vez so.
+  if (res.status === 428 && data.codigo === "PROVA_NECESSARIA" && desafioValido(data.desafio) && !jaProvou) {
+    aoProvar?.(true);
+    let prova: string;
+    try { prova = await resolverProva(data.desafio); } finally { aoProvar?.(false); }
+    return request<T>(
+      path,
+      { ...options, headers: { ...(options.headers ?? {}), "X-Prova": prova } },
+      jaRenovou, jaRecuperouCsrf, jaPediuStepUp, true
+    );
+  }
 
   if (res.status === 401 && data.codigo === "TOKEN_EXPIRADO" && !jaRenovou) {
     const r = await renovar();
