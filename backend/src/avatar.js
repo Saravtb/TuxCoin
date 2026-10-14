@@ -26,6 +26,8 @@ function carregarFileType() {
 
 const TAMANHO_MAXIMO_BYTES = 3 * 1024 * 1024; // 3 MB
 const FORMATOS_PERMITIDOS = new Set(['jpg', 'png', 'webp']);
+const TAMANHO_AVATAR = 512; // px, imagem principal
+const TAMANHO_MINIATURA = 96; // px, icone pequeno (cabecalho, listas)
 
 // multer.memoryStorage: o arquivo fica em memoria (buffer), nunca e escrito
 // em disco com o nome original do cliente - so decidimos o nome final
@@ -45,10 +47,19 @@ const limitarUploadsAvatar = rateLimit({
   message: { erro: 'Muitas tentativas de upload. Tente novamente mais tarde.' },
 });
 
+// Nome da miniatura de um avatar: <uuid>-thumb.webp. Fica aqui para a rota
+// e a validacao usarem exatamente a mesma regra de nome.
+function nomeMiniatura(nomeArquivo) {
+  return nomeArquivo.replace(/\.webp$/i, '-thumb.webp');
+}
+
 // Valida o CONTEUDO real do arquivo (magic bytes), ignorando qualquer
 // extensao ou Content-Type que o navegador/cliente tenha enviado, e
 // reencoda a imagem para remover metadados e neutralizar arquivos
 // "polyglot" (que seriam validos em mais de um formato ao mesmo tempo).
+//
+// Devolve a imagem principal e tambem a miniatura. Os campos antigos
+// (buffer, nomeArquivo, contentType) continuam iguais.
 async function validarEReencodarImagem(buffer) {
   const fileTypeFromBuffer = await carregarFileType();
   const tipoDetectado = await fileTypeFromBuffer(buffer);
@@ -60,15 +71,29 @@ async function validarEReencodarImagem(buffer) {
 
   // Reencodar via sharp descarta qualquer coisa que nao seja pixel de
   // imagem (metadados EXIF, payload escondido, script embutido etc.) e
-  // redimensiona para um tamanho maximo razoavel de avatar.
-  const bufferLimpo = await sharp(buffer)
-    .rotate() // aplica a orientacao EXIF antes de descarta-la
-    .resize(512, 512, { fit: 'cover' })
-    .webp({ quality: 85 })
-    .toBuffer();
+  // redimensiona para um tamanho maximo razoavel de avatar. A miniatura
+  // sai da mesma imagem original enviada, pelo mesmo processo de limpeza.
+  const [bufferLimpo, bufferMiniatura] = await Promise.all([
+    sharp(buffer)
+      .rotate() // aplica a orientacao EXIF antes de descarta-la
+      .resize(TAMANHO_AVATAR, TAMANHO_AVATAR, { fit: 'cover' })
+      .webp({ quality: 85 })
+      .toBuffer(),
+    sharp(buffer)
+      .rotate()
+      .resize(TAMANHO_MINIATURA, TAMANHO_MINIATURA, { fit: 'cover' })
+      .webp({ quality: 80 })
+      .toBuffer(),
+  ]);
 
   const nomeArquivo = `${uuidv4()}.webp`;
-  return { buffer: bufferLimpo, nomeArquivo, contentType: 'image/webp' };
+  return {
+    buffer: bufferLimpo,
+    nomeArquivo,
+    contentType: 'image/webp',
+    bufferMiniatura,
+    nomeMiniatura: nomeMiniatura(nomeArquivo),
+  };
 }
 
-module.exports = { upload, limitarUploadsAvatar, validarEReencodarImagem };
+module.exports = { upload, limitarUploadsAvatar, validarEReencodarImagem, nomeMiniatura };
