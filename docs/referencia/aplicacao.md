@@ -541,6 +541,8 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
 | `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
 
+Nas três chamadas de login (`/auth/login`, `/auth/login/mfa`, `/auth/login/trocar-dispositivo`) o cliente manda também `X-Fingerprint`, um SHA-256 de atributos do navegador (`frontend/src/lib/fingerprint.ts`). O servidor só aceita 64 caracteres hexadecimais minúsculos (`backend/src/fingerprint.js`), usa como sinal fraco do motor de risco e grava em `dispositivos.fingerprint_hash`. Nunca identifica ninguém.
+
 O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: manda `X-CSRF-Token` em métodos que alteram dados, renova a sessão uma vez ao receber `TOKEN_EXPIRADO` e recupera o token CSRF uma vez ao receber `403 CSRF`. Se a renovação falhar, chama a função registrada pelo layout, que leva ao login.
 
 ## 10. Operação

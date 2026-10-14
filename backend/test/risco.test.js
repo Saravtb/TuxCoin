@@ -97,6 +97,61 @@ test('dispositivo novo em rede nova: sombra nega, mas a observacao nao bloqueia 
   assert.deepEqual(ev.motivos.map((m) => m.sinal).sort(), ['dispositivo_novo', 'ip_faixa_nova']);
 });
 
+const FP1 = 'a'.repeat(64);
+const FP2 = 'b'.repeat(64);
+
+test('fingerprint: so aceita 64 hex minusculos no cabecalho', () => {
+  const { lerFingerprint } = require('../src/fingerprint');
+  const req = (v) => ({ get: (n) => (n === 'X-Fingerprint' ? v : undefined) });
+  assert.equal(lerFingerprint(req(FP1)), FP1);
+  for (const ruim of [undefined, '', 'abc', FP1.toUpperCase(), FP1 + 'a', `${'a'.repeat(63)}'`, 'x'.repeat(64)]) {
+    assert.equal(lerFingerprint(req(ruim)), null);
+  }
+});
+
+test('fingerprint: igual nao pontua; diferente e ausente pontuam pouco; sem referencia nao compara', { skip: pular }, async () => {
+  const c = await cliente(1000000);
+  const s = await sessao.criarSessao({ clienteId: c.id, ip: '200.9.23.5', userAgent: UA, fingerprint: FP1 }, appPool);
+  const base = { momento: 'login', clienteId: c.id, ip: '200.9.23.5', userAgent: UA, cookieDispositivo: s.cookieDispositivo };
+
+  assert.equal((await motor.avaliar({ ...base, fingerprint: FP1 }, deps())).pontos, 0);
+  const dif = await motor.avaliar({ ...base, fingerprint: FP2 }, deps());
+  assert.deepEqual(nomes(dif), ['fingerprint_diferente']);
+  assert.equal(dif.pontos, 15);
+  assert.equal(dif.decisaoSombra, 'permitir', 'sozinho nunca leva a negar nem a pedir codigo');
+  const aus = await motor.avaliar({ ...base, fingerprint: null }, deps());
+  assert.deepEqual(nomes(aus), ['fingerprint_ausente']);
+  assert.equal(aus.pontos, 10);
+
+  // Dispositivo sem impressao gravada (conta antiga): nada a comparar.
+  const velho = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(velho, { fingerprint: FP2 }), deps());
+  assert.equal(r.pontos, 0);
+});
+
+test('fingerprint: login completo grava a impressao nova como referencia', { skip: pular }, async () => {
+  const c = await cliente(1000000);
+  const s1 = await sessao.criarSessao({ clienteId: c.id, ip: '200.9.23.5', userAgent: UA, fingerprint: FP1 }, appPool);
+  await sessao.criarSessao({ clienteId: c.id, cookieDispositivo: s1.cookieDispositivo, ip: '200.9.23.5', userAgent: UA, fingerprint: FP2 }, appPool);
+  const { rows } = await admin.query('SELECT fingerprint_hash FROM dispositivos WHERE id = $1', [s1.dispositivoId]);
+  assert.equal(rows[0].fingerprint_hash, FP2);
+  // Login sem impressao nao apaga a referencia.
+  await sessao.criarSessao({ clienteId: c.id, cookieDispositivo: s1.cookieDispositivo, ip: '200.9.23.5', userAgent: UA }, appPool);
+  const { rows: depois } = await admin.query('SELECT fingerprint_hash FROM dispositivos WHERE id = $1', [s1.dispositivoId]);
+  assert.equal(depois[0].fingerprint_hash, FP2);
+});
+
+test('fingerprint: o cabecalho chega ao motor pelo login HTTP', { skip: pular }, async () => {
+  await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+  const a = await cliente();
+  const nav = new Navegador();
+  const entrar = (fp) => nav.req('POST', '/api/auth/login', { corpo: { email: a.email, senha: SENHA }, csrf: false, headers: fp ? { 'X-Fingerprint': fp } : {} });
+  assert.equal((await entrar(FP1)).status, 200);
+  assert.equal((await entrar(FP2)).status, 200);
+  const ev = await eventos(a.id);
+  assert.deepEqual(ev.at(-1).motivos.map((m) => m.sinal), ['fingerprint_diferente']);
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();

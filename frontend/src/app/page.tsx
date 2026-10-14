@@ -291,6 +291,11 @@ export default function LoginPage() {
 
           {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
 
+          <p className="text-xs text-[#77777f] mt-4">
+            Para proteger sua conta, ao entrar analisamos seu IP e características do navegador (idioma, fuso e tela).
+            Esses dados servem só para detectar acessos suspeitos e não são compartilhados.
+          </p>
+
           <p className="text-sm text-[#b9b9c0] mt-8">
             Ainda não tem conta?{" "}
             <Link href="/cadastro" className="text-[#e3a943] font-semibold hover:underline">Criar conta</Link>

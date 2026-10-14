@@ -16,7 +16,7 @@ O ponto que mais pesa é "pular o código do app em dispositivo confiável". Ele
 | MFA por TOTP, códigos de recuperação, step-up | Existe e está em produção |
 | Dispositivo identificado por cookie aleatório e HttpOnly | Existe. O cookie é a identidade; IP e navegador são só sinais |
 | Localização por IP (viagem impossível, país novo) | **Não funciona em produção**: o contrato `geo` devolve `null` fora do desenvolvimento, porque não há base de IPs. Precisa de uma fonte real |
-| Impressão digital do navegador (fingerprint) | **Não é coletada**: a coluna existe, mas o front não envia nada. Só entra o hash do User-Agent |
+| Impressão digital do navegador (fingerprint) | Coletada no login como sinal fraco (`X-Fingerprint`), além do hash do User-Agent |
 | Desafio anti-robô (CAPTCHA) | Não existe |
 | Sessão restrita (só rotas do MFA e logout) | Existe, usada nas contas novas sem MFA ativo (seção 4.17 de `aplicacao.md`) |
 
@@ -96,7 +96,8 @@ Tomadas em 13/10/2026:
 Andamento:
 
 - Fase 1, base de IPs: implementada (PR #45).
-- Fase 1, fingerprint e sinais de comportamento: a fazer.
+- Fase 1, fingerprint do navegador: implementado (sinal fraco, 15 e 10 pontos, em observação; aviso de privacidade na tela de login).
+- Fase 1, sinais de comportamento e país novo: a fazer.
 - Fase 2: a fazer.
 
 Ainda em aberto:

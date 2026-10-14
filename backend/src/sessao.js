@@ -109,7 +109,7 @@ function nomeDoDispositivo(userAgent) {
 // Resolve o dispositivo (cookie conhecido ou novo, respeitando o limite),
 // encerra a sessao anterior desse dispositivo e cria a nova, com o primeiro
 // refresh token. Tudo numa transacao, com lock por cliente.
-async function criarSessao({ clienteId, cookieDispositivo, ip, userAgent }, pool = poolPadrao) {
+async function criarSessao({ clienteId, cookieDispositivo, ip, userAgent, fingerprint = null }, pool = poolPadrao) {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
@@ -140,13 +140,17 @@ async function criarSessao({ clienteId, cookieDispositivo, ip, userAgent }, pool
       }
       valorCookie = aleatorio();
       const { rows: [d] } = await c.query(
-        `INSERT INTO dispositivos (cliente_id, cookie_hash, nome_exibicao)
-         VALUES ($1, $2, $3) RETURNING id`,
-        [clienteId, sha256(valorCookie), nomeDoDispositivo(userAgent)]);
+        `INSERT INTO dispositivos (cliente_id, cookie_hash, nome_exibicao, fingerprint_hash)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [clienteId, sha256(valorCookie), nomeDoDispositivo(userAgent), fingerprint]);
       dispositivoId = d.id;
       novoDispositivo = true;
     } else {
-      await c.query('UPDATE dispositivos SET ultimo_uso_em = now() WHERE id = $1', [dispositivoId]);
+      // A impressao acompanha o navegador: depois de um login completo, a
+      // mais recente vira a referencia (o sinal dispara uma vez por mudanca).
+      await c.query(
+        'UPDATE dispositivos SET ultimo_uso_em = now(), fingerprint_hash = COALESCE($2, fingerprint_hash) WHERE id = $1',
+        [dispositivoId, fingerprint]);
     }
 
     // Uma sessao ativa por dispositivo: a anterior, se houver, e substituida.

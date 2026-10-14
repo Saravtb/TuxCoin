@@ -16,6 +16,10 @@ const PESOS = Object.freeze({
   velocidade_nao_humana: 15,
   sessao_navegador_mudou: 40,
   sessao_ip_mudou: 20,
+  // Impressao digital do navegador: so sinal, nunca identidade. Peso baixo
+  // porque muda com atualizacao de navegador, monitor novo ou modo privado.
+  fingerprint_diferente: 15,
+  fingerprint_ausente: 10,
 });
 
 module.exports = Object.freeze({

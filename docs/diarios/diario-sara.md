@@ -397,3 +397,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** leitor `mmdb-lib` (MIT, sem dependências), `src/geo/base.js` (carrega só com o SHA-256 aprovado em `GEO_DB_SHA256`, falha fechada, nunca lança), comando `npm run geo:atualizar`, crédito no rodapé do login. 176 testes passando mais 1 que só roda com um arquivo real.
 - **Para colocar no ar:** mesclar o PR; no SSH rodar `npm run geo:atualizar`; copiar o SHA-256 impresso para `GEO_DB_SHA256` nas App Settings; reiniciar. O log de partida mostra "Base de geolocalização: carregada".
 - **Pendências:** fingerprint do navegador (coleta e sinal), prova de trabalho, rigor por faixas, atualização mensal.
+
+- **Base de IPs em produção (13/10/2026, noite):** `npm run geo:atualizar` rodou no SSH (DBIP-City-Lite de 2026-10, 121 MB), `GEO_DB_SHA256` criada nas App Settings. Também ficou claro que `RISCO_MODO_ACAO` estava ausente até então; agora está com imposição ligada para as transferências.
+
+### Fingerprint do navegador (13/10/2026)
+
+- **Feito:** o front calcula um hash de fuso, idioma, plataforma, núcleos, tela e densidade de pixels e manda em `X-Fingerprint` só nas chamadas de login. O servidor valida o formato, compara com o do dispositivo e pontua pouco: `fingerprint_diferente` 15, `fingerprint_ausente` 10 (só quando o dispositivo já tinha impressão). Sozinho nunca pede código nem nega. Aviso de privacidade na tela de login. 181 testes, 4 novos.
+- **Para colocar no ar:** mesclar o PR. Não precisa de migração (a coluna já existia) nem de variável nova.
+- **Pendências:** sinais de comportamento e país novo, relatório por faixa, fase 2.
