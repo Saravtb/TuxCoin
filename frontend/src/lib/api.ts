@@ -361,6 +361,18 @@ export const api = {
       body: JSON.stringify({ senhaAtual, novaSenha }),
     }),
 
+  trocarEmailPedir: (novoEmail: string, senha: string) =>
+    request<{ mensagem: string; expiraEmMinutos: number }>("/conta/email", {
+      method: "POST",
+      body: JSON.stringify({ novoEmail, senha }),
+    }),
+
+  trocarEmailConfirmar: (codigo: string) =>
+    request<{ ok: boolean; email: string; encerradas: number }>("/conta/email/confirmar", {
+      method: "POST",
+      body: JSON.stringify({ codigo }),
+    }),
+
   notificacoes: (antes?: string) =>
     request<{ itens: Notificacao[]; naoLidas: number; proximo: string | null }>(
       `/notificacoes?limite=20${antes ? `&antes=${encodeURIComponent(antes)}` : ""}`

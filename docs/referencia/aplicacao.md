@@ -263,6 +263,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
+### 4.19 Troca de e-mail
+
+Implementado em `backend/src/routes/trocaEmail.js` (migração 013, tabela `trocas_email`) e no cartão **E-mail** de Configurações (`EmailCard`).
+
+- **Quem pode:** só conta com **MFA ativo**, em qualquer ambiente (`403 MFA_NECESSARIO` sem ele). O e-mail é a porta de recuperação da conta, então trocar é ação sensível. Também é o caminho para as contas do seed (e-mail fictício `@tuxcoin.test`) passarem para um endereço real: entrar, ativar o MFA e trocar.
+- **Passo 1** (`POST /api/conta/email`, `{ novoEmail, senha }` + `X-StepUp-Token` da ação `trocar_email`): confere senha e código do autenticador (a janela de step-up abre sozinha) e manda um código de 6 dígitos ao **novo** endereço. Válido por 10 min, 5 tentativas, 30 s entre envios e 3 por hora por conta (`429 LIMITE_ENVIOS`). O banco guarda só o HMAC do código, amarrado ao cliente e ao endereço pedido: pedir outro endereço invalida o código anterior.
+- **Anti-enumeração:** endereço livre e endereço de outra conta respondem igual (`202` e a mesma mensagem), e se estiver em uso nada é enviado (auditoria `troca_email_em_uso`, e-mail mascarado). A unicidade é conferida de novo na hora de gravar (`400 EMAIL_INDISPONIVEL`).
+- **Passo 2** (`POST /api/conta/email/confirmar`, `{ codigo }`): troca o e-mail de forma atômica com o consumo do código. As **outras sessões caem** (a atual continua), o endereço **antigo** recebe um aviso por e-mail (com o novo mascarado), a conta recebe a notificação `email_alterado` e a auditoria registra `email_trocado`. O login passa a valer só com o endereço novo.
+- **Sem modo demonstração:** sem provedor de e-mail responde `503 EMAIL_INDISPONIVEL`.
+- **Não muda** senha, MFA, dispositivos nem saldo.
+
 ### 4.18 Esqueci minha senha
 Implementado em `backend/src/routes/recuperarSenha.js` (migração 012, tabela `redefinicoes_senha`) e na tela `/esqueci-senha`.
 
@@ -302,7 +313,7 @@ Implementado em `backend/src/mfa/stepup.js` e `backend/src/contratos/stepup.js` 
 - **Uso:** o front manda o token no cabeçalho `X-StepUp-Token` na chamada da ação. O servidor consome o token (uma vez só); token de outra sessão, outra conta, outra ação, vencido ou já usado dá `403 STEPUP_INVALIDO`.
 - **Quem tem MFA:** sem token, a ação responde `403 STEPUP_REQUERIDO` (com a `acao`). O front (`StepUpHost`, no layout) abre uma janela pedindo o código e repete **a mesma chamada** (mesmo corpo e mesma chave de idempotência) com o token. Não há atalho nem em desenvolvimento.
 - **Quem não tem MFA:** a ação só existe para quem ativou o segundo fator: `403 MFA_NECESSARIO` ("ative a verificação em duas etapas em Configurações"). **Exceção: trocar a senha** segue só com a senha, porque é a saída de quem acha que a conta foi invadida. Em desenvolvimento e teste (`NODE_ENV`), a ausência de MFA libera, para os testes e o desenvolvimento das telas.
-- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
+- **Onde vale:** `DELETE /dispositivos/:id`, `POST /sessoes/encerrar-outras`, `POST /conta/email`, `POST /senha` (só para quem tem MFA) e `POST /transacoes/transferir` quando o motor de risco decide pedir confirmação (`stepup`; só acontece no modo imposição). A decisão `negar` continua negando mesmo com token. Desativar o MFA e gerar novos códigos já pedem senha e fator por conta própria.
 - **Ordem nas rotas:** a senha é conferida **antes** do token ser gasto, para uma senha errada não queimar o código (o mesmo código não vale duas vezes).
 - **Falha fechado:** sem sessão identificada, erro de banco ou tabela ausente (deploy antes da migração 008), a resposta é `403 STEPUP_INDISPONIVEL`, nunca liberar.
 - **Auditoria:** `stepup_emitido` e `stepup_falhou`.
@@ -374,6 +385,17 @@ Públicas, sem sessão e sem CSRF, com a checagem de `Origin`. Detalhes em 4.18.
 | `POST /concluir` | 20 tentativas por 15 min por IP | `email`, `codigo`, `novaSenha`, `mfaCodigo` ou `mfaRecuperacao` (só com MFA ativo) | `200` `{ ok, mensagem }` |
 
 Erros: `400` e-mail ou corpo inválido, `400 SENHA_FRACA`, `400 SENHA_IGUAL`, `400 MFA_NECESSARIO`, `400` código inválido ou expirado (mensagem única), `401 CODIGO_INVALIDO` e `429 MFA_BLOQUEADO` (segundo fator errado), `503 RECUPERACAO_INDISPONIVEL` (sem provedor de e-mail).
+
+### 5.2.2 Troca de e-mail (`/api/conta/email`)
+
+Exigem sessão e CSRF. Detalhes em 4.19.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 10 falhas por 15 min por cliente | `novoEmail`, `senha` + cabeçalho `X-StepUp-Token` (ação `trocar_email`) | `202` `{ mensagem, expiraEmMinutos }`, igual para endereço livre e em uso |
+| `POST /confirmar` | 10 falhas por 15 min por cliente | `codigo` | `200` `{ ok, email, encerradas }` |
+
+Erros: `400` e-mail inválido ou igual ao atual, `400` código inválido ou expirado (mensagem única), `400 EMAIL_INDISPONIVEL`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, `403 STEPUP_REQUERIDO` ou `STEPUP_INVALIDO`, `429 LIMITE_ENVIOS`, `503 EMAIL_INDISPONIVEL`.
 
 ### 5.3 Clientes (`/api/clientes`)
 
