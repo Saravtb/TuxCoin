@@ -69,7 +69,7 @@ async function encerrar(clienteId, pool = poolPadrao) {
               avatar_url = NULL, mfa_obrigatorio = false,
               cpf_cifrado = NULL, cpf_hash = NULL, cpf_final = NULL, data_nascimento = NULL, telefone = NULL,
               cep = NULL, logradouro = NULL, numero_endereco = NULL, complemento = NULL, bairro = NULL,
-              cidade = NULL, uf = NULL
+              cidade = NULL, uf = NULL, dados_obrigatorios = false
         WHERE id = $1`, [clienteId, anonimo]);
     await c.query('COMMIT');
     return { emailAntigo: cli.email };

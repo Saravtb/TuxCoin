@@ -1,0 +1,77 @@
+// Dados pessoais da conta logada.
+//   GET  /api/conta/dados  -> { preenchidos, cpfMascarado, dataNascimento, telefone, endereco }
+//   POST /api/conta/dados  -> preenche UMA vez (contas sem CPF). Mesmo corpo do cadastro.
+// O CPF nao e devolvido em claro nem pode ser trocado por aqui.
+const express = require('express');
+const { pool } = require('../db');
+const { exigirAutenticacao } = require('../auth');
+const { registrarAuditoria } = require('../auditoria');
+const { limitarSensiveis } = require('../rateLimit');
+const cpfCifra = require('../cpfCifra');
+const dp = require('../dadosPessoais');
+const dadosCliente = require('../dadosCliente');
+
+const router = express.Router();
+const MSG_CPF = 'Não foi possível usar esse CPF. Confira o número ou use outro.';
+
+router.get('/', exigirAutenticacao, async (req, res) => {
+  try {
+    const { rows: [c] } = await pool.query(
+      `SELECT cpf_final, data_nascimento::text AS nascimento, telefone, cep, logradouro, numero_endereco,
+              complemento, bairro, cidade, uf FROM clientes WHERE id = $1`, [req.cliente.id]);
+    if (!c || !c.cpf_final) return res.json({ preenchidos: false });
+    return res.json({
+      preenchidos: true, cpfMascarado: dp.mascararCpf(c.cpf_final), dataNascimento: c.nascimento, telefone: c.telefone,
+      endereco: { cep: c.cep, logradouro: c.logradouro, numero: c.numero_endereco, complemento: c.complemento,
+        bairro: c.bairro, cidade: c.cidade, uf: c.uf },
+    });
+  } catch (err) {
+    console.error('Erro ao ler dados pessoais:', err.message);
+    return res.status(500).json({ erro: 'Não foi possível ler os dados.' });
+  }
+});
+
+router.post('/', exigirAutenticacao, limitarSensiveis, async (req, res) => {
+  const b = req.body || {};
+  const cpf = dp.normalizarCpf(b.cpf);
+  if (!cpf) return res.status(400).json({ erro: 'Informe um CPF válido.' });
+  const nascimento = dp.normalizarNascimento(b.dataNascimento);
+  if (!nascimento) return res.status(400).json({ erro: 'Informe uma data de nascimento válida. É preciso ter 18 anos ou mais.' });
+  const telefone = dp.normalizarTelefone(b.telefone);
+  if (!telefone) return res.status(400).json({ erro: 'Informe um celular válido com DDD.' });
+  const { endereco, erro } = dp.validarEndereco(b);
+  if (erro) return res.status(400).json({ erro });
+  try {
+    if (!cpfCifra.disponivel()) return res.status(503).json({ erro: 'Indisponível no momento.' });
+  } catch { return res.status(503).json({ erro: 'Indisponível no momento.' }); }
+
+  const cx = await pool.connect();
+  try {
+    await cx.query('BEGIN');
+    const { rows: [c] } = await cx.query('SELECT cpf_hash FROM clientes WHERE id = $1 FOR UPDATE', [req.cliente.id]);
+    if (!c || c.cpf_hash) {
+      await cx.query('ROLLBACK');
+      return res.status(409).json({ erro: 'Os dados desta conta já foram preenchidos.', codigo: 'DADOS_JA_PREENCHIDOS' });
+    }
+    const cpfHash = cpfCifra.hashar(cpf);
+    const { rows: [uso] } = await cx.query('SELECT 1 FROM clientes WHERE cpf_hash = $1', [cpfHash]);
+    if (uso) {
+      await cx.query('ROLLBACK');
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'dados_cpf_recusado', ip: req.ip });
+      return res.status(400).json({ erro: MSG_CPF });
+    }
+    await dadosCliente.gravar(cx, req.cliente.id, { cpf, cpfHash, nascimento, telefone, endereco });
+    await cx.query('COMMIT');
+    await registrarAuditoria({ clienteId: req.cliente.id, acao: 'dados_pessoais_preenchidos', ip: req.ip });
+    return res.status(201).json({ mensagem: 'Dados salvos.' });
+  } catch (err) {
+    try { await cx.query('ROLLBACK'); } catch { /* ignora */ }
+    if (err.code === '23505') return res.status(400).json({ erro: MSG_CPF });
+    console.error('Erro ao salvar dados pessoais:', err.message);
+    return res.status(500).json({ erro: 'Não foi possível salvar os dados.' });
+  } finally {
+    cx.release();
+  }
+});
+
+module.exports = router;

@@ -250,6 +250,11 @@ export interface MfaStatus {
   codigosRestantes: number;
 }
 
+export type DadosPessoais = {
+  cpf: string; dataNascimento: string; telefone: string; cep: string; logradouro: string; numero: string;
+  complemento?: string; bairro: string; cidade: string; uf: string;
+};
+
 export const api = {
   // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
   cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
@@ -260,11 +265,9 @@ export const api = {
     request<{ mensagem: string; expiraEmMinutos: number }>("/recuperar-senha", { method: "POST", body: JSON.stringify({ email }) }),
   recuperarSenhaConcluir: (dados: { email: string; codigo: string; novaSenha: string; mfaCodigo?: string; mfaRecuperacao?: string }) =>
     request<{ mensagem: string }>("/recuperar-senha/concluir", { method: "POST", body: JSON.stringify(dados) }),
-  cadastroConcluir: (dados: {
-    email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean;
-    cpf: string; dataNascimento: string; telefone: string; cep: string; logradouro: string; numero: string;
-    complemento?: string; bairro: string; cidade: string; uf: string;
-  }) =>
+  dadosPessoaisSalvar: (dados: DadosPessoais) =>
+    request<{ mensagem: string }>("/conta/dados", { method: "POST", body: JSON.stringify(dados) }),
+  cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean } & DadosPessoais) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 
   login: async (email: string, senha: string): Promise<ResultadoLogin> => {
@@ -335,6 +338,8 @@ export const api = {
       csrfToken: string;
       // Conta nova que ainda nao ativou o segundo fator: so o MFA esta liberado.
       mfaConfiguracaoPendente?: boolean;
+      // Conta antiga que o admin mandou completar os dados pessoais.
+      dadosPendentes?: boolean;
     }>("/auth/sessao");
     csrfToken = r.csrfToken;
     return r;

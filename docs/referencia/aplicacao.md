@@ -272,7 +272,9 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Falha fechado:** sem `DADOS_CPF_CHAVE_V1` em produção o cadastro responde 503 (passos 1 e final). Em desenvolvimento e teste a chave deriva do `JWT_SECRET`.
 - **Anti-enumeração:** CPF já usado devolve a mesma mensagem genérica de qualquer CPF recusado ("Não foi possível usar esse CPF...") e o código de e-mail continua válido para corrigir e tentar de novo. Auditoria `cadastro_cpf_recusado`.
 - **Encerramento da conta:** apaga todos esses campos (inclusive o hash), então o CPF fica livre para novo cadastro.
-- **Ainda não existe:** tela para ver ou completar os dados nas contas antigas (seed), verificação do celular por SMS, troca de CPF, rotação com recifragem.
+- **Contas antigas (sem CPF):** `npm run dados:exigir` (simulação por padrão, `--confirmar` aplica, `-- <email>` para uma conta) liga `clientes.dados_obrigatorios` (migração 015), grava `conta_dados_obrigatorios_por_admin` e avisa em Notificações. Enquanto a conta marcada não tiver CPF, a sessão só alcança `GET/POST /api/conta/dados`, o estado da sessão, o logout e as rotas do MFA; o resto responde 403 `DADOS_PESSOAIS_OBRIGATORIOS`. O MFA pendente tem prioridade (primeiro o autenticador, depois os dados). A sessão informa `dadosPendentes` e o front mostra a tela "Complete seus dados" (mesmo formulário do cadastro). Sem a marca, nada muda para ninguém. Tolerante à migração: sem a coluna ninguém fica preso.
+- **`/api/conta/dados`:** `GET` devolve os dados com o CPF mascarado (nunca em claro); `POST` preenche uma única vez (409 `DADOS_JA_PREENCHIDOS` depois), com as mesmas regras e a mesma mensagem genérica de CPF recusado do cadastro. Auditoria `dados_pessoais_preenchidos` e `dados_cpf_recusado`.
+- **Ainda não existe:** tela para consultar/editar os dados depois de preenchidos, verificação do celular por SMS, troca de CPF, rotação com recifragem.
 
 ### 4.20 Encerrar a conta
 
@@ -668,6 +670,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
+| `npm run dados:exigir [-- <email>]` | Simula quais contas sem CPF passariam a ser obrigadas a preencher os dados no próximo acesso. Com `--confirmar`, liga `dados_obrigatorios`, audita e avisa o dono. Ignora contas com CPF, já marcadas e encerradas. Rodar com o administrador, depois da migração 015 |
 | `npm run gerar-cpf [-- <quantidade>]` | Imprime CPFs fictícios válidos (máx. 50) para testar o cadastro. Não grava nada |
 | `npm run mfa:exigir [-- <email>]` | Simula quais contas passariam a exigir MFA (as que ainda não exigem nem têm MFA ativo). Com `--confirmar`, liga `mfa_obrigatorio`, grava auditoria `conta_mfa_obrigatorio_por_admin` e avisa o dono em Notificações. Sem e-mail, vale para todas. Ignora contas removidas. Rodar com o administrador |
 | `npm run dispositivos:liberar -- <email> \| --mfa-pendente` | Simula a liberação dos dispositivos de uma conta (ou de todas que exigem MFA e ainda não o ativaram). Com `--confirmar`, revoga os dispositivos ativos, encerra as sessões deles e grava a auditoria `dispositivos_liberados_por_admin`. Não mexe em senha, MFA nem saldo. Rodar com o administrador |

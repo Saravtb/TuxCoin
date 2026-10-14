@@ -17,6 +17,7 @@
     "geo:atualizar": "node db/atualizarGeo.js",
     "conta:remover": "node db/removerConta.js",
     "mfa:exigir": "node db/exigirMfa.js",
+    "dados:exigir": "node db/exigirDados.js",
     "gerar-cpf": "node db/gerarCpf.js",
     "dispositivos:liberar": "node db/liberarDispositivos.js",
     "auditoria:alertas": "node db/alertasAuditoria.js",
