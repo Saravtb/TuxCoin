@@ -79,3 +79,40 @@ Dar um tempo de vida aos logs. Hoje eles ficam guardados para sempre.
 - Decidir o que fazer com o e-mail mascarado e o motor de risco, e com o IP completo nos logs.
 - Print do IAM mostrando o meu papel de leitura no container `logs-auditoria` (critério de aceite).
 - Conferir um arquivo de log de produção com a Sara ou o Luiz, já que não tenho como abrir o container pelo meu computador.
+
+## 14/10/2026: Alerta de falhas de login e levantamento de eventos não logados
+
+### Objetivo
+
+Atender dois itens da lista de melhorias da minha área (`docs/planejamento/melhorias-futuras.md`): sinalizar quando o mesmo cliente erra a senha várias vezes e documentar quais eventos hoje não são logados.
+
+### O que já existia (e o que faltava)
+
+- O motor de risco (`src/risco/sinais.js`) já lê os `login_falhou` da auditoria. Na versão que li, `src/risco/config.js` define: 2 falhas do mesmo cliente em 15 minutos (`falhas_recentes`), 3 do mesmo IP (`sucesso_apos_falhas_ip`) e 5 e-mails distintos do mesmo IP em 10 minutos (`credential_stuffing`). O limitador de login também bloqueia o IP depois de 10 falhas em 15 minutos.
+- Mas o motor só avalia quando alguém entra com a senha certa (ou faz uma transferência). Uma sequência de senhas erradas sem nenhum acerto depois gera só `login_falhou`, sem nada destacado, e ninguém da equipe é avisado.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Relatório `npm run auditoria:alertas`** (PR #50): script de leitura, no molde do `risco:relatorio`, que lista clientes e IPs com 3 falhas ou mais na janela de 15 minutos (`--minutos` e `--min` mudam isso). E-mail sai mascarado, a hora sai no horário de Brasília e nada é alterado. Motivo: ficou inteiro na minha área, sem mexer em rota nem no motor.
+2. **Teste local:** 4 senhas erradas na tela geraram `ALERTA cliente l***@tuxcoin.test: 4 falhas` e `ALERTA ip ::1: 7 falhas, 3 e-mail(s) distinto(s)` (as outras falhas eram e-mails digitados errados). Com `--minutos 1` o resultado voltou a `Nenhum alerta.`. Mais 4 testes automáticos das opções e da máscara do e-mail.
+3. **Levantamento dos eventos:** `login_falhou` é logado. Já a tentativa de pegar o comprovante de outro cliente **não** é: a rota `/:id/comprovante`, em `transacoes.js`, responde 404 sem registrar nada (o `media.js` só serve links assinados, a checagem de dono acontece antes). Também não vão para a auditoria, pelo que vi no código, as recusas por CSRF e por limite de requisições, as ações de administrador (migrações, purgas, `conta:remover`) e as consultas de leitura, como o extrato.
+
+### Problemas encontrados no caminho
+
+- **Área de outra pessoa:** eu tinha escrito uma mudança de 11 linhas no `transacoes.js` para registrar o comprovante negado, mas esse arquivo é da área do Giovanni. Descartei a mudança e não a enviei. Fica como sugestão para ele.
+- **Arquivo no lugar errado:** o teste do relatório foi copiado para `backend/db` em vez de `backend/test`, então o `npm test` não o rodava. Movido antes de enviar.
+
+### Limitações (o que isso não prova)
+
+- É um **relatório que alguém roda**, e não um alerta automático. Aviso em tempo real (Azure Monitor, e-mail) depende de infraestrutura da Sara.
+- Só conta `login_falhou`. Falhas do segundo fator (`login_mfa_falhou`) não entram.
+- No e-mail mascarado, e-mails diferentes podem virar o mesmo texto, então a contagem de "e-mails distintos" por IP pode ficar abaixo do real.
+- A lista de eventos não logados vem da leitura do código e pode estar incompleta.
+- Testado só no banco local.
+
+### Próximos passos
+
+- Revisar e mesclar os PRs #43 (retenção) e #50 (alertas).
+- Sugerir ao Giovanni registrar o comprovante negado na rota `/:id/comprovante` (sem copiar o texto da URL e com algum limite, para o log não encher).
+- **Cuidado com a imutabilidade (WORM) no Blob:** o espelho usa Append Blob (`appendBlock` no `blob.js`), e uma política de imutabilidade comum bloqueia novos appends. É preciso permitir appends protegidos, senão o espelho para de gravar e a falha só aparece como `console.error`. Testar antes numa conta separada e começar com a política desbloqueada.
+- Decidir com o time o prazo de retenção e se o alerta de falhas merece automação.
