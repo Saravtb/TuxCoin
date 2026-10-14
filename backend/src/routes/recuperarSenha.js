@@ -87,7 +87,7 @@ async function emitir(email, ip) {
   }
   await registrarAuditoria({ clienteId: cli.id, acao: 'redefinicao_solicitada', ip });
   // Depois da resposta e sem esperar: o tempo da entrega nao pode denunciar a conta.
-  emailProvider.enviarCodigo(email, codigo, { assunto: 'Código para redefinir sua senha TuxCoin' })
+  emailProvider.enviarCodigo(email, codigo, { finalidade: 'redefinicao', validadeMin: VALIDADE_MIN })
     .catch((err) => console.error('Falha ao enviar e-mail de redefinicao:', err.message));
   return true;
 }
