@@ -96,6 +96,24 @@ async function baixarArquivo(nomeContainer, nomeArquivo) {
   };
 }
 
+// Diz se um blob existe (true/false). Chamada leve, so metadados.
+async function arquivoExiste(nomeContainer, nomeArquivo) {
+  const container = clienteContainer(nomeContainer);
+  return container.getBlobClient(nomeArquivo).exists();
+}
+
+// Apaga um blob. Se ele ja nao existir, nao e erro: devolve false em vez de
+// lancar excecao. Usado para remover o avatar antigo (e a miniatura dele)
+// quando o cliente troca de foto. deleteSnapshots 'include' remove
+// snapshots, se houver. Quem chama decide o que fazer se der erro.
+async function apagarArquivo(nomeContainer, nomeArquivo) {
+  const container = clienteContainer(nomeContainer);
+  const resposta = await container
+    .getBlobClient(nomeArquivo)
+    .deleteIfExists({ deleteSnapshots: 'include' });
+  return resposta.succeeded;
+}
+
 // Usado pelo health check (src/routes/health.js): uma chamada leve que so
 // da certo se a Storage Account estiver alcancavel e a credencial valer.
 async function verificarConexao() {
@@ -109,4 +127,6 @@ module.exports = {
   subirArquivo,
   anexarLog,
   baixarArquivo,
+  arquivoExiste,
+  apagarArquivo,
 };
