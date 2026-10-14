@@ -86,6 +86,9 @@ tempo com um item de produto.
     chegando, alguém vai esquecer senha de teste.
     A troca de senha com a senha atual já existe (10/10/2026); falta só a
     recuperação para quem esqueceu.
+    **Implementado em 14/10/2026** (código por e-mail, MFA obrigatório para contas com
+    segundo fator, sem modo demonstração). Depende de provedor de e-mail real para
+    funcionar em produção. Ver `aplicacao.md`, seção 4.18.
 
 ## Decisões a documentar explicitamente (não são lacunas, são escolhas conscientes)
 

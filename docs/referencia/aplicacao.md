@@ -263,6 +263,16 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
+### 4.18 Esqueci minha senha
+Implementado em `backend/src/routes/recuperarSenha.js` (migração 012, tabela `redefinicoes_senha`) e na tela `/esqueci-senha`.
+
+- **Passo 1** (`POST /api/recuperar-senha`, `{ email }`): sempre `202` com a mesma mensagem, exista a conta ou não. Se existe, gera um código de 6 dígitos (válido por 10 min, 5 tentativas), grava só o HMAC dele e manda por e-mail **depois de responder** (o tempo da entrega não denuncia a conta). Piso de 150 ms e mesmas consultas nos dois ramos. Limites: 30 s entre pedidos e 3 por hora por conta (barrado responde igual e não troca o código vigente), mais o limite por IP. Auditoria: `redefinicao_solicitada`, `redefinicao_limite`, `redefinicao_email_desconhecido` (e-mail mascarado).
+- **Sem modo demonstração, nunca.** O código só existe no e-mail. Sem provedor de e-mail (`emailProvider.disponivel()` falso) os dois passos respondem `503 RECUPERACAO_INDISPONIVEL`. Em produção, enquanto só existir o provedor simulado, **ninguém recebe o código**: o fluxo fica fechado de fato até haver provedor real.
+- **Passo 2** (`POST /api/recuperar-senha/concluir`, `{ email, codigo, novaSenha, mfaCodigo? | mfaRecuperacao? }`): confere a política de senha (`SENHA_FRACA`), o código (erro, vencido, esgotado ou conta inexistente dão a mesma resposta `400` e o mesmo piso de tempo) e que a nova senha não é a atual (`SENHA_IGUAL`, sem gastar o código).
+- **O e-mail não passa por cima do MFA.** Conta com segundo fator ativo precisa do código do aplicativo (ou de recuperação) além do e-mail: sem ele, `400 MFA_NECESSARIO` e o código do e-mail **não é gasto**. O fator é conferido pela mesma rotina do login (atraso progressivo, uso único do TOTP), e a troca da senha e o consumo do código do e-mail acontecem na mesma transação. Conta com MFA que perdeu o aplicativo e os códigos de recuperação não tem caminho por aqui (só o administrador).
+- **Efeito:** a senha muda, o pedido é apagado, **todas as sessões caem** (`redefinicao_senha`), auditoria `senha_redefinida` (com o método de MFA usado) e notificação `senha_alterada`. O cliente não entra sozinho: volta ao login e passa pelo fluxo normal (risco, MFA).
+- **Front:** link "Esqueci minha senha" no login; `/esqueci-senha` com dois passos (e-mail; código, nova senha e, só se o servidor pedir, o código do autenticador).
+
 ### 4.17 MFA obrigatório para contas novas
 Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/auth.js`), `routes/cadastro.js` e `routes/mfa.js` (migração 010, coluna `clientes.mfa_obrigatorio`).
 
@@ -353,6 +363,17 @@ Públicas, sem sessão e sem CSRF (não há sessão para proteger), mas com a ch
 | `POST /concluir` | 20 tentativas por 15 min por IP | `email`, `codigo`, `nome`, `senha`, `aceiteTermos: true` | `201` `{ mensagem }` |
 
 Erros: `400` e-mail inválido, termos não aceitos, nome fora de 2 a 100 caracteres ou com `<` ou `>`, senha fraca (com a mensagem do motivo), código inválido ou expirado (uma única mensagem para código errado, vencido, esgotado ou inexistente); `429` limite; `503` cadastro indisponível (sem modo demonstração nem provedor de e-mail).
+
+### 5.2.1 Recuperação de senha (`/api/recuperar-senha`)
+
+Públicas, sem sessão e sem CSRF, com a checagem de `Origin`. Detalhes em 4.18.
+
+| Método e caminho | Limite | Corpo | Resposta |
+| --- | --- | --- | --- |
+| `POST /` | 5 pedidos por hora por IP | `email` | `202` `{ mensagem, expiraEmMinutos }`, igual para conta existente e inexistente |
+| `POST /concluir` | 20 tentativas por 15 min por IP | `email`, `codigo`, `novaSenha`, `mfaCodigo` ou `mfaRecuperacao` (só com MFA ativo) | `200` `{ ok, mensagem }` |
+
+Erros: `400` e-mail ou corpo inválido, `400 SENHA_FRACA`, `400 SENHA_IGUAL`, `400 MFA_NECESSARIO`, `400` código inválido ou expirado (mensagem única), `401 CODIGO_INVALIDO` e `429 MFA_BLOQUEADO` (segundo fator errado), `503 RECUPERACAO_INDISPONIVEL` (sem provedor de e-mail).
 
 ### 5.3 Clientes (`/api/clientes`)
 
@@ -537,6 +558,7 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | Rota | Tela | O que faz | Chamadas principais |
 | --- | --- | --- | --- |
 | `/` | Login | E-mail e senha, link "Criar conta" | `POST /auth/login` |
+| `/esqueci-senha` | Esqueci minha senha | Dois passos: e-mail; código do e-mail, nova senha e (só se o servidor pedir) código do autenticador | `POST /recuperar-senha`, `/recuperar-senha/concluir` |
 | `/cadastro` | Cadastro | Três passos: e-mail e termos, código e dados, confirmação. Mostra o aviso de modo demonstração | `POST /cadastro`, `/cadastro/reenviar`, `/cadastro/concluir` |
 | `/dashboard` | Início | Saldo (com ocultar), transferências de hoje, atalhos, 5 últimas transações | `GET /clientes/me`, `GET /transacoes` |
 | `/transacoes` | Transferir | Busca o destinatário pelo e-mail, valor, confirmação, comprovante. Lista as transferências enviadas | `GET /clientes/buscar`, `POST /transacoes/transferir`, `GET /transacoes` |
@@ -623,6 +645,9 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 
 | Código | HTTP | Significado |
 | --- | --- | --- |
+| `RECUPERACAO_INDISPONIVEL` | 503 | Esqueci minha senha sem provedor de e-mail |
+| `MFA_NECESSARIO` | 400 | Redefinir senha de conta com MFA exige o código do autenticador |
+| `SENHA_IGUAL` | 400 | A nova senha é igual à atual |
 | `SEM_SESSAO` | 401 | Sem cookie de acesso |
 | `TOKEN_EXPIRADO` | 401 | Acesso vencido; o front renova |
 | `SESSAO_INVALIDA` | 401 | Token de acesso inválido |

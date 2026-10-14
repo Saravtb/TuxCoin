@@ -256,6 +256,10 @@ export const api = {
     request<RespostaCodigo>("/cadastro", { method: "POST", body: JSON.stringify({ email, aceiteTermos }) }),
   cadastroReenviar: (email: string) =>
     request<RespostaCodigo>("/cadastro/reenviar", { method: "POST", body: JSON.stringify({ email }) }),
+  recuperarSenhaPedir: (email: string) =>
+    request<{ mensagem: string; expiraEmMinutos: number }>("/recuperar-senha", { method: "POST", body: JSON.stringify({ email }) }),
+  recuperarSenhaConcluir: (dados: { email: string; codigo: string; novaSenha: string; mfaCodigo?: string; mfaRecuperacao?: string }) =>
+    request<{ mensagem: string }>("/recuperar-senha/concluir", { method: "POST", body: JSON.stringify(dados) }),
   cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean }) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 

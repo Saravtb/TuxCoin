@@ -7,7 +7,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { StepUpHost } from "@/components/StepUpHost";
 import { MfaCard } from "@/components/MfaCard";
 
-const PUBLIC_PATHS = ["/", "/cadastro"];
+const PUBLIC_PATHS = ["/", "/cadastro", "/esqueci-senha"];
 
 interface ClienteContexto {
   cliente: Cliente;
