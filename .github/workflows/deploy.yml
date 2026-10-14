@@ -2,9 +2,18 @@ name: Deploy no Azure App Service
 
 # Publica a main no App Service tuxcoin-app. Monta o mesmo pacote do deploy
 # manual: backend/ na raiz + front (export estatico do Next) em public/.
+#
+# Autenticacao no Azure por OIDC: o GitHub apresenta um token de curta
+# duracao e o Azure confere contra a credencial federada da identidade
+# id-tuxcoin-github-deploy (repo Saravtb/TuxCoin, branch main). Nenhuma senha
+# ou perfil de publicacao e guardado como secret. Os tres secrets abaixo sao
+# so identificadores (client, tenant e assinatura).
 on:
   push:
     branches: [main]
+    # Commit que muda so documentacao nao dispara build nem deploy.
+    paths-ignore:
+      - 'docs/**'
   workflow_dispatch:
 
 # Um deploy por vez; um push novo espera o anterior terminar.
@@ -16,7 +25,9 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  # Build separado do deploy: os passos que instalam dependencias (npm ci)
+  # rodam sem acesso a token OIDC. Quem pode pedir token e so o job de deploy.
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,10 +49,33 @@ jobs:
           cp -r frontend/out pacote/public
           cd pacote
           npm ci --omit=dev
+          zip -qr ../pacote.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacote
+          path: pacote.zip
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # so este job pode pedir o token OIDC ao GitHub
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pacote
+
+      - name: Login no Azure (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Deploy
         uses: azure/webapps-deploy@v3
         with:
           app-name: tuxcoin-app
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: pacote
+          package: pacote.zip
