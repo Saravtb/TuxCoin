@@ -84,7 +84,13 @@ async function emitirCodigo(email, ip, { reenvio }) {
        VALUES ($1, $2, now() + $3::int * interval '1 minute')`,
       [email, hash, VALIDADE_MIN]);
   }
-  if (!cadastroDemo()) await emailProvider.enviarCodigo(email, codigo);
+  // Depois da resposta e sem esperar: com provedor real, o tempo da entrega
+  // denunciaria que o e-mail e novo (WB-30). Falha de envio vai so para o log;
+  // quem nao receber pede o reenvio.
+  if (!cadastroDemo()) {
+    emailProvider.enviarCodigo(email, codigo, { finalidade: 'cadastro', validadeMin: VALIDADE_MIN })
+      .catch((err) => console.error('Falha ao enviar e-mail de cadastro:', err.message));
+  }
   await registrarAuditoria({
     acao: reenvio ? 'cadastro_codigo_reenviado' : 'cadastro_codigo_enviado',
     detalhes: { email: mascarar(email) }, ip,
@@ -96,7 +102,7 @@ async function emitirCodigo(email, ip, { reenvio }) {
 function indisponivel() {
   if (cadastroDemo()) return false;
   try {
-    return !(process.env.EMAIL_PROVIDER === 'simulado');
+    return !emailProvider.disponivel();
   } catch { return true; }
 }
 

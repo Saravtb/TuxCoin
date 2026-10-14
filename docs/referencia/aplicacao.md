@@ -123,7 +123,7 @@ Tela `/cadastro`, três chamadas, nenhuma exige sessão.
 
 Regras do código: 6 dígitos, vale 10 minutos, 5 tentativas, uso único, guardado só como HMAC (chave derivada do `JWT_SECRET`).
 
-**Modo demonstração.** Não existe provedor de e-mail real. Em desenvolvimento, e em produção com `CADASTRO_DEMO=1`, a resposta do passo 1 traz o código (`demo: true`, `codigoDemo`) e a tela o mostra num aviso. Em produção com `EMAIL_PROVIDER=simulado`, o código vai para o provedor simulado, que guarda em memória e não escreve o código no log. Em produção sem nenhuma das duas variáveis o cadastro responde `503`. Para e-mail já cadastrado, o modo demonstração devolve um código falso, que falha na conclusão com a mesma mensagem de um código errado.
+**Modo demonstração.** Com `EMAIL_PROVIDER=acs` (e as variáveis do ACS) o código vai por e-mail de verdade, sem modo demonstração, e o envio sai depois da resposta (WB-30). Sem isso, não há provedor real. Em desenvolvimento, e em produção com `CADASTRO_DEMO=1`, a resposta do passo 1 traz o código (`demo: true`, `codigoDemo`) e a tela o mostra num aviso. Em produção com `EMAIL_PROVIDER=simulado`, o código vai para o provedor simulado, que guarda em memória e não escreve o código no log. Em produção sem nenhuma das duas variáveis o cadastro responde `503`. Para e-mail já cadastrado, o modo demonstração devolve um código falso, que falha na conclusão com a mesma mensagem de um código errado.
 
 **Anti-enumeração.** E-mail novo e e-mail existente recebem resposta de mesmo formato e mesma mensagem, e o passo 1 responde sempre depois de pelo menos 150 ms, com as mesmas consultas nos dois ramos (WB-30). Se o envio de e-mail real um dia passar de 150 ms, o piso precisa subir.
 
@@ -537,7 +537,10 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `PORT` | não | Porta do Express |
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |
 | `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
-| `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
+| `EMAIL_PROVIDER` | não | `simulado` liga o provedor simulado em produção; `acs` liga o envio real pelo Azure Communication Services (ver `docs/infra/email-acs.md`) |
+| `ACS_EMAIL_CONNECTION_STRING` | com `acs` | `endpoint=https://...;accesskey=...` do recurso de Communication Services (referência do Key Vault) |
+| `ACS_EMAIL_REMETENTE` | com `acs` | Endereço MailFrom do domínio, ex.: `DoNotReply@<guid>.azurecomm.net` |
+| `ACS_EMAIL_API_VERSION` | não | Versão da API do envio (padrão `2023-03-31`) |
 | `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
 | `GEO_DB_SHA256` | não | SHA-256 aprovado da base de IPs (impresso por `npm run geo:atualizar`). Sem ele a base não carrega |
 | `GEO_DB_PATH` | não | Caminho do arquivo MMDB. Padrão `/home/data/geo/dbip-city-lite.mmdb` (persiste entre deploys) |
