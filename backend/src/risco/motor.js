@@ -73,6 +73,13 @@ async function avaliar(ctx = {}, deps = {}) {
       modo,
     };
 
+    // Previa: so calcula (usada antes de aceitar um codigo de recuperacao).
+    // Nao grava evento, nao audita e nao notifica.
+    if (deps.simular) {
+      const { detalhes, ...publico } = r;
+      return publico;
+    }
+
     try {
       await gravarEvento(pool, ctx, r, geo);
       if (sombra !== DECISOES.PERMITIR) {

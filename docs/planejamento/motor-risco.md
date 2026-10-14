@@ -88,6 +88,10 @@ faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
 
 Calibração feita em 14/10/2026: `falhas_recentes` e `sucesso_apos_falhas_ip` contavam as mesmas senhas erradas duas vezes (por conta e por IP), e quem errava a senha três vezes em casa somava 55 pontos (95 num aparelho novo). Agora o sinal por IP conta só falhas contra outras contas, então o mesmo erro pontua uma vez (25). Contrapartida aceita: quem tenta adivinhar a senha de uma conta só, sem tocar em outras, soma 25 em vez de 55. Continuam valendo o limite de 10 falhas em 15 minutos, o segundo fator e o `credential_stuffing`.
 
+### Uso das faixas no login (fase 2)
+
+Com `RISCO_MODO_LOGIN=imposicao`, `POST /api/auth/login/mfa` com `recuperacao` faz antes uma **prévia** do risco (`avaliar(ctx, { simular: true })`: calcula sem gravar evento, auditar nem notificar). Se a faixa for **alto** ou **muito_alto** (`RECUPERACAO_RECUSADA_A_PARTIR`), recusa com `403 RECUPERACAO_INDISPONIVEL` antes de conferir, então o código de recuperação não é gasto. Erro na prévia também recusa (falha fechada). Em observação, nada muda.
+
 ## O que ainda não existe
 
 - **Fingerprint como identidade:** nunca. Hoje ele entra só como sinal fraco (`fingerprint_diferente`, `fingerprint_ausente`), calculado no navegador a partir de fuso, idioma, plataforma, núcleos, tela e densidade de pixels, sem canvas nem fontes. Vai no cabeçalho `X-Fingerprint` só nas chamadas de login e vira referência do dispositivo depois de um login completo. Dispositivo sem impressão gravada não é comparado.

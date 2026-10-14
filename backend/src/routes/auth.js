@@ -14,6 +14,8 @@ const { exigirStepUp } = require('../contratos/stepup');
 const trocaDispositivo = require('../trocaDispositivo');
 const mfaServico = require('../mfa/servico');
 const { lerFingerprint } = require('../fingerprint');
+const { faixaDoLogin, atinge } = require('../risco/faixas');
+const CFG_RISCO = require('../risco/config');
 const cifraMfa = require('../mfa/cifra');
 
 const router = express.Router();
@@ -143,6 +145,28 @@ router.post('/login/mfa', limitarLogin, async (req, res) => {
     const d = await mfaServico.buscarDesafio(desafio);
     if (!d) {
       return res.status(401).json({ erro: 'Desafio invalido ou expirado. Entre novamente.', codigo: 'DESAFIO_INVALIDO' });
+    }
+    // Login em imposicao: em faixa alta o codigo de recuperacao nao vale, so o
+    // do aplicativo. A previa nao grava evento e roda ANTES de conferir, entao
+    // o codigo de recuperacao nao e gasto. Conta como uma tentativa do desafio,
+    // para ninguem usar a recusa para sondar o risco sem limite. Erro da previa
+    // tambem recusa (falha fechada).
+    if (typeof recuperacao === 'string' && recuperacao.trim() && risco.modoAtual('login') === 'imposicao') {
+      let recusar = true;
+      try {
+        const previa = await risco.avaliar(
+          await contextoDaRequisicao(req, { momento: 'login', clienteId: d.clienteId }), { simular: true });
+        recusar = atinge(faixaDoLogin(previa.motivos, previa.pontos), CFG_RISCO.RECUPERACAO_RECUSADA_A_PARTIR);
+      } catch (err) {
+        console.error('Falha na previa de risco da recuperacao:', err.message);
+      }
+      if (recusar) {
+        await mfaServico.falhaNoDesafio(d.id);
+        await registrarAuditoria({ clienteId: d.clienteId, acao: 'login_recuperacao_recusada_risco', ip: req.ip });
+        return res.status(403).json({
+          erro: 'Neste acesso, use o código do aplicativo autenticador.', codigo: 'RECUPERACAO_INDISPONIVEL',
+        });
+      }
     }
     let r;
     try {
