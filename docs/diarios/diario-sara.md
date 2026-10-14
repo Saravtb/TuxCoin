@@ -580,3 +580,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Achado:** `npm run conta:remover` não limpava as colunas novas (CPF cifrado, hash, nascimento, celular, endereço). A conta removida ficaria com os dados e o CPF preso. O encerramento pelo app já limpava.
 - **Feito:** o script agora apaga esses campos e desliga as marcas de MFA e dados obrigatórios. 1 teste novo (falha sem a correção). Suíte: 281, 280 passam, 1 pulado.
+
+### Dependências: ponto guardado para o pentest (14/10/2026)
+
+- **Achado:** `npm audit` mostra 1 alta no backend (`sharp` abaixo da 0.35.5, falha na biblioteca de SVG embutida). Frontend limpo em produção.
+- **Decisão (Sara):** não corrigir agora. O PR #67 do Luiz mexe na área do avatar; a atualização espera por ele. Registrado no WB-23 como pendente e conhecido.
