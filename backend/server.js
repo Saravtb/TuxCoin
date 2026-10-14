@@ -20,6 +20,8 @@ const app = express();
 // isso req.ip seria sempre o IP do proxy: o rate limit por IP trataria todo
 // mundo como um cliente so e a auditoria gravaria o IP errado.
 app.set('trust proxy', 1);
+// Tira a porta do IP ("ip:porta" no App Service) antes de tudo que usa req.ip.
+app.use(require('./src/ip').normalizarIp);
 
 // Cabecalhos de seguranca (WB-21). A politica de conteudo (CSP) libera
 // 'unsafe-inline' em script e style porque o export estatico do Next injeta
@@ -113,6 +115,10 @@ const PORT = process.env.PORT || 3001;
 // O app e exportado para os testes subirem numa porta propria; so inicia
 // sozinho quando executado direto (npm start).
 if (require.main === module) {
+  // Base de localizacao por IP: carrega em segundo plano; sem ela, sem sinal de viagem.
+  require('./src/geo/base').iniciar()
+    .then((e) => console.log(`Base de geolocalizacao: ${e.carregada ? 'carregada' : `nao carregada (${e.motivo})`}`))
+    .catch((err) => console.error('Falha ao iniciar a base de geolocalizacao:', err.message));
   blob
     .garantirContainers()
     .catch((err) => console.error('Nao foi possivel garantir os containers do Blob Storage:', err.message))

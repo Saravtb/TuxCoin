@@ -93,5 +93,7 @@ transferência), `docs/planejamento/sessoes-dispositivos.md` (sessões).
 - O app usa o usuário `tuxcoin_app` desde 12/10/2026. Migrações e scripts de
   administração precisam do `DATABASE_ADMIN_URL` passado na hora
   (`docs/infra/key-vault.md`, seção 6.5).
-- Próximos passos de infra: OIDC no deploy (com o Giovanni) e desligar a Basic
-  Auth do SCM.
+- Deploy por OIDC: o PR #53 (Giovanni, 14/10/2026 UTC) trocou o workflow para
+  OIDC federado e a primeira execução passou. Falta confirmar com ele se a Basic
+  Auth do SCM já foi desligada no Azure.
+- Commit que muda só `docs/**` não dispara deploy (`paths-ignore`).

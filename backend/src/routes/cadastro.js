@@ -164,7 +164,7 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
     }
     const hash = await bcrypt.hash(senha, 10);
     const { rows: [cliente] } = await cx.query(
-      `INSERT INTO clientes (nome, email, senha_hash, aceite_termos_em) VALUES ($1, $2, $3, now())
+      `INSERT INTO clientes (nome, email, senha_hash, aceite_termos_em, mfa_obrigatorio) VALUES ($1, $2, $3, now(), true)
        ON CONFLICT (email) DO NOTHING RETURNING id`, [nome, email, hash]);
     if (!cliente) {
       await cx.query('DELETE FROM cadastros_pendentes WHERE email = $1', [email]);

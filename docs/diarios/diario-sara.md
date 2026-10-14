@@ -378,3 +378,62 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **O que entrou:** filtro `sanitizar.js` na auditoria (chaves sensíveis viram `[REDIGIDO]`, e-mail mascarado, JWT e string de conexão limpos em texto livre), com testes. Revisado: correto e já ativo em produção.
 - **Pontos:** os commits foram direto na `main`, sem PR (regra 5 do `docs/README.md`), e redeployaram sem revisão. E o filtro engolia a chave `codigo` da auditoria `mover_saldo_recusado`, perdendo o motivo da recusa. Corrigido com a chave `motivo` e um teste. Regra para quem grava auditoria: nenhuma chave de `detalhes` pode conter `senha`, `token`, `codigo`, `hash`, `chave`, `cpf` e afins no nome, senão o valor some.
 - **Pendência:** ativar proteção de branch na `main` (exigir PR, bloquear push direto) e combinar o fluxo de PR com a equipe.
+- **Decisão posterior (Sara, 13/10/2026 à noite):** não exigir aprovação de PR na `main`. Fica como risco aceito (WB-24 e seção de proteção da `main` na WB).
+
+### MFA obrigatório para contas novas (13/10/2026)
+
+- **Decisão:** vale só para contas criadas pelo cadastro (coluna `mfa_obrigatorio`, migração 010). As antigas ficam como estão, com MFA opcional.
+- **Feito:** a sessão de uma conta nova sem segundo fator só alcança as rotas do MFA, o logout e o estado da sessão (`403 MFA_CONFIGURACAO_OBRIGATORIA` no resto, vale no servidor, não só na tela). Depois de ativar, a conta não consegue desativar (`MFA_OBRIGATORIO`). Tela de ativação no lugar do app até a pessoa guardar os códigos de recuperação. 169 testes passando (4 novos); um teste do cadastro precisou tirar a exigência da conta para testar outro assunto.
+- **Para colocar no ar:** mesclar o PR e rodar `npm run migrar` com o administrador (migração 010) logo depois do deploy. Entre o deploy e a migração o cadastro novo falha.
+- **Pendências:** comando para exigir MFA de contas antigas, motor de risco em imposição.
+- **Produção (13/10/2026, noite):** PR #40 mesclado e migração 010 aplicada. Validado com uma conta nova: a tela de ativação obrigatória apareceu depois do primeiro login, e a ativação (senha, QR, código, códigos de recuperação) funcionou. Para criar a conta de teste foi preciso religar `CADASTRO_DEMO=1` nas App Settings, porque o cadastro estava fechado desde 11/10 (503 "indisponível"). A variável deve ser removida de novo ao fim dos testes.
+- **Pendências:** conferir o resto do roteiro (sem botão Desativar em Configurações, login seguinte pedindo o código, barreira ao abrir páginas direto), remover `CADASTRO_DEMO`, comando para exigir MFA de contas antigas, motor de risco em imposição, `sslmode=verify-full`, proteção de branch na `main`, PR #39 aguardando a Laura.
+
+### Motor de risco por momento (13/10/2026)
+
+- **Relatório de 30 dias** (29 avaliações, quase tudo teste): login 12 permitir, 13 segundo fator, 2 negar; transferência 2 permitir. O sinal que mais dispara é `dispositivo_novo`. Os 2 `negar` do login foram erros de senha seguidos de acerto: em imposição teriam trancado a própria dona da conta, e hoje não há recuperação de acesso.
+- **Decisão (Sara):** imposição só nas transferências, login em observação.
+- **Feito:** `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` sobrepõem `RISCO_MODO` por momento. Padrão continua observação. 170 testes passando (1 novo).
+- **Para ligar:** depois do deploy, App Setting `RISCO_MODO_ACAO=imposicao` e reiniciar. Para desligar, remover a variável e reiniciar. Não precisa de migração.
+- **Atenção:** quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai. Contas novas já têm MFA obrigatório; as antigas sem MFA ficam sujeitas a isso.
+
+### Base de IPs para localização (13/10/2026)
+
+- **Decisões (Sara):** base gratuita DB-IP Lite (sem conta nem contrato), fingerprint do navegador como sinal, anti-robô por prova de trabalho própria. Desenho completo em `docs/planejamento/autenticacao-adaptativa.md` (PR #44).
+- **Conferido com os dados reais:** o City Lite traz país, cidade, latitude e longitude (IPv4 e IPv6). São 127 MB e cerca de 170 MB de memória ao ler. Do sandbox não foi possível baixar do site da DB-IP (rede restrita), então a validação foi com o arquivo vindo de um pacote npm de terceiros, só para teste; a produção baixa direto da DB-IP.
+- **Feito:** leitor `mmdb-lib` (MIT, sem dependências), `src/geo/base.js` (carrega só com o SHA-256 aprovado em `GEO_DB_SHA256`, falha fechada, nunca lança), comando `npm run geo:atualizar`, crédito no rodapé do login. 176 testes passando mais 1 que só roda com um arquivo real.
+- **Para colocar no ar:** mesclar o PR; no SSH rodar `npm run geo:atualizar`; copiar o SHA-256 impresso para `GEO_DB_SHA256` nas App Settings; reiniciar. O log de partida mostra "Base de geolocalização: carregada".
+- **Pendências:** fingerprint do navegador (coleta e sinal), prova de trabalho, rigor por faixas, atualização mensal.
+
+- **Base de IPs em produção (13/10/2026, noite):** `npm run geo:atualizar` rodou no SSH (DBIP-City-Lite de 2026-10, 121 MB), `GEO_DB_SHA256` criada nas App Settings. Também ficou claro que `RISCO_MODO_ACAO` estava ausente até então; agora está com imposição ligada para as transferências.
+
+### Fingerprint do navegador (13/10/2026)
+
+- **Feito:** o front calcula um hash de fuso, idioma, plataforma, núcleos, tela e densidade de pixels e manda em `X-Fingerprint` só nas chamadas de login. O servidor valida o formato, compara com o do dispositivo e pontua pouco: `fingerprint_diferente` 15, `fingerprint_ausente` 10 (só quando o dispositivo já tinha impressão). Sozinho nunca pede código nem nega. Aviso de privacidade na tela de login. 181 testes, 4 novos.
+- **Para colocar no ar:** mesclar o PR. Não precisa de migração (a coluna já existia) nem de variável nova.
+- **Pendências:** sinais de comportamento e país novo, relatório por faixa, fase 2.
+
+- **Base de IPs confirmada (13/10/2026):** o log de produção mostrou "Base de geolocalização: carregada" depois do reinício com `GEO_DB_SHA256`. Viagem impossível passa a poder disparar.
+- **País novo:** novo sinal de login, peso 20, só em observação. Compara o país da localização com os dos logins avaliados nos últimos 90 dias (sem os que seriam negados). Sem histórico com país ou sem localização, não dispara. 182 testes. Sem migração e sem variável nova.
+
+### IP com porta no App Service (13/10/2026)
+
+- **Achado:** na produção, `geo_pais` saía nulo em todo login, mesmo com a base de IPs carregada e a consulta de teste (`8.8.8.8`) funcionando. A causa: o `req.ip` chega como `ip:porta`.
+- **Efeito além da geolocalização:** os sinais por IP que comparam com `logs_auditoria.ip` (`sucesso_apos_falhas_ip`, `credential_stuffing`) quase nunca casavam, porque a porta muda a cada conexão. Ficaram praticamente mortos em produção desde que existem.
+- **Feito:** `src/ip.js` normaliza `req.ip` no início da cadeia. Testes: unitário e um HTTP que falha sem a correção. 185 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Linhas antigas da auditoria continuam com porta e simplesmente deixam de casar.
+- **Conferir depois do deploy:** um login novo deve gravar `geo_pais = BR` em `eventos_risco`.
+
+### Sinais de comportamento e relatório por faixa (13/10/2026)
+
+- **Conferido em produção:** depois do PR #51, o login gravou `geo_pais = BR` e a auditoria passou a guardar o IP sem porta.
+- **Decisão (Sara):** não exigir aprovação de PR na `main`. Registrado na WB como risco aceito. A Laura mesclou o PR #50 (`auditoria:alertas`) direto; revisado depois, sem problemas.
+- **Feito:** `preenchimento_instantaneo` (5 pontos, header `X-Comportamento`, sinal muito fraco), faixas de rigor do login (`src/risco/faixas.js`) e tabela por faixa no `risco:relatorio`. 192 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável.
+- **Pendências:** calibração da contagem dupla das falhas (decisão), depois a fase 2 (rigor que só aperta).
+
+### Fim do dia (13/10/2026)
+
+- **No ar:** PRs #48 (fingerprint), #49 (país novo), #51 (IP sem porta) e #52 (comportamento e faixas), mais o #53 do Giovanni (deploy por OIDC). O relatório por faixa já roda em produção.
+- **Docs conferidos:** roadmap (geolocalização e fingerprint), janela de deploy (OIDC) e WB-24 atualizados.
+- **Pendências para amanhã:** decisão sobre a contagem dupla das falhas por IP, remover `CADASTRO_DEMO`, confirmar com o Giovanni o desligamento da Basic Auth, PR #39 e #43 aguardando a Laura, e a fase 2 (rigor que só aperta).

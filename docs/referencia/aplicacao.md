@@ -96,7 +96,7 @@ backend/
     contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
-    migrations/          001 a 009 (007 TOTP, 008 step-up, 009 troca de dispositivo)
+    migrations/          001 a 010 (007 TOTP, 008 step-up, 009 troca de dispositivo, 010 MFA obrigatório)
     migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js
   test/                  testes automatizados (node --test)
 frontend/
@@ -240,9 +240,9 @@ Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `ava
 **Motor de risco** (`backend/src/risco/`, detalhes em `docs/planejamento/motor-risco.md`). Roda no login e em cada transferência. Soma pesos de 13 sinais (dispositivo novo, faixa de IP nova, falhas recentes, sucesso depois de falhas do mesmo IP, credential stuffing, navegador diferente, horário fora do padrão, viagem impossível, destinatário novo, valor perto do limite, velocidade não humana, mudança de navegador ou de IP na sessão) e decide: 0 a 29 permite, 30 a 59 pede segundo fator, 60 ou mais nega. Há uma regra dura: senha trocada há menos de 24 horas e transferência de R$ 1.000,00 ou mais nega.
 
 - **Modo observação (padrão):** calcula e registra em `eventos_risco`, mas a decisão devolvida é sempre "permitir". Quando teria negado, envia a notificação `atividade_incomum`, no máximo uma por hora.
-- **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. Não ligar antes de o TOTP existir, porque o "pedir segundo fator" ainda não tem como ser cumprido.
+- **Modo imposição** (`RISCO_MODO=imposicao`): a decisão vale. O TOTP e o step-up já existem, então "pedir segundo fator" pode ser cumprido. O modo pode ser definido por momento: `RISCO_MODO_LOGIN` e `RISCO_MODO_ACAO` valem no lugar de `RISCO_MODO` para o login e para as ações (transferência). Para impor só nas transferências, defina apenas `RISCO_MODO_ACAO=imposicao`. Atenção: na imposição, quem não tem MFA e cai no step-up numa transferência recebe `MFA_NECESSARIO` e a transferência não sai.
 - O cliente nunca recebe a pontuação. Falha do próprio motor: observação permite, imposição pede segundo fator.
-- Geolocalização só é simulada em desenvolvimento. Os eventos têm retenção de 90 dias (`npm run risco:purgar`).
+- **Geolocalização por IP** (`backend/src/geo/base.js`, contrato `contratos/geo.js`): base local DB-IP City Lite (arquivo MMDB de cerca de 120 MB, licença CC BY 4.0, crédito "IP Geolocation by DB-IP" no rodapé do login). Nunca consulta serviço externo, então o IP do cliente não sai do servidor. **Só carrega se o SHA-256 do arquivo for igual a `GEO_DB_SHA256`** (App Setting); sem a variável, sem o arquivo, com hash diferente ou com tipo inesperado, a localização fica `null` e não há sinal de viagem impossível (falha fechada). Em desenvolvimento o cabecalho `X-Teste-Geo` continua valendo; em produção é ignorado. Instalar e atualizar: `npm run geo:atualizar` no SSH do app (baixa de `download.db-ip.com`, valida tipo, idade e consultas de teste, grava em `/home/data/geo/` e imprime o hash para `GEO_DB_SHA256`), uma vez por mês, seguido de reinício. O arquivo fica em memória (cerca de 130 MB). Os eventos de risco têm retenção de 90 dias (`npm run risco:purgar`).
 
 ### 4.13 Auditoria
 
@@ -261,7 +261,17 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
 - **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
-- **Ainda não feito:** MFA obrigatório no cadastro.
+- **MFA obrigatório para contas novas:** ver seção 4.17.
+
+### 4.17 MFA obrigatório para contas novas
+Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/auth.js`), `routes/cadastro.js` e `routes/mfa.js` (migração 010, coluna `clientes.mfa_obrigatorio`).
+
+- **Quem:** toda conta criada pelo cadastro nasce com `mfa_obrigatorio = true`. Contas anteriores (e as do seed) ficam em `false` e continuam com MFA opcional.
+- **Barreira no servidor:** enquanto a conta exige MFA e o segundo fator não está **ativo**, `exigirAutenticacao` responde `403 MFA_CONFIGURACAO_OBRIGATORIA` em tudo, exceto `/api/auth/mfa/*`, `GET /api/auth/sessao` e `POST /api/auth/logout`. O login em si funciona (só com a senha, já que ainda não há segundo fator), mas a sessão não alcança dados, transferências nem notificações.
+- **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular se faz com os códigos de recuperação (regenerar) ou pelo suporte.
+- **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
+- **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
+- **Contas antigas:** para exigir de uma conta existente, o administrador roda `UPDATE clientes SET mfa_obrigatorio = true WHERE email = '...'`. Um comando próprio fica como melhoria.
 
 ### 4.16 Troca de dispositivo com limite cheio
 Implementado em `backend/src/trocaDispositivo.js` e `routes/auth.js` (migração 009, tabela `troca_dispositivo`).
@@ -302,7 +312,7 @@ Legenda das colunas de proteção:
 | --- | --- | --- | --- | --- | --- |
 | `POST /login` | não | não | 10 falhas por 15 min por IP | `email`, `senha` | `200` `{ cliente: {id, nome, email}, csrfToken }` e cookies de sessão |
 | `POST /refresh` | cookie de refresh | não | nenhum | nenhum | `200` igual ao login, com cookies novos |
-| `GET /sessao` | sim | não | nenhum | nenhum | `200` `{ cliente, csrfToken }` |
+| `GET /sessao` | sim | não | nenhum | nenhum | `200` `{ cliente, csrfToken, mfaConfiguracaoPendente }` |
 | `POST /logout` | sim | sim | nenhum | nenhum | `200` `{ ok: true }` |
 | `GET /dispositivos` | sim | não | nenhum | nenhum | `200` `{ itens: [{ id, nome, criadoEm, ultimoUsoEm, faixaIp, ativo, atual }] }` |
 | `DELETE /dispositivos/:id` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ ok: true }` |
@@ -326,6 +336,7 @@ Erros relevantes:
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
 - `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
 - `POST /mfa/stepup`: `400 ACAO_INVALIDA`, `401 CODIGO_INVALIDO`, `409` sem MFA ativo, `429 MFA_BLOQUEADO`, `503 MFA_INDISPONIVEL`.
+- Conta nova sem MFA ativo: `403 MFA_CONFIGURACAO_OBRIGATORIA` em qualquer rota fora do MFA, e `403 MFA_OBRIGATORIO` ao tentar desativar o MFA de uma conta que o exige (seção 4.17).
 - Ações com step-up: `403 STEPUP_REQUERIDO`, `403 STEPUP_INVALIDO`, `403 MFA_NECESSARIO`, `403 STEPUP_INDISPONIVEL` (seção 4.15).
 - `/mfa/*`: `403 SENHA_INCORRETA`, `401 CODIGO_INVALIDO`, `429 MFA_BLOQUEADO`, `409` ao iniciar com MFA já ativo, `503 MFA_INDISPONIVEL`.
 
@@ -504,6 +515,9 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `CADASTRO_DEMO` | não | `1` mostra o código do cadastro na tela, em produção |
 | `EMAIL_PROVIDER` | não | `simulado` liga o provedor de e-mail simulado em produção |
 | `RISCO_MODO` | não | `imposicao` faz o motor de risco decidir de verdade. Padrão: observação |
+| `GEO_DB_SHA256` | não | SHA-256 aprovado da base de IPs (impresso por `npm run geo:atualizar`). Sem ele a base não carrega |
+| `GEO_DB_PATH` | não | Caminho do arquivo MMDB. Padrão `/home/data/geo/dbip-city-lite.mmdb` (persiste entre deploys) |
+| `RISCO_MODO_LOGIN`, `RISCO_MODO_ACAO` | não | Sobrepõem `RISCO_MODO` só para o login ou só para as ações. Só o valor exato `imposicao` liga |
 | `LIMITE_OPERACAO_CENTAVOS` | não | Teto por operação. Padrão 500000 (R$ 5.000,00) |
 | `LIMITE_DIARIO_CENTAVOS` | não | Teto diário por cliente. Padrão 1000000 (R$ 10.000,00) |
 | `LOGIN_MAX_FALHAS`, `CADASTRO_MAX_POR_HORA` | não | Só valem em desenvolvimento |
@@ -526,6 +540,12 @@ O front é um export estático. As páginas autenticadas ficam dentro do `Client
 | `/transferencias` | Extrato | Lista com filtro de tipo e período (7, 30, 90 dias ou tudo), paginação, totais e download do comprovante | `GET /transacoes`, `GET /transacoes/resumo`, `GET /transacoes/:id/comprovante` |
 | `/notificacoes` | Notificações | Lista por cursor, marcar uma ou todas como lidas, avisos de segurança em destaque | `GET /notificacoes`, `POST /notificacoes/lidas`, `POST /notificacoes/:id/lida` |
 | `/configuracoes` | Configurações | Perfil e avatar, troca de senha, dispositivos conectados | `POST /clientes/me/avatar`, `POST /auth/senha`, `GET /auth/dispositivos`, `DELETE /auth/dispositivos/:id`, `POST /auth/sessoes/encerrar-outras` |
+
+**IP do cliente:** o App Service entrega o `X-Forwarded-For` como `ip:porta`. O servidor normaliza `req.ip` uma vez, logo depois de `trust proxy` (`backend/src/ip.js`), tirando a porta e o prefixo `::ffff:`. Antes disso a consulta de geolocalização falhava (`geo_pais` nulo) e os sinais de falhas por IP (`sucesso_apos_falhas_ip`, `credential_stuffing`) comparavam `ip:porta` com a porta de outra conexão e quase nunca casavam.
+
+O login também manda `X-Comportamento: t=<ms>;k=<teclas>` (`frontend/src/lib/comportamento.ts`): tempo do primeiro foco no formulário até o envio da senha e número de teclas. Fica guardado e acompanha o passo do segundo fator, que é onde o motor avalia as contas com MFA. O servidor só aceita esse formato (`backend/src/comportamento.js`) e soma 5 pontos se o tempo for menor que 1,5 s (`preenchimento_instantaneo`). É sinal muito fraco: gerenciador de senhas e colagem preenchem na hora.
+
+Nas três chamadas de login (`/auth/login`, `/auth/login/mfa`, `/auth/login/trocar-dispositivo`) o cliente manda também `X-Fingerprint`, um SHA-256 de atributos do navegador (`frontend/src/lib/fingerprint.ts`). O servidor só aceita 64 caracteres hexadecimais minúsculos (`backend/src/fingerprint.js`), usa como sinal fraco do motor de risco e grava em `dispositivos.fingerprint_hash`. Nunca identifica ninguém.
 
 O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: manda `X-CSRF-Token` em métodos que alteram dados, renova a sessão uma vez ao receber `TOKEN_EXPIRADO` e recupera o token CSRF uma vez ao receber `403 CSRF`. Se a renovação falhar, chama a função registrada pelo layout, que leva ao login.
 
@@ -556,8 +576,10 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `node db/migrar.js` | Aplica as migrações novas |
 | `npm run seed` | Cria as tabelas e os clientes de demonstração |
 | `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
-| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias |
+| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias: avaliações por decisão, logins por faixa de rigor (normal, suspeito, alto, muito_alto, com os sinais de cada uma) e sinais que mais dispararam |
+| `npm run auditoria:alertas` | Alertas de login com falhas repetidas, por conta e por IP (padrão: 3 falhas em 15 min; `-- --minutos 60 --min 5` ajusta). Só lê, e-mails saem mascarados. Rodar com o administrador |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
+| `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
 | `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste; com `--confirmar`, apaga os dados e anonimiza o cliente |
 | `printenv JWT_SECRET \| wc -c` | Confere se a referência do Key Vault resolveu (esperado: 65). Detalhes em `docs/infra/key-vault.md`, seção 5 |

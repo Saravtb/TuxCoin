@@ -16,6 +16,14 @@ const PESOS = Object.freeze({
   velocidade_nao_humana: 15,
   sessao_navegador_mudou: 40,
   sessao_ip_mudou: 20,
+  // Impressao digital do navegador: so sinal, nunca identidade. Peso baixo
+  // porque muda com atualizacao de navegador, monitor novo ou modo privado.
+  pais_novo: 20,
+  // Comportamento: sinal muito fraco (gerenciador de senhas e colagem tambem
+  // preenchem na hora). Nunca decide sozinho nem chega perto do limiar.
+  preenchimento_instantaneo: 5,
+  fingerprint_diferente: 15,
+  fingerprint_ausente: 10,
 });
 
 module.exports = Object.freeze({
@@ -26,6 +34,8 @@ module.exports = Object.freeze({
   JANELA_FALHAS_MIN: 15,
   JANELA_STUFFING_MIN: 10,
   FALHAS_CLIENTE: 2,
+  // Abaixo disto, do primeiro foco no formulario ao envio da senha, nao e digitacao.
+  PREENCHIMENTO_MIN_MS: 1500,
   FALHAS_IP: 3,
   EMAILS_DISTINTOS_STUFFING: 5,
   VELOCIDADE_MAX_KMH: 900,

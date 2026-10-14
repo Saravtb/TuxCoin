@@ -1,7 +1,7 @@
 // Coleta dos sinais que o servidor ja consegue medir (roadmap 4.3). Cada
 // coletor so le o banco e devolve os sinais ativos; quem soma e decide e
-// pontuacao.js. Fingerprint do navegador e listas de IP de Tor/datacenter
-// ainda nao entram: dependem de coleta no front e de bases externas.
+// pontuacao.js. Listas de IP de Tor/datacenter ainda nao entram: dependem de
+// bases externas. O fingerprint do navegador entra so como sinal fraco.
 const { sha256, faixaIp } = require('../sessao');
 const { distanciaKm, distanciaHoras } = require('./geografia');
 
@@ -42,7 +42,7 @@ async function sinaisDeHistorico(pool, ctx, cfg) {
   const agente = sha256(String(ctx.userAgent || ''));
   const [disp, ip, ag, horas, agora] = await Promise.all([
     typeof ctx.cookieDispositivo === 'string' && ctx.cookieDispositivo
-      ? pool.query(`SELECT 1 FROM dispositivos WHERE cookie_hash = $1 AND cliente_id = $2 AND revogado_em IS NULL`,
+      ? pool.query(`SELECT fingerprint_hash FROM dispositivos WHERE cookie_hash = $1 AND cliente_id = $2 AND revogado_em IS NULL`,
         [sha256(ctx.cookieDispositivo), ctx.clienteId])
       : { rowCount: 0 },
     faixa ? pool.query(
@@ -62,6 +62,13 @@ async function sinaisDeHistorico(pool, ctx, cfg) {
 
   const out = [];
   if (!disp.rowCount) out.push(sinal('dispositivo_novo', cfg.PESOS.dispositivo_novo));
+  else {
+    // So compara quando o dispositivo ja tem impressao gravada. Sem ela (conta
+    // antiga ou navegador que nunca enviou), nao ha o que comparar.
+    const guardada = disp.rows[0].fingerprint_hash;
+    if (guardada && !ctx.fingerprint) out.push(sinal('fingerprint_ausente', cfg.PESOS.fingerprint_ausente));
+    else if (guardada && ctx.fingerprint !== guardada) out.push(sinal('fingerprint_diferente', cfg.PESOS.fingerprint_diferente));
+  }
   if (!ip.rowCount) out.push(sinal('ip_faixa_nova', cfg.PESOS.ip_faixa_nova));
   if (!ag.rowCount) out.push(sinal('agente_diferente', cfg.PESOS.agente_diferente));
   if (horas.rowCount >= cfg.SESSOES_MIN_HORARIO) {
@@ -89,13 +96,37 @@ async function sinalDeViagem(pool, ctx, cfg, geoArredondada) {
   return [];
 }
 
+// Pais que a conta nunca usou nos ultimos DIAS_HISTORICO dias. A referencia sao
+// os eventos de login ja avaliados com pais conhecido, sem os que a regra
+// teria negado (um atacante nao pode "ensinar" um pais novo para a conta).
+// Sem nenhum evento com pais no historico, nao ha o que comparar.
+async function sinalDePais(pool, ctx, cfg, geoArredondada) {
+  if (!geoArredondada || !geoArredondada.pais || ctx.clienteId == null) return [];
+  const { rows: [r] } = await pool.query(
+    `SELECT count(*)::int AS total, count(*) FILTER (WHERE geo_pais = $2)::int AS deste
+       FROM eventos_risco
+      WHERE cliente_id = $1 AND momento = 'login' AND geo_pais IS NOT NULL
+        AND decisao_sombra <> 'negar'
+        AND criado_em > now() - make_interval(days => $3)`,
+    [ctx.clienteId, geoArredondada.pais, cfg.DIAS_HISTORICO]);
+  return r.total > 0 && r.deste === 0 ? [sinal('pais_novo', cfg.PESOS.pais_novo, { pais: geoArredondada.pais })] : [];
+}
+
+// Sem o cabecalho (cliente antigo ou chamada direta) nao ha o que medir: nao pontua.
+function sinalDeComportamento(ctx, cfg) {
+  const c = ctx.comportamento;
+  if (!c || c.tempoMs >= cfg.PREENCHIMENTO_MIN_MS) return [];
+  return [sinal('preenchimento_instantaneo', cfg.PESOS.preenchimento_instantaneo, { tempoMs: c.tempoMs, teclas: c.teclas })];
+}
+
 async function coletarLogin(pool, ctx, cfg, geoArredondada) {
-  const [falhas, hist, viagem] = await Promise.all([
+  const [falhas, hist, viagem, pais] = await Promise.all([
     sinaisDeFalhas(pool, ctx, cfg),
     sinaisDeHistorico(pool, ctx, cfg),
     sinalDeViagem(pool, ctx, cfg, geoArredondada),
+    sinalDePais(pool, ctx, cfg, geoArredondada),
   ]);
-  return { sinais: [...falhas, ...hist.sinais, ...viagem], regras: [] };
+  return { sinais: [...falhas, ...hist.sinais, ...viagem, ...pais, ...sinalDeComportamento(ctx, cfg)], regras: [] };
 }
 
 async function coletarAcao(pool, ctx, cfg) {

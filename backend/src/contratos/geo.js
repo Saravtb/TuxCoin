@@ -5,13 +5,14 @@
 //   X-Teste-Geo: BR,-23.55,-46.63
 // para permitir testar a regra de viagem impossivel sem base de IPs. Em
 // producao o cabecalho e ignorado (senao o cliente escolheria a propria
-// localizacao) e o resultado e null ate existir um provedor real.
+// localizacao). Sem o cabecalho, a localizacao vem da base local de IPs
+// (src/geo/base.js), que so existe depois de `npm run geo:atualizar` e de
+// GEO_DB_SHA256 estar configurada; sem ela o resultado e null.
 const { emDesenvolvimento } = require('../ambiente');
+const base = require('../geo/base');
 async function localizar(ip, req) {
-  void ip;
-  if (!emDesenvolvimento()) return null;
-  const bruto = req && req.headers && req.headers['x-teste-geo'];
-  if (!bruto) return null;
+  const bruto = emDesenvolvimento() && req && req.headers && req.headers['x-teste-geo'];
+  if (!bruto) return base.consultar(ip);
   const [pais, lat, lon] = String(bruto).split(',');
   const la = Number(lat);
   const lo = Number(lon);

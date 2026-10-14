@@ -61,6 +61,10 @@ tipos que não movem dinheiro do cliente não são avaliados.
 | `velocidade_nao_humana` | transferência menos de 10 s depois de criar a sessão | 15 |
 | `sessao_navegador_mudou` | o navegador da requisição difere do da sessão | 40 |
 | `sessao_ip_mudou` | a faixa de IP da requisição difere da da sessão | 20 |
+| `pais_novo` | país da localização diferente de todos os países dos logins avaliados nos últimos 90 dias (precisa de ao menos um login com país; ignora os que seriam negados) | 20 |
+| `preenchimento_instantaneo` | menos de 1,5 s entre o primeiro foco no formulário e o envio da senha (header `X-Comportamento`) | 5 |
+| `fingerprint_diferente` | login com a impressão do navegador diferente da gravada no dispositivo | 15 |
+| `fingerprint_ausente` | login sem impressão num dispositivo que já tinha uma gravada | 10 |
 
 Regra dura: senha trocada nas últimas 24 h e transferência de R$ 1.000,00 ou
 mais nega, qualquer que seja a soma (`credencial_recente_valor_alto`).
@@ -71,14 +75,25 @@ dispositivo, rede, navegador e horário novos não pontuam.
 O peso de `sessao_ip_mudou` (20) é menor que o do roadmap (40) porque a
 faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
 
+## Faixas de rigor do login
+
+`src/risco/faixas.js` agrupa cada login em uma faixa. Hoje só alimenta o relatório (`npm run risco:relatorio`); a fase 2 vai usá-la para decidir o rigor.
+
+| Faixa | Regra |
+|---|---|
+| normal | nenhum sinal |
+| suspeito | algum sinal comum (dispositivo, rede, navegador, horário, país, fingerprint, comportamento) |
+| alto | `falhas_recentes`, `sucesso_apos_falhas_ip`, `viagem_impossivel` ou 60 pontos ou mais (por exemplo, aparelho novo em rede nova) |
+| muito_alto | `credential_stuffing` ou regra dura |
+
+Calibração pendente: `falhas_recentes` e `sucesso_apos_falhas_ip` contam as mesmas senhas erradas duas vezes (por conta e por IP). Quem erra a senha três vezes em casa soma 55 pontos, e num aparelho novo chega a 95. Antes de ligar a imposição no login, decidir se o sinal por IP deve contar só falhas contra outras contas.
+
 ## O que ainda não existe
 
-- **Fingerprint inconsistente:** depende de coletar atributos no navegador.
+- **Fingerprint como identidade:** nunca. Hoje ele entra só como sinal fraco (`fingerprint_diferente`, `fingerprint_ausente`), calculado no navegador a partir de fuso, idioma, plataforma, núcleos, tela e densidade de pixels, sem canvas nem fontes. Vai no cabeçalho `X-Fingerprint` só nas chamadas de login e vira referência do dispositivo depois de um login completo. Dispositivo sem impressão gravada não é comparado.
 - **IP de Tor ou datacenter:** depende de listas externas.
 - **Honeypot:** não há campo armadilha nos formulários.
-- **Geolocalização real:** `geo.localizar` só funciona em desenvolvimento
-  (cabeçalho `X-Teste-Geo`). Em produção devolve nulo, então
-  `viagem_impossivel` não dispara até existir um provedor.
+- **Geolocalização real:** agora vem da base local DB-IP City Lite (carregada em produção em 13/10/2026), então `viagem_impossivel` e `pais_novo` funcionam. Sem a base carregada, o resultado é nulo e os dois sinais não disparam.
 - **Segundo fator:** sem TOTP, a faixa "pede MFA" não tem o que pedir. Por
   isso a imposição só deve ser ligada depois da parte 2.
 
@@ -110,7 +125,9 @@ login leem o IP inteiro de `logs_auditoria`, que já o guardava antes do motor.
 4. `npm run risco:relatorio -- 7` mostra quantas avaliações cairiam em cada
    faixa e quais sinais mais disparam. Se um sinal dispara demais em uso
    normal, baixar o peso em `config.js`.
-5. Só depois de calibrar, e com o TOTP pronto, ligar `RISCO_MODO=imposicao`.
+5. Só depois de calibrar, e com o TOTP pronto, ligar a imposição. Pode ser por momento: `RISCO_MODO_ACAO=imposicao` liga só as transferências e deixa o login em observação; `RISCO_MODO=imposicao` liga tudo.
+
+Relatório de 13/10/2026 (30 dias, 29 avaliações, quase tudo uso de teste): login 12 permitir, 13 segundo fator, 2 negar; ação (transferência) 2 permitir. Sinais: `dispositivo_novo` 14, `falhas_recentes` 4, `ip_faixa_nova` 2, `sucesso_apos_falhas_ip` 2, `agente_diferente` 1. Leituras: (1) no login só o `negar` tem efeito (o segundo fator do login vem do TOTP), então imposição no login só traria risco: `falhas_recentes` (25) + `sucesso_apos_falhas_ip` (30) já somam 55, e qualquer sinal extra (por exemplo um navegador novo) passa de 60 e nega quem errou a senha algumas vezes, sem recuperação de senha nem de acesso; (2) as transferências têm amostra mínima. Decisão (13/10/2026): ligar a imposição só nas transferências e manter o login em observação até haver recuperação de acesso e mais dados.
 
 Observação de calibração (11/10/2026): `dispositivo_novo` sozinho (40) já cai
 na faixa de segundo fator, que é o desejado. Mas o primeiro login de cada

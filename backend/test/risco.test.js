@@ -97,6 +97,105 @@ test('dispositivo novo em rede nova: sombra nega, mas a observacao nao bloqueia 
   assert.deepEqual(ev.motivos.map((m) => m.sinal).sort(), ['dispositivo_novo', 'ip_faixa_nova']);
 });
 
+const FP1 = 'a'.repeat(64);
+const FP2 = 'b'.repeat(64);
+
+test('fingerprint: so aceita 64 hex minusculos no cabecalho', () => {
+  const { lerFingerprint } = require('../src/fingerprint');
+  const req = (v) => ({ get: (n) => (n === 'X-Fingerprint' ? v : undefined) });
+  assert.equal(lerFingerprint(req(FP1)), FP1);
+  for (const ruim of [undefined, '', 'abc', FP1.toUpperCase(), FP1 + 'a', `${'a'.repeat(63)}'`, 'x'.repeat(64)]) {
+    assert.equal(lerFingerprint(req(ruim)), null);
+  }
+});
+
+test('fingerprint: igual nao pontua; diferente e ausente pontuam pouco; sem referencia nao compara', { skip: pular }, async () => {
+  const c = await cliente(1000000);
+  const s = await sessao.criarSessao({ clienteId: c.id, ip: '200.9.23.5', userAgent: UA, fingerprint: FP1 }, appPool);
+  const base = { momento: 'login', clienteId: c.id, ip: '200.9.23.5', userAgent: UA, cookieDispositivo: s.cookieDispositivo };
+
+  assert.equal((await motor.avaliar({ ...base, fingerprint: FP1 }, deps())).pontos, 0);
+  const dif = await motor.avaliar({ ...base, fingerprint: FP2 }, deps());
+  assert.deepEqual(nomes(dif), ['fingerprint_diferente']);
+  assert.equal(dif.pontos, 15);
+  assert.equal(dif.decisaoSombra, 'permitir', 'sozinho nunca leva a negar nem a pedir codigo');
+  const aus = await motor.avaliar({ ...base, fingerprint: null }, deps());
+  assert.deepEqual(nomes(aus), ['fingerprint_ausente']);
+  assert.equal(aus.pontos, 10);
+
+  // Dispositivo sem impressao gravada (conta antiga): nada a comparar.
+  const velho = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(velho, { fingerprint: FP2 }), deps());
+  assert.equal(r.pontos, 0);
+});
+
+test('fingerprint: login completo grava a impressao nova como referencia', { skip: pular }, async () => {
+  const c = await cliente(1000000);
+  const s1 = await sessao.criarSessao({ clienteId: c.id, ip: '200.9.23.5', userAgent: UA, fingerprint: FP1 }, appPool);
+  await sessao.criarSessao({ clienteId: c.id, cookieDispositivo: s1.cookieDispositivo, ip: '200.9.23.5', userAgent: UA, fingerprint: FP2 }, appPool);
+  const { rows } = await admin.query('SELECT fingerprint_hash FROM dispositivos WHERE id = $1', [s1.dispositivoId]);
+  assert.equal(rows[0].fingerprint_hash, FP2);
+  // Login sem impressao nao apaga a referencia.
+  await sessao.criarSessao({ clienteId: c.id, cookieDispositivo: s1.cookieDispositivo, ip: '200.9.23.5', userAgent: UA }, appPool);
+  const { rows: depois } = await admin.query('SELECT fingerprint_hash FROM dispositivos WHERE id = $1', [s1.dispositivoId]);
+  assert.equal(depois[0].fingerprint_hash, FP2);
+});
+
+test('fingerprint: o cabecalho chega ao motor pelo login HTTP', { skip: pular }, async () => {
+  await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+  const a = await cliente();
+  const nav = new Navegador();
+  const entrar = (fp) => nav.req('POST', '/api/auth/login', { corpo: { email: a.email, senha: SENHA }, csrf: false, headers: fp ? { 'X-Fingerprint': fp } : {} });
+  assert.equal((await entrar(FP1)).status, 200);
+  assert.equal((await entrar(FP2)).status, 200);
+  const ev = await eventos(a.id);
+  assert.deepEqual(ev.at(-1).motivos.map((m) => m.sinal), ['fingerprint_diferente']);
+});
+
+test('IP com porta (App Service): auditoria e motor recebem o IP limpo', { skip: pular }, async () => {
+  const a = await cliente();
+  const nav = new Navegador();
+  const r = await nav.req('POST', '/api/auth/login', {
+    corpo: { email: a.email, senha: SENHA }, csrf: false, headers: { 'X-Forwarded-For': '200.9.23.5:4444' } });
+  assert.equal(r.status, 200);
+  const { rows } = await admin.query(`SELECT ip FROM logs_auditoria WHERE cliente_id = $1 AND ip IS NOT NULL ORDER BY id DESC LIMIT 1`, [a.id]);
+  assert.equal(rows[0].ip, '200.9.23.5');
+});
+
+test('comportamento: so aceita t=<ms>;k=<teclas> bem formado', () => {
+  const { lerComportamento } = require('../src/comportamento');
+  const req = (v) => ({ get: (n) => (n === 'X-Comportamento' ? v : undefined) });
+  assert.deepEqual(lerComportamento(req('t=4200;k=31')), { tempoMs: 4200, teclas: 31 });
+  for (const ruim of [undefined, '', 't=1', 't=a;k=1', 't=-5;k=1', 't=1;k=1;x=2', 't=12345678;k=1', 't=1;k=123456', ' t=1;k=1']) {
+    assert.equal(lerComportamento(req(ruim)), null);
+  }
+});
+
+test('comportamento: preenchimento instantaneo pontua 5; digitacao normal e ausencia nao pontuam', { skip: pular }, async () => {
+  const rapido = await comHistorico();
+  const r = await motor.avaliar(ctxLogin(rapido, { comportamento: { tempoMs: 300, teclas: 0 } }), deps());
+  assert.deepEqual(nomes(r), ['preenchimento_instantaneo']);
+  assert.equal(r.pontos, 5);
+  assert.equal(r.decisaoSombra, 'permitir', 'sozinho nunca pede codigo');
+  const lento = await comHistorico();
+  assert.equal((await motor.avaliar(ctxLogin(lento, { comportamento: { tempoMs: 6000, teclas: 25 } }), deps())).pontos, 0);
+  const sem = await comHistorico();
+  assert.equal((await motor.avaliar(ctxLogin(sem, { comportamento: null }), deps())).pontos, 0);
+});
+
+test('faixas do login: normal, suspeito, alto e muito alto', () => {
+  const { faixaDoLogin } = require('../src/risco/faixas');
+  const m = (...nomes) => nomes.map((sinal) => ({ sinal }));
+  assert.equal(faixaDoLogin([], 0), 'normal');
+  assert.equal(faixaDoLogin(m('dispositivo_novo'), 40), 'suspeito');
+  assert.equal(faixaDoLogin(m('preenchimento_instantaneo'), 5), 'suspeito');
+  assert.equal(faixaDoLogin(m('falhas_recentes'), 25), 'alto');
+  assert.equal(faixaDoLogin(m('viagem_impossivel'), 40), 'alto');
+  assert.equal(faixaDoLogin(m('dispositivo_novo', 'ip_faixa_nova'), 60), 'alto', 'aparelho novo em rede nova nao e muito alto');
+  assert.equal(faixaDoLogin(m('credential_stuffing'), 30), 'muito_alto');
+  assert.equal(faixaDoLogin([{ sinal: 'x', regraDura: true }], 0), 'muito_alto');
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();
@@ -155,6 +254,42 @@ test('viagem impossivel: Sao Paulo e depois Toquio 10 minutos depois', { skip: p
   assert.ok(!perto.motivos.includes('viagem_impossivel'));
   const gravado = (await eventos(c.id)).at(-1);
   assert.equal(gravado.geo_lat, 35.7, 'localizacao arredondada a 1 casa');
+});
+
+test('pais novo: pontua so quando ha historico com pais e nenhum e este', { skip: pular }, async () => {
+  const evento = (id, pais, sombra = 'permitir', dias = 2) => admin.query(
+    `INSERT INTO eventos_risco (cliente_id, momento, pontos, decisao, decisao_sombra, modo, geo_pais, geo_lat, geo_lon, criado_em)
+     VALUES ($1,'login',0,'permitir',$2,'observacao',$3,-23.5,-46.6, now() - make_interval(days => $4))`, [id, sombra, pais, dias]);
+  const BR = { pais: 'BR', lat: -23.55, lon: -46.63 };
+  const PT = { pais: 'PT', lat: 38.7, lon: -9.1 };
+
+  // Sem nenhum evento com pais: nada a comparar.
+  const novo = await comHistorico();
+  assert.ok(!(await motor.avaliar(ctxLogin(novo, { geo: PT }), deps())).motivos.includes('pais_novo'));
+
+  // Cada avaliacao grava um evento; por isso cada caso usa uma conta propria.
+  const c = await comHistorico();
+  await evento(c.id, 'BR');
+  const r = await motor.avaliar(ctxLogin(c, { geo: PT }), deps());
+  assert.ok(r.motivos.includes('pais_novo'));
+  assert.equal(r.pontos, 20);
+  assert.equal(r.decisaoSombra, 'permitir', 'sozinho nao pede codigo nem nega');
+  const igual = await comHistorico();
+  await evento(igual.id, 'BR');
+  assert.ok(!(await motor.avaliar(ctxLogin(igual, { geo: BR }), deps())).motivos.includes('pais_novo'));
+  // Sem localizacao (base nao carregada): sem sinal.
+  const sem = await comHistorico();
+  await evento(sem.id, 'BR');
+  assert.ok(!(await motor.avaliar(ctxLogin(sem, { geo: null }), deps())).motivos.includes('pais_novo'));
+
+  // Pais visto depois de uma avaliacao que seria negada nao conta como conhecido.
+  const d = await comHistorico();
+  await evento(d.id, 'BR'); await evento(d.id, 'PT', 'negar');
+  assert.ok((await motor.avaliar(ctxLogin(d, { geo: PT }), deps())).motivos.includes('pais_novo'));
+  // Pais visto ha mais de 90 dias nao conta.
+  const e = await comHistorico();
+  await evento(e.id, 'BR'); await evento(e.id, 'PT', 'permitir', 120);
+  assert.ok((await motor.avaliar(ctxLogin(e, { geo: PT }), deps())).motivos.includes('pais_novo'));
 });
 
 test('acao: destinatario novo pontua, e deixa de pontuar depois de pagar essa conta', { skip: pular }, async () => {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
 import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
 import { api, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
+import { iniciarMedicao, registrarTecla } from "@/lib/comportamento";
 
 const raleway = Raleway({ subsets: ["latin"] });
 
@@ -249,7 +250,8 @@ export default function LoginPage() {
               placeholder="seu@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && login()}
+              onFocus={iniciarMedicao}
+              onKeyDown={(e) => { registrarTecla(); if (e.key === "Enter") login(); }}
               className={CAMPO}
             />
           </div>
@@ -264,7 +266,8 @@ export default function LoginPage() {
               placeholder="Digite sua senha"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && login()}
+              onFocus={iniciarMedicao}
+              onKeyDown={(e) => { registrarTecla(); if (e.key === "Enter") login(); }}
               className={`${CAMPO} pr-12`}
             />
             <button
@@ -291,9 +294,19 @@ export default function LoginPage() {
 
           {erro && <p className="text-red-400 text-sm mt-4">{erro}</p>}
 
+          <p className="text-xs text-[#77777f] mt-4">
+            Para proteger sua conta, ao entrar analisamos seu IP e características do navegador (idioma, fuso e tela).
+            Esses dados servem só para detectar acessos suspeitos e não são compartilhados.
+          </p>
+
           <p className="text-sm text-[#b9b9c0] mt-8">
             Ainda não tem conta?{" "}
             <Link href="/cadastro" className="text-[#e3a943] font-semibold hover:underline">Criar conta</Link>
+          </p>
+          <p className="text-xs text-[#77777f] mt-10">
+            <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#b9b9c0]">
+              IP Geolocation by DB-IP
+            </a>
           </p>
             </>
           )}

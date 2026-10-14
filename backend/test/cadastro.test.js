@@ -138,6 +138,9 @@ test('login e busca aceitam e-mail com maiusculas', { skip: pular }, async () =>
   const email = novoEmail();
   const r = await pedir(email);
   await concluir({ email, codigo: r.json.codigoDemo });
+  // Conta nova exige MFA para usar a API (ver mfaObrigatorio.test.js); aqui o
+  // assunto e a normalizacao do e-mail, entao a exigencia sai do caminho.
+  await admin.query('UPDATE clientes SET mfa_obrigatorio = false WHERE email = $1', [email]);
   const n = new Navegador();
   assert.equal((await n.login(`  ${email.toUpperCase()} `, SENHA)).status, 200);
   // Buscar a si mesmo da 400 (e nao 404): prova que achou a conta com o e-mail em maiusculas.
