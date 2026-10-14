@@ -191,3 +191,53 @@ test('encerrar a conta apaga as chaves e libera o celular para outra conta', { s
   const b = await conta({ extra: { telefone: '(31) 97777-6666' } });
   assert.equal((await criar(b, 'telefone')).status, 201);
 });
+
+// ---- alterar celular e endereco ---------------------------------------------------
+
+const alterar = (c, corpo) => c.nav.req('PUT', '/api/conta/dados', { corpo });
+const contato = (extra = {}) => ({ senha: SENHA, telefone: '(41) 99999-1111', cep: '80010-000', logradouro: 'Rua Nova', numero: '77',
+  complemento: '', bairro: 'Centro', cidade: 'Curitiba', uf: 'PR', ...extra });
+
+test('alterar dados: exige senha; muda so celular e endereco; CPF e nascimento ficam', { skip: pular }, async () => {
+  const c = await conta();
+  assert.equal((await alterar(c, { ...contato(), senha: undefined })).status, 400);
+  assert.equal((await alterar(c, contato({ senha: 'errada-errada-errada' }))).status, 403);
+  const novoTel = `(41) 9${String(crypto.randomInt(0, 1e8)).padStart(8, '0')}`;
+  const ok = await alterar(c, contato({ telefone: novoTel, cpf: dp.gerarCpf(), dataNascimento: '2000-01-01' }));
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  const d = (await c.nav.req('GET', '/api/conta/dados')).json;
+  assert.equal(d.telefone, novoTel.replace(/\D/g, ''));
+  assert.equal(d.endereco.cidade, 'Curitiba'); assert.equal(d.endereco.uf, 'PR'); assert.equal(d.endereco.cep, '80010000');
+  assert.equal(d.cpfMascarado, `***.***.***-${c.dados.cpf.slice(9)}`, 'CPF intacto');
+  assert.equal(d.dataNascimento, '1990-05-17', 'nascimento intacto');
+  const { rows: [l] } = await admin.query(`SELECT detalhes FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'dados_pessoais_atualizados'`, [c.id]);
+  assert.equal(l.detalhes.celular_alterado, true);
+  assert.ok(!JSON.stringify(l.detalhes).includes('99999'), 'a auditoria nao guarda o numero');
+});
+
+test('alterar dados: validacao e conta sem dados preenchidos', { skip: pular }, async () => {
+  const c = await conta();
+  for (const ruim of [{ telefone: '123' }, { cep: '1' }, { uf: 'ZZ' }, { cidade: '' }, { logradouro: '<b>' }]) {
+    assert.equal((await alterar(c, contato(ruim))).status, 400, JSON.stringify(ruim));
+  }
+  const email = `n${crypto.randomUUID()}@tuxcoin.test`;
+  const bcrypt = require('bcryptjs');
+  const { rows: [v] } = await admin.query(`INSERT INTO clientes (nome, email, senha_hash) VALUES ('Sem dados', $1, $2) RETURNING id`, [email, await bcrypt.hash(SENHA, 4)]);
+  await admin.query(`INSERT INTO contas (cliente_id, tipo, nome) VALUES ($1, 'corrente', 'C')`, [v.id]);
+  const nav = new Navegador(); await nav.login(email, SENHA);
+  const r = await nav.req('PUT', '/api/conta/dados', { corpo: contato() });
+  assert.equal(r.status, 409); assert.equal(r.json.codigo, 'DADOS_NAO_PREENCHIDOS');
+  assert.equal((await new Navegador().req('PUT', '/api/conta/dados', { corpo: contato(), csrf: false })).status, 401);
+});
+
+test('trocar o celular remove a chave Pix de celular; mantendo o numero, ela fica', { skip: pular }, async () => {
+  const c = await conta(); await criar(c, 'telefone'); await criar(c, 'cpf');
+  const tem = async (t) => (await admin.query('SELECT 1 FROM chaves_pix WHERE cliente_id = $1 AND tipo = $2', [c.id, t])).rowCount;
+  const mesmo = await alterar(c, contato({ telefone: c.dados.telefone }));
+  assert.equal(mesmo.status, 200); assert.equal(mesmo.json.chavePixCelularRemovida, false);
+  assert.equal(await tem('telefone'), 1, 'mesmo numero: a chave fica');
+  const outro = await alterar(c, contato({ telefone: `(41) 9${String(crypto.randomInt(0, 1e8)).padStart(8, '0')}` }));
+  assert.equal(outro.json.chavePixCelularRemovida, true);
+  assert.equal(await tem('telefone'), 0, 'numero novo: a chave antiga sai');
+  assert.equal(await tem('cpf'), 1, 'as outras chaves ficam');
+});

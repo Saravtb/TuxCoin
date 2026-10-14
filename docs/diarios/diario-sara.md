@@ -588,3 +588,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Mudança visível:** a tela "Recentes" da transferência saiu (dependia do e-mail do destinatário). Quem quiser pode voltar com um recurso novo depois.
 - **Testes:** 11 novos e 5 arquivos ajustados. Três falhas provocadas (resolver vazando e-mail, troca de e-mail sem apagar a chave, encerramento sem apagar as chaves) foram pegas. Suíte: 295, 294 passam, 1 pulado. `tsc` e `eslint` limpos.
 - **Para colocar no ar:** a chave do CPF precisa existir (já criada), mesclar, deploy e `npm run migrar` (016). **Ninguém tem chave no começo:** antes de testar transferência, cada pessoa cadastra ao menos uma em Configurações > Chaves Pix. Avisar o time do pentest: o contrato de `POST /transacoes/transferir` mudou.
+
+### Alterar os dados da conta (14/10/2026)
+
+- **Pedido (Sara):** não dava para alterar os dados da conta no app, e uma conta de teste sem dados aparecia como "Não informado".
+- **Feito:** `PUT /api/conta/dados` (senha de novo) para celular e endereço; CPF e nascimento ficam fixos. Trocar o celular remove a chave Pix de celular. No cartão "Dados da conta": "Editar celular e endereço" ou "Preencher meus dados" para quem ainda não preencheu (usa o `POST` já existente).
+- **Testes:** 3 novos. Duas falhas provocadas (chave Pix não removida ao trocar o número; senha não exigida) foram pegas.
+- **Para colocar no ar:** só mesclar e esperar o deploy. Sem migração e sem comando de admin.

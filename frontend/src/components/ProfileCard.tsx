@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Camera, Cake, IdCard, Mail, MapPin, Phone, User, type LucideIcon } from "lucide-react";
-import { api, type Cliente, type DadosConta } from "@/lib/api";
+import { api, type Cliente, type DadosConta, type DadosPessoais } from "@/lib/api";
+import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
 import { Button } from "@/components/ui/button";
 
 interface ProfileCardProps {
@@ -59,6 +60,36 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
     api.dadosConta().then((d) => ativo && setDados(d)).catch(() => ativo && setDados(null));
     return () => { ativo = false; };
   }, []);
+
+  const [editando, setEditando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [msgDados, setMsgDados] = useState<{ texto: string; tipo: "ok" | "erro" } | null>(null);
+
+  async function salvarDados(d: DadosPessoais, senha: string) {
+    setSalvando(true);
+    setMsgDados(null);
+    try {
+      if (dados && dados.preenchidos) {
+        const r = await api.dadosContaAtualizar({
+          telefone: d.telefone, cep: d.cep, logradouro: d.logradouro, numero: d.numero, complemento: d.complemento,
+          bairro: d.bairro, cidade: d.cidade, uf: d.uf, senha,
+        });
+        setMsgDados({
+          texto: r.chavePixCelularRemovida ? "Dados atualizados. A chave Pix de celular foi removida; cadastre de novo com o número novo." : "Dados atualizados.",
+          tipo: "ok",
+        });
+      } else {
+        await api.dadosPessoaisSalvar(d);
+        setMsgDados({ texto: "Dados salvos.", tipo: "ok" });
+      }
+      setDados(await api.dadosConta());
+      setEditando(false);
+    } catch (err) {
+      setMsgDados({ texto: (err as Error).message, tipo: "erro" });
+    } finally {
+      setSalvando(false);
+    }
+  }
 
   const pessoais = dados && dados.preenchidos ? dados : null;
   const carregando = dados === undefined;
@@ -156,6 +187,36 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
             </>
           )}
         </dl>
+        {dados !== null && dados !== undefined && (
+          <div className="mt-5">
+            {msgDados && (
+              <p className={`text-sm mb-3 ${msgDados.tipo === "ok" ? "text-green-600" : "text-red-500"}`}>{msgDados.texto}</p>
+            )}
+            {editando ? (
+              <div className="max-w-md">
+                <p className="text-sm text-[#555] mb-4">
+                  {pessoais
+                    ? "Você pode alterar celular e endereço. CPF e data de nascimento não mudam por aqui."
+                    : "Preencha seus dados. Este é um banco de estudo: use um CPF fictício e dados que não sejam reais."}
+                </p>
+                <DadosPessoaisForm
+                  claro carregando={salvando} onEnviar={salvarDados}
+                  rotuloBotao={pessoais ? "Salvar alterações" : "Salvar dados"}
+                  onVoltar={() => { setEditando(false); setMsgDados(null); }}
+                  edicao={pessoais ? {
+                    telefone: pessoais.telefone ?? "", cep: pessoais.endereco.cep ?? "", logradouro: pessoais.endereco.logradouro ?? "",
+                    numero: pessoais.endereco.numero ?? "", complemento: pessoais.endereco.complemento ?? "",
+                    bairro: pessoais.endereco.bairro ?? "", cidade: pessoais.endereco.cidade ?? "", uf: pessoais.endereco.uf ?? "",
+                  } : undefined}
+                />
+              </div>
+            ) : (
+              <Button onClick={() => { setEditando(true); setMsgDados(null); }}>
+                {pessoais ? "Editar celular e endereço" : "Preencher meus dados"}
+              </Button>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
