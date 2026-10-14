@@ -20,6 +20,8 @@ const app = express();
 // isso req.ip seria sempre o IP do proxy: o rate limit por IP trataria todo
 // mundo como um cliente so e a auditoria gravaria o IP errado.
 app.set('trust proxy', 1);
+// Tira a porta do IP ("ip:porta" no App Service) antes de tudo que usa req.ip.
+app.use(require('./src/ip').normalizarIp);
 
 // Cabecalhos de seguranca (WB-21). A politica de conteudo (CSP) libera
 // 'unsafe-inline' em script e style porque o export estatico do Next injeta
