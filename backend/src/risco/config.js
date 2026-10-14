@@ -34,6 +34,11 @@ module.exports = Object.freeze({
   JANELA_FALHAS_MIN: 15,
   JANELA_STUFFING_MIN: 10,
   FALHAS_CLIENTE: 2,
+  // Com o login em imposicao, a partir desta faixa o codigo de recuperacao do
+  // MFA nao vale: so o codigo do aplicativo. Fica em 'alto' porque quem perdeu
+  // o celular muitas vezes entra de um aparelho novo (suspeito), e hoje nao
+  // existe outro caminho de recuperacao de conta.
+  RECUPERACAO_RECUSADA_A_PARTIR: 'alto',
   // Abaixo disto, do primeiro foco no formulario ao envio da senha, nao e digitacao.
   PREENCHIMENTO_MIN_MS: 1500,
   FALHAS_IP: 3,

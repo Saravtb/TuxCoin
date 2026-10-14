@@ -196,6 +196,19 @@ test('faixas do login: normal, suspeito, alto e muito alto', () => {
   assert.equal(faixaDoLogin([{ sinal: 'x', regraDura: true }], 0), 'muito_alto');
 });
 
+test('previa (simular) calcula sem gravar evento nem notificar; atinge compara faixas', { skip: pular }, async () => {
+  const c = await comHistorico();
+  const antes = (await eventos(c.id)).length;
+  const r = await motor.avaliar(ctxLogin(c, { cookieDispositivo: 'desconhecido', ip: '189.1.2.3' }), deps({ simular: true }));
+  assert.equal(r.pontos, 60);
+  assert.deepEqual(nomes(r), ['dispositivo_novo', 'ip_faixa_nova']);
+  assert.equal((await eventos(c.id)).length, antes, 'nada gravado');
+  const { atinge } = require('../src/risco/faixas');
+  assert.ok(atinge('alto', 'alto')); assert.ok(atinge('muito_alto', 'alto'));
+  assert.ok(!atinge('suspeito', 'alto')); assert.ok(!atinge('normal', 'alto'));
+  assert.ok(!atinge('inexistente', 'alto')); assert.ok(!atinge('alto', 'inexistente'));
+});
+
 test('modo imposicao devolve a decisao real', { skip: pular }, async () => {
   process.env.RISCO_MODO = 'imposicao';
   const c = await comHistorico();

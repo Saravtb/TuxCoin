@@ -274,6 +274,55 @@ test('desafio de uma conta nao serve para outra', { skip: pular }, async () => {
   assert.equal(r.status, 401); assert.equal(r.json.codigo, 'CODIGO_INVALIDO');
 });
 
+// Login em imposicao: faixa alta recusa o codigo de recuperacao (sem gasta-lo)
+// e aceita o do aplicativo; faixa suspeita (so aparelho novo) ainda aceita.
+test('recuperacao por faixa: alto recusa sem gastar o codigo; suspeito e observacao aceitam', { skip: pular }, async () => {
+  const antes = process.env.RISCO_MODO_LOGIN;
+  const falhas = (id) => admin.query(
+    `INSERT INTO logs_auditoria (cliente_id, acao, detalhes, ip) VALUES ($1,'login_falhou','{}','127.0.0.1'), ($1,'login_falhou','{}','127.0.0.1')`, [id]);
+  const livres = async (id) => Number((await admin.query(
+    'SELECT count(*) FROM mfa_codigos_recuperacao WHERE cliente_id = $1 AND usado_em IS NULL', [id])).rows[0].count);
+  try {
+    process.env.RISCO_MODO_LOGIN = 'imposicao';
+
+    // Faixa alta (2 senhas erradas recentes): recuperacao recusada, codigo intacto, app vale.
+    const c = await clienteComMfa();
+    await falhas(c.id);
+    const b = c.sessaoInicial;
+    const d = (await entrarComSenha(b, c.email)).json.desafio;
+    const recusa = await entrarComMfa(b, d, { recuperacao: c.codigos[0] });
+    assert.equal(recusa.status, 403);
+    assert.equal(recusa.json.codigo, 'RECUPERACAO_INDISPONIVEL');
+    assert.equal(await livres(c.id), 10, 'o codigo de recuperacao nao foi gasto');
+    const { rows: [aud] } = await admin.query(`SELECT count(*)::int AS n FROM logs_auditoria WHERE cliente_id = $1 AND acao = 'login_recuperacao_recusada_risco'`, [c.id]);
+    assert.equal(aud.n, 1);
+    const { rows: [ev] } = await admin.query(`SELECT count(*)::int AS n FROM eventos_risco WHERE cliente_id = $1`, [c.id]);
+    const eventosAntes = ev.n;
+    const ok = await entrarComMfa(b, d, { codigo: codigoAgora(c.segredo) });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    const { rows: [ev2] } = await admin.query(`SELECT count(*)::int AS n FROM eventos_risco WHERE cliente_id = $1`, [c.id]);
+    assert.equal(ev2.n, eventosAntes + 1, 'a previa nao grava evento; so a avaliacao do login completo');
+
+    // Faixa suspeita (so aparelho novo): recuperacao aceita. Falhas de login
+    // deixadas por outros testes no mesmo IP viram sinal por IP, entao limpa antes.
+    await admin.query(`DELETE FROM logs_auditoria WHERE acao = 'login_falhou'`);
+    const s = await clienteComMfa();
+    const b2 = new Navegador();
+    const d2 = (await entrarComSenha(b2, s.email)).json.desafio;
+    assert.equal((await entrarComMfa(b2, d2, { recuperacao: s.codigos[0] })).status, 200);
+    assert.equal(await livres(s.id), 9);
+
+    // Observacao: mesmo em faixa alta, nada muda.
+    process.env.RISCO_MODO_LOGIN = 'observacao';
+    const o = await clienteComMfa();
+    await falhas(o.id);
+    const d3 = (await entrarComSenha(o.sessaoInicial, o.email)).json.desafio;
+    assert.equal((await entrarComMfa(o.sessaoInicial, d3, { recuperacao: o.codigos[0] })).status, 200);
+  } finally {
+    if (antes === undefined) delete process.env.RISCO_MODO_LOGIN; else process.env.RISCO_MODO_LOGIN = antes;
+  }
+});
+
 test('codigo de recuperacao: uso unico, aceita maiusculas e sem hifen, avisa o dono', { skip: pular }, async () => {
   const c = await clienteComMfa();
   const cod = c.codigos[3];

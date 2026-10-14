@@ -334,7 +334,7 @@ Erros relevantes:
 - `POST /refresh`: `401` com `codigo` `SEM_REFRESH`, `REFRESH_INVALIDO`, `SESSAO_ENCERRADA`, `SESSAO_EXPIRADA` ou `REFRESH_REUSADO`; `409 REFRESH_CONCORRENTE`.
 - `DELETE /dispositivos/:id`: `400` sem senha, `403 SENHA_INCORRETA`, `404` id inexistente ou de outro cliente, `400` para o dispositivo atual.
 - `POST /senha`: `400` sem senha atual, `403 SENHA_INCORRETA`, `400 SENHA_FRACA`.
-- `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`.
+- `POST /login/mfa`: `401 DESAFIO_INVALIDO` (vencido, gasto ou inexistente), `401 CODIGO_INVALIDO` (com `esperarSegundos` quando há atraso), `429 MFA_BLOQUEADO` (atraso progressivo), `503 MFA_INDISPONIVEL`, `403 RECUPERACAO_INDISPONIVEL` (só com `RISCO_MODO_LOGIN=imposicao`: em faixa alta ou muito alta o código de recuperação é recusado sem ser gasto, conta como uma das 5 tentativas do desafio e grava `login_recuperacao_recusada_risco`; o código do aplicativo continua valendo).
 - `POST /mfa/stepup`: `400 ACAO_INVALIDA`, `401 CODIGO_INVALIDO`, `409` sem MFA ativo, `429 MFA_BLOQUEADO`, `503 MFA_INDISPONIVEL`.
 - Conta nova sem MFA ativo: `403 MFA_CONFIGURACAO_OBRIGATORIA` em qualquer rota fora do MFA, e `403 MFA_OBRIGATORIO` ao tentar desativar o MFA de uma conta que o exige (seção 4.17).
 - Ações com step-up: `403 STEPUP_REQUERIDO`, `403 STEPUP_INVALIDO`, `403 MFA_NECESSARIO`, `403 STEPUP_INDISPONIVEL` (seção 4.15).

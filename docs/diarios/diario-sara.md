@@ -444,3 +444,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Efeito:** três erros de digitação seguidos de acerto somam 25 pontos, não 55 (nem 95 em aparelho novo). Quem tenta adivinhar uma conta só soma 25, coberto pelo limite de 10 falhas, pelo segundo fator e pelo `credential_stuffing`.
 - **Feito:** consulta do sinal com `cliente_id IS DISTINCT FROM` a conta que está entrando; teste do caso próprio contra outra conta. 194 testes. Sem migração e sem variável.
 - **Fase 1 completa.** Próxima: fase 2 (rigor que só aperta).
+
+### Fase 2, item 1: recuperação por faixa (14/10/2026)
+
+- **Decisão (Sara):** com o login em imposição, o código de recuperação do MFA é recusado a partir da faixa **alto** (não de suspeito). Motivo: quem perdeu o celular costuma entrar de um aparelho novo, e hoje não existe outro caminho de recuperação de conta.
+- **Feito:** prévia do risco sem gravar nada (`simular`), recusa `403 RECUPERACAO_INDISPONIVEL` antes de gastar o código, conta como tentativa do desafio, auditoria `login_recuperacao_recusada_risco`. Falha da prévia recusa. 196 testes.
+- **Para colocar no ar:** mesclar o PR. Sem migração e sem variável. Só tem efeito com `RISCO_MODO_LOGIN=imposicao`, que continua desligado.
+- **Pendências da fase 2:** notificação e atraso, prova de trabalho, sessão restrita.
