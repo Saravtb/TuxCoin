@@ -405,3 +405,6 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** o front calcula um hash de fuso, idioma, plataforma, núcleos, tela e densidade de pixels e manda em `X-Fingerprint` só nas chamadas de login. O servidor valida o formato, compara com o do dispositivo e pontua pouco: `fingerprint_diferente` 15, `fingerprint_ausente` 10 (só quando o dispositivo já tinha impressão). Sozinho nunca pede código nem nega. Aviso de privacidade na tela de login. 181 testes, 4 novos.
 - **Para colocar no ar:** mesclar o PR. Não precisa de migração (a coluna já existia) nem de variável nova.
 - **Pendências:** sinais de comportamento e país novo, relatório por faixa, fase 2.
+
+- **Base de IPs confirmada (13/10/2026):** o log de produção mostrou "Base de geolocalização: carregada" depois do reinício com `GEO_DB_SHA256`. Viagem impossível passa a poder disparar.
+- **País novo:** novo sinal de login, peso 20, só em observação. Compara o país da localização com os dos logins avaliados nos últimos 90 dias (sem os que seriam negados). Sem histórico com país ou sem localização, não dispara. 182 testes. Sem migração e sem variável nova.

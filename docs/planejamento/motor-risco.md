@@ -61,6 +61,7 @@ tipos que não movem dinheiro do cliente não são avaliados.
 | `velocidade_nao_humana` | transferência menos de 10 s depois de criar a sessão | 15 |
 | `sessao_navegador_mudou` | o navegador da requisição difere do da sessão | 40 |
 | `sessao_ip_mudou` | a faixa de IP da requisição difere da da sessão | 20 |
+| `pais_novo` | país da localização diferente de todos os países dos logins avaliados nos últimos 90 dias (precisa de ao menos um login com país; ignora os que seriam negados) | 20 |
 | `fingerprint_diferente` | login com a impressão do navegador diferente da gravada no dispositivo | 15 |
 | `fingerprint_ausente` | login sem impressão num dispositivo que já tinha uma gravada | 10 |
 
@@ -78,9 +79,7 @@ faixa de IP muda sozinha em rede móvel. É um dos pesos para calibrar.
 - **Fingerprint como identidade:** nunca. Hoje ele entra só como sinal fraco (`fingerprint_diferente`, `fingerprint_ausente`), calculado no navegador a partir de fuso, idioma, plataforma, núcleos, tela e densidade de pixels, sem canvas nem fontes. Vai no cabeçalho `X-Fingerprint` só nas chamadas de login e vira referência do dispositivo depois de um login completo. Dispositivo sem impressão gravada não é comparado.
 - **IP de Tor ou datacenter:** depende de listas externas.
 - **Honeypot:** não há campo armadilha nos formulários.
-- **Geolocalização real:** `geo.localizar` só funciona em desenvolvimento
-  (cabeçalho `X-Teste-Geo`). Em produção devolve nulo, então
-  `viagem_impossivel` não dispara até existir um provedor.
+- **Geolocalização real:** agora vem da base local DB-IP City Lite (carregada em produção em 13/10/2026), então `viagem_impossivel` e `pais_novo` funcionam. Sem a base carregada, o resultado é nulo e os dois sinais não disparam.
 - **Segundo fator:** sem TOTP, a faixa "pede MFA" não tem o que pedir. Por
   isso a imposição só deve ser ligada depois da parte 2.
 
