@@ -186,6 +186,12 @@ trocar a senha dele. Antes, o app conectava com o administrador do Postgres,
 que cria e apaga tabelas. Agora usa o `tuxcoin_app`, sem DDL, e a credencial do
 administrador saiu das App Settings.
 
+Se rodar `npm run migrar` sem passar o administrador, o script avisa com
+clareza ("esta conexão não é de administrador") em vez de só mostrar
+`permission denied`. Também avisa quando a URL colada não é uma conexão Postgres
+(sinal de que várias linhas foram coladas de uma vez: cole uma por vez). Esses
+avisos nunca imprimem a URL nem a senha.
+
 Pré-requisito: o deploy com o `papeis.js` atual precisa estar no ar (o console
 SSH roda o código que está lá). Todos os comandos rodam no console SSH do app.
 Ele abre em `/home`, então sempre começar com `cd /home/site/wwwroot`. Senhas e
