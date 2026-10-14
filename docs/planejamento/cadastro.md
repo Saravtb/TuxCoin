@@ -22,14 +22,15 @@ Status: implementado em modo demonstração. A parte de CPF cifrado e MFA obriga
 
 ## Modo demonstração e produção
 
-Não existe provedor de e-mail real. O cadastro funciona assim:
+Há provedor de e-mail real opcional (`EMAIL_PROVIDER=acs`, Azure Communication Services; passo a passo em `docs/infra/email-acs.md`). O cadastro funciona assim:
 
 | Ambiente | Comportamento |
 | --- | --- |
 | Desenvolvimento | Modo demonstração sempre ligado. O código volta na resposta e a tela mostra um aviso. |
 | Produção com `CADASTRO_DEMO=1` | Igual: o código aparece na tela. Serve para a apresentação. |
 | Produção com `EMAIL_PROVIDER=simulado` | O código vai para o provedor simulado (caixa de saída em memória, log sem o código). |
-| Produção sem nenhum dos dois | Cadastro fechado, resposta 503. |
+| Produção com `EMAIL_PROVIDER=acs` configurado | Código por e-mail de verdade, sem modo demonstração (`CADASTRO_DEMO` deve ficar em 0). |
+| Produção sem nenhum dos três | Cadastro fechado, resposta 503. |
 
 **Limitação:** no modo demonstração o código aparece para quem pediu, então o e-mail não prova nada. Qualquer pessoa cria uma conta com e-mail de terceiros. Isso é aceitável para um projeto de estudo com saldo zero e deve ficar desligado em qualquer uso real.
 

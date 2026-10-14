@@ -505,3 +505,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Motivo:** na subida da migração 011/012 apareceram `permission denied for schema public` (conexão do app, sem DDL) e `ENOTFOUND base` (colagem de várias linhas no console). Ambos eram corretos, mas não diziam o que fazer.
 - **Feito:** `db/migrar.js` valida que a URL é `postgres(ql)://` e traduz permissão (42501), DNS, recusa de rede, senha errada, banco inexistente e certificado TLS em frases com a ação a tomar. Nunca imprime a URL. Vale para `migrar` direto; os outros scripts administrativos usam o mesmo `configCliente`, então ganham a validação da URL. Teste novo `migrarErros.test.js`.
 - **Para colocar no ar:** nada além de mesclar; não há migração nem variável.
+
+### E-mail real: ACS Email (14/10/2026)
+
+- **Decisão (Sara):** implementar o e-mail real para poder testar o cadastro e a recuperação de senha.
+- **Feito:** cliente do Azure Communication Services Email sem dependência nova (`src/email/acs.js`, assinatura HMAC conferida de forma independente nos testes), textos de cadastro e de redefinição, `npm run email:testar -- destino@...` para diagnosticar. O envio do cadastro agora sai depois da resposta (antes, com provedor real, o tempo de entrega denunciaria se o e-mail já tinha conta, WB-30). 231 testes.
+- **Passo a passo do Portal:** `docs/infra/email-acs.md` (recurso de e-mail, domínio gerenciado, Communication Services, segredo no cofre, três App Settings, teste).
+- **Aviso de honestidade:** o corpo da requisição foi escrito pela documentação do serviço e não foi testado contra o serviço real daqui. O comando de teste existe para mostrar qualquer divergência na primeira execução.
+- **Sem efeito até as variáveis existirem.** Com `EMAIL_PROVIDER=acs` mal configurado, os fluxos continuam fechados (503).

@@ -17,6 +17,7 @@
     "geo:atualizar": "node db/atualizarGeo.js",
     "conta:remover": "node db/removerConta.js",
     "auditoria:alertas": "node db/alertasAuditoria.js",
+    "email:testar": "node db/testarEmail.js",
     "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
