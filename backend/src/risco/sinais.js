@@ -1,7 +1,7 @@
 // Coleta dos sinais que o servidor ja consegue medir (roadmap 4.3). Cada
 // coletor so le o banco e devolve os sinais ativos; quem soma e decide e
-// pontuacao.js. Fingerprint do navegador e listas de IP de Tor/datacenter
-// ainda nao entram: dependem de coleta no front e de bases externas.
+// pontuacao.js. Listas de IP de Tor/datacenter ainda nao entram: dependem de
+// bases externas. O fingerprint do navegador entra so como sinal fraco.
 const { sha256, faixaIp } = require('../sessao');
 const { distanciaKm, distanciaHoras } = require('./geografia');
 
@@ -42,7 +42,7 @@ async function sinaisDeHistorico(pool, ctx, cfg) {
   const agente = sha256(String(ctx.userAgent || ''));
   const [disp, ip, ag, horas, agora] = await Promise.all([
     typeof ctx.cookieDispositivo === 'string' && ctx.cookieDispositivo
-      ? pool.query(`SELECT 1 FROM dispositivos WHERE cookie_hash = $1 AND cliente_id = $2 AND revogado_em IS NULL`,
+      ? pool.query(`SELECT fingerprint_hash FROM dispositivos WHERE cookie_hash = $1 AND cliente_id = $2 AND revogado_em IS NULL`,
         [sha256(ctx.cookieDispositivo), ctx.clienteId])
       : { rowCount: 0 },
     faixa ? pool.query(
@@ -62,6 +62,13 @@ async function sinaisDeHistorico(pool, ctx, cfg) {
 
   const out = [];
   if (!disp.rowCount) out.push(sinal('dispositivo_novo', cfg.PESOS.dispositivo_novo));
+  else {
+    // So compara quando o dispositivo ja tem impressao gravada. Sem ela (conta
+    // antiga ou navegador que nunca enviou), nao ha o que comparar.
+    const guardada = disp.rows[0].fingerprint_hash;
+    if (guardada && !ctx.fingerprint) out.push(sinal('fingerprint_ausente', cfg.PESOS.fingerprint_ausente));
+    else if (guardada && ctx.fingerprint !== guardada) out.push(sinal('fingerprint_diferente', cfg.PESOS.fingerprint_diferente));
+  }
   if (!ip.rowCount) out.push(sinal('ip_faixa_nova', cfg.PESOS.ip_faixa_nova));
   if (!ag.rowCount) out.push(sinal('agente_diferente', cfg.PESOS.agente_diferente));
   if (horas.rowCount >= cfg.SESSOES_MIN_HORARIO) {

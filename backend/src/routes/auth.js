@@ -13,6 +13,7 @@ const { conferirSenha, conferirSenhaNo } = require('../reautenticacao');
 const { exigirStepUp } = require('../contratos/stepup');
 const trocaDispositivo = require('../trocaDispositivo');
 const mfaServico = require('../mfa/servico');
+const { lerFingerprint } = require('../fingerprint');
 const cifraMfa = require('../mfa/cifra');
 
 const router = express.Router();
@@ -52,6 +53,7 @@ async function concluirLogin(req, res, cliente, { fator = null } = {}) {
       cookieDispositivo: sessao.lerCookie(req, COOKIES.DISPOSITIVO),
       ip: req.ip,
       userAgent: req.get('User-Agent'),
+      fingerprint: lerFingerprint(req),
     });
   } catch (err) {
     if (err instanceof ErroSessao && err.codigo === 'LIMITE_DISPOSITIVOS') {

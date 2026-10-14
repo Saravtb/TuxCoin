@@ -1,3 +1,4 @@
+import { cabecalhoFingerprint } from "./fingerprint";
 const API = "/api";
 
 // A sessao vive em cookies HttpOnly (o JavaScript da pagina nao enxerga o
@@ -240,6 +241,7 @@ export const api = {
   login: async (email: string, senha: string): Promise<ResultadoLogin> => {
     const r = await request<ResultadoLogin | LoginConcluido>("/auth/login", {
       method: "POST",
+      headers: await cabecalhoFingerprint(),
       body: JSON.stringify({ email, senha }),
     });
     if ("mfaNecessario" in r) return r;
@@ -252,6 +254,7 @@ export const api = {
   loginMfa: async (desafio: string, fator: FatorMfa): Promise<LoginConcluido> => {
     const r = await request<LoginConcluido>("/auth/login/mfa", {
       method: "POST",
+      headers: await cabecalhoFingerprint(),
       body: JSON.stringify({ desafio, ...fator }),
     });
     csrfToken = r.csrfToken;
@@ -262,6 +265,7 @@ export const api = {
   trocarDispositivo: async (troca: string, dispositivoId: string): Promise<LoginConcluido> => {
     const r = await request<LoginConcluido>("/auth/login/trocar-dispositivo", {
       method: "POST",
+      headers: await cabecalhoFingerprint(),
       body: JSON.stringify({ troca, dispositivoId }),
     });
     csrfToken = r.csrfToken;
