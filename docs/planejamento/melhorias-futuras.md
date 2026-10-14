@@ -291,9 +291,9 @@ decidir quem puxa cada um.
 - [ ] Contadores de limite do cadastro em armazenamento persistente se houver
       mais de uma instância (WB-08, WB-30).
 - [x] MFA obrigatório no cadastro (13/10/2026, migração 010, só contas novas).
-- [ ] CPF fictício cifrado no cadastro (o Key Vault já existe).
+- [x] CPF fictício cifrado no cadastro, com nascimento, celular e endereço (14/10/2026, migração 014, seção 4.21 de `aplicacao.md`). Pendente: tela para ver/completar os dados nas contas antigas, rotação com recifragem.
 - [x] Troca de e-mail dentro do app, só com MFA ativo (14/10/2026, seção 4.19 de `aplicacao.md`).
-- [ ] Telefone no cadastro (opcional, sem verificação por SMS no começo; a verificação depende de serviço de SMS e custo).
+- [x] Telefone no cadastro (14/10/2026, sem verificação). [ ] Verificação do celular por SMS (depende de serviço de SMS e custo).
 - [ ] Passkey (WebAuthn) como segundo fator ou entrada sem senha: registro, login, recuperação e o efeito no motor de risco.
 - [x] Comando de manutenção para exigir MFA de contas antigas: `npm run mfa:exigir` (14/10/2026).
 - [ ] Decidir a data em que todas as contas antigas passam a exigir MFA e rodar o comando.

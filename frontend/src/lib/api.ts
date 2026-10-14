@@ -260,7 +260,11 @@ export const api = {
     request<{ mensagem: string; expiraEmMinutos: number }>("/recuperar-senha", { method: "POST", body: JSON.stringify({ email }) }),
   recuperarSenhaConcluir: (dados: { email: string; codigo: string; novaSenha: string; mfaCodigo?: string; mfaRecuperacao?: string }) =>
     request<{ mensagem: string }>("/recuperar-senha/concluir", { method: "POST", body: JSON.stringify(dados) }),
-  cadastroConcluir: (dados: { email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean }) =>
+  cadastroConcluir: (dados: {
+    email: string; codigo: string; nome: string; senha: string; aceiteTermos: boolean;
+    cpf: string; dataNascimento: string; telefone: string; cep: string; logradouro: string; numero: string;
+    complemento?: string; bairro: string; cidade: string; uf: string;
+  }) =>
     request<{ mensagem: string }>("/cadastro/concluir", { method: "POST", body: JSON.stringify(dados) }),
 
   login: async (email: string, senha: string): Promise<ResultadoLogin> => {

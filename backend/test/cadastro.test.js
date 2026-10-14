@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const { Pool, Client } = require('pg');
 const { Navegador } = require('./helpers/navegador');
+const { dadosValidos } = require('./helpers/dadosPessoais');
 
 const ADMIN = process.env.TEST_ADMIN_URL;
 const APP = process.env.TEST_APP_URL || ADMIN;
@@ -13,7 +14,7 @@ let admin; let servidor; let appPool; let nav;
 
 const novoEmail = () => `c${crypto.randomUUID()}@tuxcoin.test`;
 const pedir = (email, extra = {}) => nav.req('POST', '/api/cadastro', { csrf: false, corpo: { email, aceiteTermos: true, ...extra } });
-const concluir = (corpo) => nav.req('POST', '/api/cadastro/concluir', { csrf: false, corpo: { nome: 'Maria Souza', senha: SENHA, aceiteTermos: true, ...corpo } });
+const concluir = (corpo) => nav.req('POST', '/api/cadastro/concluir', { csrf: false, corpo: { nome: 'Maria Souza', senha: SENHA, aceiteTermos: true, ...dadosValidos(), ...corpo } });
 
 test.before(async () => {
   if (!ADMIN) return;
