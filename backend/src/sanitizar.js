@@ -25,7 +25,11 @@ function limparTexto(texto) {
     .replace(/Bearer\s+[\w.~+/=-]+/gi, 'Bearer [REDIGIDO]')
     .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/gi, '$1[REDIGIDO]@')
     .replace(/(AccountKey=)[^;\s]+/gi, '$1[REDIGIDO]')
-    .replace(/(SharedAccessSignature|sig=)[^&;\s]+/gi, '$1[REDIGIDO]');
+    .replace(/(SharedAccessSignature|sig=)[^&;\s]+/gi, '$1[REDIGIDO]')
+    .replace(
+      /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
+      (email) => mascararEmail(email)
+    );
 }
 
 function sanitizar(valor, chave = '', profundidade = 0) {
