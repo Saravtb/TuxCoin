@@ -31,6 +31,11 @@ const TEXTOS = {
     abertura: 'Use este código para redefinir a senha da sua conta TuxCoin:',
     aviso: 'Se não foi você que pediu, ignore esta mensagem. Nunca compartilhe este código com ninguém.',
   },
+  troca_email: {
+    assunto: 'Confirme o novo e-mail da sua conta TuxCoin',
+    abertura: 'Use este código para confirmar este endereço como o e-mail da sua conta TuxCoin:',
+    aviso: 'Se não foi você que pediu, ignore esta mensagem: o e-mail da conta não muda sem este código.',
+  },
 };
 
 function montarMensagem(codigo, { finalidade = 'cadastro', validadeMin = 10, assunto } = {}) {
@@ -65,6 +70,25 @@ async function enviarCodigo(email, codigo, opcoes = {}) {
   return { enviado: true, simulado: true };
 }
 
+// Aviso sem codigo (ex.: "o e-mail da sua conta foi alterado", enviado ao
+// endereco ANTIGO). Mesmo provedor do codigo; quem chama nao espera a entrega.
+async function enviarAviso(email, { assunto, texto }) {
+  if (!permitido()) {
+    throw new Error('Provedor de e-mail nao configurado (defina EMAIL_PROVIDER=simulado ou acs).');
+  }
+  const rodape = '\n\nTuxCoin é um projeto de estudo, sem dinheiro real.';
+  const html = `<p>${String(texto).replace(/\n\n/g, '</p><p>')}</p><p style="color:#666">TuxCoin é um projeto de estudo, sem dinheiro real.</p>`;
+  if (usaAcs()) {
+    await acs.enviar({ para: email, assunto, texto: texto + rodape, html });
+    console.log(`[email acs] aviso enviado para ${acs.mascarar(email)}: ${assunto}`);
+    return { enviado: true, simulado: false };
+  }
+  caixaDeSaida.push({ email, assunto, codigo: null, aviso: texto, enviadaEm: new Date().toISOString() });
+  if (caixaDeSaida.length > 200) caixaDeSaida.shift();
+  console.log(`[email simulado] aviso para ${emDesenvolvimento() ? email : '(oculto)'}: ${assunto}`);
+  return { enviado: true, simulado: true };
+}
+
 // Usado so em testes e na tela de apoio do ambiente de desenvolvimento.
 function ultimaMensagemPara(email) {
   for (let i = caixaDeSaida.length - 1; i >= 0; i--) {
@@ -80,4 +104,4 @@ function disponivel() {
   return permitido();
 }
 
-module.exports = { enviarCodigo, ultimaMensagemPara, disponivel, montarMensagem };
+module.exports = { enviarCodigo, enviarAviso, ultimaMensagemPara, disponivel, montarMensagem };

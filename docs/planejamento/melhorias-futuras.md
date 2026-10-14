@@ -289,6 +289,9 @@ decidir quem puxa cada um.
       mais de uma instância (WB-08, WB-30).
 - [x] MFA obrigatório no cadastro (13/10/2026, migração 010, só contas novas).
 - [ ] CPF fictício cifrado no cadastro (o Key Vault já existe).
+- [x] Troca de e-mail dentro do app, só com MFA ativo (14/10/2026, seção 4.19 de `aplicacao.md`).
+- [ ] Telefone no cadastro (opcional, sem verificação por SMS no começo; a verificação depende de serviço de SMS e custo).
+- [ ] Passkey (WebAuthn) como segundo fator ou entrada sem senha: registro, login, recuperação e o efeito no motor de risco.
 - [x] Comando de manutenção para exigir MFA de contas antigas: `npm run mfa:exigir` (14/10/2026).
 - [ ] Decidir a data em que todas as contas antigas passam a exigir MFA e rodar o comando.
 - [x] **(segurança)** Step-up (`exigirStepUp`) implementado em 12/10/2026.

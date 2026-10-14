@@ -31,6 +31,7 @@ const PRIVILEGIOS = [
   ['troca_dispositivo', 'SELECT, INSERT, UPDATE, DELETE'],
   ['provas_usadas', 'SELECT, INSERT, DELETE'],
   ['redefinicoes_senha', 'SELECT, INSERT, UPDATE, DELETE'],
+  ['trocas_email', 'SELECT, INSERT, UPDATE, DELETE'],
 ];
 
 // Permissoes por coluna. O link do comprovante so existe depois do commit da
