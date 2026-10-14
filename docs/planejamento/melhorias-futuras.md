@@ -211,14 +211,14 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 - [ ] **(segurança)** Refactor pra Managed Identity no Storage (plano de
       4 passos já detalhado em `docs/projeto/divisao-equipe.md`) — tira a
       dependência da connection string com chave de conta.
-- [ ] Lifecycle policy no container `avatars`: hoje um avatar antigo fica
+- [x] Lifecycle policy no container `avatars`: hoje um avatar antigo fica
       pra sempre no Storage mesmo depois de trocado (`src/blob.js` não
       apaga o anterior ao subir um novo) — ou implementa a limpeza no
       código, ou configura uma regra de ciclo de vida no Azure.
-- [ ] Gerar uma miniatura (thumbnail) do avatar além da imagem original,
+- [x] Gerar uma miniatura (thumbnail) do avatar além da imagem original,
       pra não carregar o arquivo grande toda vez que só precisa do ícone
       pequeno no cabeçalho.
-- [ ] Melhorar o layout do comprovante em PDF (`src/comprovante.js`) —
+- [x] Melhorar o layout do comprovante em PDF (`src/comprovante.js`) —
       hoje é bem simples; dá pra caprichar mais na identidade visual.
 
 ## Laura — auditoria / logs
