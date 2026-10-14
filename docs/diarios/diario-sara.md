@@ -541,3 +541,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Testes:** 10 novos (fluxo completo, sem MFA, senha errada, sem token e token de outra ação, reuso do token, e-mail em uso, inválido ou igual, tentativas, vencido, código preso ao endereço, limites de envio, endereço tomado no meio). Quatro falhas provocadas de propósito foram pegas. Suíte: 250, 249 passam, 1 pulado. `tsc` e `eslint` limpos.
 - **Para colocar no ar:** mesclar, deploy, `npm run migrar` (cria `trocas_email`) e depois `npm run papeis` não é necessário (a migração já dá a permissão ao `tuxcoin_app`). Usa o e-mail real do ACS que já está configurado.
 - **Passo a passo do time:** liberar os dispositivos (`dispositivos:liberar -- --mfa-pendente`, PR #69), entrar na conta do seed, ativar o MFA, ir em Configurações > E-mail e trocar para o endereço real.
+
+### MFA exigido nas contas do seed e liberação de dispositivos (14/10/2026)
+
+- **Feito em produção (Sara):** `npm run mfa:exigir -- --confirmar` nas 4 contas do seed (#2 a #5), depois de ver a simulação.
+- **Problema achado:** a conta do Giovanni, sem MFA, bateu o limite de 3 dispositivos e o login respondeu "Limite de dispositivos atingido". Sem MFA ativo, a pessoa não recebe a lista de dispositivos no login (seria vazamento para quem só tem a senha), então não tinha saída pela tela, e a conta é justamente a que precisa entrar para ativar o autenticador.
+- **Feito:** `npm run dispositivos:liberar -- <email> | --mfa-pendente [--confirmar]` (`db/liberarDispositivos.js`). Revoga os dispositivos ativos, encerra as sessões deles e grava `dispositivos_liberados_por_admin`. `--mfa-pendente` pega só quem exige MFA e ainda não o ativou. Simulação por padrão. Substitui o `UPDATE` manual da seção 10.4. 6 testes novos.
+- **Efeito:** no próximo login a pessoa entra como dispositivo novo, que é registrado normalmente, e cai no fluxo de ativar o MFA. O motor de risco vê "dispositivo novo" nesse acesso (login ainda em observação).
+- **Para colocar no ar:** mesclar e deploy. Sem migração e sem variável.
