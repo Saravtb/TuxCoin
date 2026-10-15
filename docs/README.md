@@ -9,14 +9,15 @@ planejamento e os diários.
 | Pasta | O que tem | Arquivos |
 |---|---|---|
 | `projeto/` | Escopo, equipe, acessos e custo | `divisao-equipe.md`, `matriz-acesso.md`, `custo-estimado.md` |
-| `referencia/` | Como a aplicação funciona hoje: fluxos, endpoints, dados, segurança, configuração, operação | `aplicacao.md` |
+| `referencia/` | Como a aplicação funciona hoje (fluxos, endpoints, dados, segurança, configuração, operação) e os diagramas da arquitetura | `aplicacao.md`, `arquitetura.md` |
 | `seguranca/` | Achados do pentest white box (WB-xx) | `pontos-pentest-whitebox.md` |
-| `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `melhorias-futuras.md`, `cutover-saldo.md`, `sessoes-dispositivos.md`, `motor-risco.md`, `cadastro.md` |
+| `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `autenticacao-adaptativa.md`, `melhorias-futuras.md`, `cutover-saldo.md`, `sessoes-dispositivos.md`, `motor-risco.md`, `cadastro.md` |
 | `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
-| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
+| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `email-acs.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
 
 ## Por onde começar
 
+- Quer ver o desenho da infraestrutura (rede, segredos, deploy, logs): `referencia/arquitetura.md`.
 - Quer entender a aplicação por inteiro (fluxos, endpoints, dados, configuração): `referencia/aplicacao.md`.
 - Quer saber o que o projeto é e como foi decidido: `projeto/divisao-equipe.md`.
 - Quer saber quem acessa o quê no Azure: `projeto/matriz-acesso.md`.
@@ -45,3 +46,5 @@ planejamento e os diários.
 7. Quem muda uma rota, uma tela, uma tabela ou uma variável de ambiente
    atualiza `referencia/aplicacao.md` no mesmo PR. Esse documento só serve
    se acompanhar o código.
+8. Quem muda a rede, um recurso do Azure ou um segredo atualiza
+   `referencia/arquitetura.md` no mesmo PR.

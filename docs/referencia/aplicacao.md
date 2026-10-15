@@ -6,6 +6,7 @@ Outros documentos tratam de assuntos específicos e são citados ao longo do tex
 
 | Assunto | Documento |
 | --- | --- |
+| Diagramas da arquitetura (rede, segredos, deploy, logs) | `docs/referencia/arquitetura.md` |
 | Cadastro | `docs/planejamento/cadastro.md` |
 | Motor de risco | `docs/planejamento/motor-risco.md` |
 | Sessões e dispositivos | `docs/planejamento/sessoes-dispositivos.md` |
@@ -27,12 +28,17 @@ O que a aplicação faz hoje:
 - Comprovante de transferência em PDF.
 - Avatar com validação rigorosa do arquivo.
 - Central de notificações com selo de não lidas.
-- Motor de risco em modo observação (calcula e registra, não bloqueia).
+- Motor de risco: calcula e registra sempre; em produção impõe a decisão nas transferências (`RISCO_MODO_ACAO=imposicao`) e observa no login (seção 4.12).
+- Segundo fator por TOTP com códigos de recuperação, step-up em ações sensíveis e MFA obrigatório para contas novas (4.14, 4.15, 4.17).
+- Recuperação de senha, troca de e-mail e encerramento da conta (4.18, 4.19, 4.20).
+- Dados pessoais no cadastro (CPF cifrado, nascimento, celular, endereço), com edição depois (4.21) e chaves Pix próprias (4.22).
 - Auditoria de ações em duas cópias (banco e Blob Storage).
 
-O que ainda não existe: segundo fator (TOTP), recuperação de senha, e-mail real, CPF, Pix com chave própria, QR, aplicação e cofrinho (o livro-razão já tem os tipos, as rotas não).
+O que ainda não existe: QR de Pix, aplicação e cofrinho (o livro-razão já tem os tipos, as rotas não), passkey e verificação do celular por SMS.
 
 ## 2. Arquitetura
+
+Os diagramas (visão geral, rede, segredos e identidades, deploy, logs) estão em `docs/referencia/arquitetura.md`. Resumo em texto:
 
 ```
 Navegador
@@ -45,8 +51,9 @@ App Service tuxcoin-app (Linux, Node 24)
    |-- Postgres (tuxcoin-db, acesso privado pela VNet)
    |-- Blob Storage (tuxcoinstorage, so Private Endpoint)
    |    containers: avatars, comprovantes, logs-auditoria
-   '-- Key Vault (kv-tuxcoin-sv01): o app le segredos por referencia
-        nas App Settings, com identidade gerenciada (docs/infra/key-vault.md)
+   |-- Key Vault (kv-tuxcoin-sv01): o app le segredos por referencia
+   |    nas App Settings, com identidade gerenciada (docs/infra/key-vault.md)
+   '-- Azure Communication Services (e-mail), quando EMAIL_PROVIDER=acs
 ```
 
 Pontos que decidem o desenho:
@@ -54,7 +61,7 @@ Pontos que decidem o desenho:
 - **Front e API na mesma origem.** O Next é compilado como export estático (`frontend/out`), copiado para `backend/public` na hora de montar o pacote, e servido pelo próprio Express. Por isso não há CORS em produção e os cookies funcionam com `SameSite=Strict`.
 - **O navegador nunca fala com o Blob Storage.** A Storage Account não tem acesso público. Avatar e comprovante passam pelo backend, em `/api/media/:token`.
 - **O Postgres só é alcançado pelo App Service**, pela integração com a VNet.
-- **Segredos no Key Vault.** `JWT_SECRET`, `AZURE_STORAGE_CONNECTION_STRING`, `DATABASE_URL` (usuário `tuxcoin_app`, sem DDL) e `MFA_CHAVE_V1` são referências `@Microsoft.KeyVault(...)`; o código só lê `process.env`. A conexão do administrador fica no cofre mas o app não a lê.
+- **Segredos no Key Vault.** `JWT_SECRET`, `AZURE_STORAGE_CONNECTION_STRING`, `DATABASE_URL` (usuário `tuxcoin_app`, sem DDL), `MFA_CHAVE_V1`, `DADOS_CPF_CHAVE_V1` e `ACS_EMAIL_CONNECTION_STRING` são referências `@Microsoft.KeyVault(...)`; o código só lê `process.env`. A conexão do administrador fica no cofre mas o app não a lê.
 - **Dois usuários de banco.** O app roda como `tuxcoin_app` (só `SELECT`/`INSERT`/`UPDATE` nas tabelas de que precisa, sem DDL). Migrações e scripts rodam como administrador (seção 6.4).
 - **Segundo fator em camadas.** Login em duas etapas (4.14) e step-up em ações sensíveis (4.15), com a chave de cifra do TOTP separada do `JWT_SECRET`.
 - **Em desenvolvimento** o Next roda na porta 3000 e faz proxy de `/api` para o Express na 3001 (`frontend/next.config.ts`).
@@ -707,9 +714,8 @@ Imprime quantos dispositivos foram revogados. Com `revogados: 0` o e-mail não b
 
 O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segurança correspondente quando existe:
 
-- **Sem segundo fator.** TOTP, códigos de recuperação e step-up real ainda não foram implementados (o Key Vault já existe, o que falta é o código). Por isso o motor de risco fica em observação.
-- **Sem e-mail real.** O cadastro funciona em modo demonstração: a posse do e-mail não é provada (WB-30).
-- **Sem recuperação de senha.**
+- **Login com segundo fator sempre pedido.** Quem tem TOTP ativo sempre passa pelo desafio; pular o segundo fator em dispositivo confiável (autenticação adaptativa) fica para a entrega final de 10/12/2026 (`docs/planejamento/autenticacao-adaptativa.md`). O motor de risco impõe a decisão só nas transferências; no login ainda observa.
+- **E-mail real depende de configuração.** Sem `EMAIL_PROVIDER=acs` o cadastro roda em modo demonstração e a posse do e-mail não é provada (WB-30). Passo a passo em `docs/infra/email-acs.md`.
 - **Quem executa código no app ainda alcança os dados da aplicação**, mesmo sem DDL: o `tuxcoin_app` lê e escreve nas tabelas dela (WB-19 fechado em 12/10/2026, risco residual descrito lá). O acesso ao Blob ainda é por chave de conta, agora guardada no Key Vault, até a identidade gerenciada (WB-18).
 - **Key Vault com endereço público**, fechado por firewall (sub-rede do app mais IP de operador) e por RBAC. Ponto de extremidade privado adiado por custo (`docs/infra/key-vault.md`, seção 8).
 - **Dispositivo reconhecido só pelo cookie.** Perder o cookie conta como dispositivo novo e, com o limite cheio, bloqueia o dono da conta. Plano em `docs/planejamento/sessoes-dispositivos.md`.
@@ -718,7 +724,7 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 - **Credenciais fracas no seed** (WB-01).
 - **Link de mídia é um bearer na URL** por 15 minutos (WB-13).
 - **Gatilho de append-only da auditoria fora do repositório** (WB-17).
-- **CPF, QR, aplicação, cofrinho** previstos no roadmap e ainda sem rotas.
+- **QR de Pix, aplicação e cofrinho** previstos no roadmap e ainda sem rotas.
 - **Pedidos de cadastro vencidos** sem rotina de purga.
 - **Reconciliação do livro-razão** só nos testes, ainda não periódica.
 
