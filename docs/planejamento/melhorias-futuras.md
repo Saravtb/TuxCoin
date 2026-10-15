@@ -159,9 +159,9 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
       usuário/senha na `DATABASE_URL`.
 - [ ] Configurar um alerta de orçamento no Azure (Cost Management) pra
       avisar antes de estourar o crédito de estudante.
-- [ ] Desenhar um diagrama da arquitetura (VNet, sub-redes, Private
-      Endpoint, App Service) pra colocar na doc — ajuda muito na hora de
-      apresentar/defender o projeto.
+- [x] Diagrama da arquitetura (VNet, sub-redes, Private Endpoint, App
+      Service, Key Vault, logs, deploy) em `docs/referencia/arquitetura.md`
+      (15/10/2026). Atualizar quando a rede ou os recursos mudarem.
 - [ ] Documentar um plano de disaster recovery simples: se o App Service
       cair, quanto tempo leva pra recriar tudo do zero seguindo a doc?
       (incluir a nota sobre pontos únicos de falha assumidos por custo —

@@ -635,3 +635,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **MFA:** a conta da Sara tem método além da senha. Para as outras contas com papel no `rg-tuxcoin`, a exigência depende do administrador do tenant; fica como risco aceito no WB-32.
 - **Rotação da chave do Storage (WB-18):** adiada para depois da reversão dos papéis temporários (16/10/2026), porque enquanto houver Proprietário a chave nova ficaria visível a eles. A solução definitiva é identidade gerenciada no Storage, antes de 10/12/2026.
 - **Amanhã:** reverter os papéis, enviar a tela de funções privilegiadas e rodar a conferência do Log de atividade e a consulta de `SecretGet`, `SecretList`, `SecretSet` e `VaultPatch`.
+
+### Diagrama da arquitetura e referência atualizada (15/10/2026)
+
+- **Feito:** `docs/referencia/arquitetura.md` com cinco diagramas Mermaid (visão geral, rede, segredos e identidades, do commit ao ar, logs e alerta) e a tabela das sub-redes e dos segredos do cofre. Diagramas renderizados e conferidos localmente.
+- **Corrigido em `aplicacao.md`:** a visão geral e as limitações diziam que TOTP, recuperação de senha e CPF não existiam; a lista de segredos do cofre estava incompleta; a autenticação adaptativa ganhou a data de 10/12/2026.
+- **Índices:** `docs/README.md` aponta para o novo documento e ganhou a regra 8 (quem muda a rede ou um recurso atualiza o diagrama).

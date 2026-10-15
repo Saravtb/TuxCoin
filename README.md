@@ -85,7 +85,7 @@ script simplificado sugeria (o script tinha, por exemplo, um firewall
 `0.0.0.0-255.255.255.255` no Postgres — identificado como inseguro e
 descartado). O passo a passo completo, decisão por decisão, com o motivo
 de cada escolha, está em **`docs/projeto/divisao-equipe.md`** (seção "Deploy real
-no Azure"). Resumo da arquitetura final:
+no Azure"). Os diagramas estão em **`docs/referencia/arquitetura.md`**. Resumo da arquitetura final:
 
 - **Rede**: uma única VNet (`rg-tuxcoin-vnet`) com três sub-redes —
   Postgres, Private Endpoints (Storage) e saída do App Service. Postgres e
