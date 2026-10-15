@@ -649,3 +649,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Luiz, avatar (PR #67):** miniatura de 96 px e remoção do avatar antigo na troca de foto. Documentado em 4.11.
 - **Giovanni, telas (PRs #88 e a grade de Configurações):** formulários de edição e Configurações em duas colunas. Só visual; sem rota nova.
 - **Yasmin e Giovanni:** diários de bordo entraram na `main`. Cada pessoa mantém o seu; não editei os deles.
+
+### Troca do aplicativo autenticador (15/10/2026)
+
+- **Problema visto pela Sara:** ao registrar um aplicativo novo, o primeiro continuava sendo o único que valia. Causa: com o MFA ativo não existia como cadastrar outro aplicativo (`/mfa/iniciar` responde 409), e contas com MFA obrigatório nem podem desativar. Quem trocava de celular ficava preso ao app antigo ou dependia do administrador.
+- **Feito:** botão "Trocar aplicativo" em Configurações, com duas rotas (`/mfa/trocar/iniciar` e `/mfa/trocar/confirmar`). Pede senha e o fator atual (ou um código de recuperação, para quem perdeu o celular); o app antigo vale até o novo ser confirmado com um código, e a troca é atômica. Encerra as outras sessões, avisa o dono e audita. Migração 017 (duas colunas em `mfa_totp`).
+- **Testes:** 5 novos em `mfa.test.js` (fluxo completo, recuperação, expiração, conta obrigatória, força bruta, sessão e CSRF). Quatro quebras provocadas (troca que não substitui, sem expiração, sem provar o fator atual, sem derrubar sessões) foram pegas.
+- **Para colocar no ar:** só depois do pentest desta semana, por ser rota nova de segurança. Depois do deploy, rodar a migração 017 no SSH. WB-34 aberto para o teste.
