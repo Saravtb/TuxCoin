@@ -1,5 +1,87 @@
 # Diário de bordo: Laura
 
+## 06/10/2026: Análise e implementação de controles nos logs de auditoria
+
+### Objetivo
+
+Analisar os mecanismos de auditoria do TuxCoin e identificar riscos relacionados à integridade, ao armazenamento e à proteção dos registros de segurança.
+
+### O que é cada peça (e por que ela existe no projeto)
+
+- **`backend/src/auditoria.js`**: módulo responsável por registrar eventos da aplicação.
+- **PostgreSQL**: banco de dados utilizado para armazenar os registros de auditoria.
+- **Azure Blob Storage**: serviço de armazenamento usado para manter uma cópia dos logs.
+- **Azurite**: emulador local do Azure Storage, utilizado para verificar o comportamento do armazenamento sem depender do serviço em nuvem.
+- **`monitorAuditoria.js` e `analisarLogs.js`**: arquivos relacionados ao monitoramento e à análise dos eventos.
+- **`retencaoAuditoria.js` e `auditoria-config/retencao-blob.json`**: componentes relacionados ao controle de retenção dos registros.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Analisei `backend/src/auditoria.js`** para entender como os eventos são registrados e identificar pontos que exigiam validação.
+2. **Trabalhei em `monitorAuditoria.js` e `analisarLogs.js`**, com foco na capacidade de acompanhar eventos e reconhecer registros inconsistentes.
+3. **Verifiquei a estrutura de armazenamento no PostgreSQL e no Azure Blob Storage**, utilizando o Azurite para simular localmente o serviço de armazenamento.
+4. **Trabalhei nos controles de retenção**, envolvendo `retencaoAuditoria.js` e `auditoria-config/retencao-blob.json`, para avaliar o tratamento de registros antigos.
+5. **Mantive o escopo das alterações na auditoria**, sem modificar funcionalidades de outras áreas do projeto.
+
+### Problemas encontrados no caminho
+
+- **Consistência dos registros:** era necessário verificar se os eventos permaneciam coerentes entre o banco de dados e o armazenamento de arquivos.
+- **Visibilidade dos eventos:** sem análise adequada, registros suspeitos ou malformados poderiam passar despercebidos.
+- **Retenção:** a existência de componentes de retenção, por si só, não comprova que a exclusão de registros antigos esteja funcionando ou configurada em produção.
+
+### Limitações (o que isso não prova)
+
+- As atividades descritas não comprovam implantação dos controles em produção no Azure.
+- A análise dos componentes não equivale a uma confirmação de que todos os riscos foram corrigidos.
+- A data foi reorganizada conforme solicitado; ainda não foi validada por commits ou registros do Azure.
+
+## 07/10/2026: Validação de logs, retenção e identificação de riscos de segurança
+
+### Objetivo
+
+Validar os mecanismos de auditoria, testar o tratamento de registros inválidos e identificar riscos nas dependências do backend e do frontend.
+
+### O que já existia (e o que faltava)
+
+- O projeto possuía mecanismos de gravação e análise de eventos, mas era necessário verificar como o analisador reagia a timestamps inválidos.
+- O mecanismo de retenção precisava ser testado em simulação antes de qualquer exclusão efetiva.
+- As dependências da aplicação precisavam ser verificadas quanto a alertas de segurança.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Executei testes locais de auditoria** com PostgreSQL e Azurite para verificar o funcionamento dos componentes de gravação e análise.
+2. **Analisei dois eventos válidos**, sem identificar problemas nesses registros.
+3. **Realizei um teste negativo com timestamp inválido.** O analisador reconheceu a inconsistência e retornou o código de saída `2`, sinalizando a falha.
+4. **Simulei a retenção por 90 dias.** O procedimento encontrou zero registros elegíveis para exclusão e não removeu dados.
+5. **Verifiquei as dependências com npm**, identificando alertas classificados como de severidade alta: um no backend e cinco no frontend.
+6. **Verifiquei os serviços do ambiente local**, incluindo PostgreSQL, Azurite, backend e frontend, para apoiar os testes.
+
+### Problemas encontrados no caminho
+
+- **Timestamp inválido:** um registro com data malformada precisava ser detectado, em vez de ser tratado como um evento válido. O teste confirmou a sinalização por código de saída `2`.
+- **Retenção sem registros elegíveis:** a simulação retornou zero registros antigos. Isso confirma a execução da simulação, mas não demonstra como a exclusão funcionaria com dados elegíveis.
+- **Alertas nas dependências:** o npm apontou **1 vulnerabilidade alta no backend e 5 no frontend**. Não há confirmação de correção desses alertas nessa data.
+
+### Resultado dos testes
+
+- **Eventos válidos:** dois registros analisados sem problemas identificados.
+- **Evento inválido:** timestamp incorreto detectado; código de saída `2`.
+- **Retenção:** simulação de 90 dias concluída, com zero registros elegíveis e nenhuma exclusão.
+- **Dependências:** seis alertas de severidade alta identificados no total, sem correção comprovada.
+
+### Limitações (o que isso não prova)
+
+- Os testes foram locais; não comprovam funcionamento em produção no Azure.
+- O resultado da simulação de retenção não comprova a exclusão correta de registros antigos.
+- Os alertas do npm indicam riscos nas dependências, mas não comprovam exploração dessas vulnerabilidades.
+- A data foi reorganizada conforme solicitado; ainda não foi validada por commits ou registros do Azure.
+
+### Próximos passos
+
+- Consultar os detalhes dos alertas do npm para identificar os pacotes afetados e avaliar correções compatíveis.
+- Testar a retenção com registros de teste efetivamente mais antigos que o prazo configurado.
+- Conferir o histórico de commits para confirmar as datas das atividades.
+
 ## 12/10/2026: Filtro de dados sensíveis nos logs de auditoria
 
 ### Objetivo
@@ -113,7 +195,7 @@ Atender dois itens da lista de melhorias da minha área (`docs/planejamento/melh
 
 ### Próximos passos
 
-- **PR #43 (retenção) já mesclado.** Verificar o status e a revisão do PR #50 (alertas), cujo merge ainda não foi confirmado.
+- **PR #43 (retenção) e PR #50 (alertas) já estão na `main`:** o #50 entrou pelo merge commit `ab40591`, na noite de 13/10 (horário de Brasília).
 - Sugerir ao Giovanni registrar o comprovante negado na rota `/:id/comprovante` (sem copiar o texto da URL e com algum limite, para o log não encher).
 - **Cuidado com a imutabilidade (WORM) no Blob:** o espelho usa Append Blob (`appendBlock` no `blob.js`), e uma política de imutabilidade comum bloqueia novos appends. É preciso permitir appends protegidos, senão o espelho para de gravar e a falha só aparece como `console.error`. Testar antes numa conta separada e começar com a política desbloqueada.
 - Decidir com o time o prazo de retenção e se o alerta de falhas merece automação.
@@ -136,10 +218,9 @@ Atender dois itens da lista de melhorias da minha área (`docs/planejamento/melh
 - Teste adicionado: a mensagem `Contato: teste@exemplo.com` deve ser sanitizada para `Contato: t***@exemplo.com`.
 - **Situação:** código integrado à `main`; não há evidência aqui de verificação específica dessa alteração em produção.
 
-**Pendências preservadas:** decidir política e execução periódica da retenção; configurar o ciclo de vida no Blob; revisar o impacto da máscara na detecção de credential stuffing; verificar o PR #50; conferir logs de produção com a equipe autorizada.
+**Pendências preservadas:** decidir política e execução periódica da retenção; configurar o ciclo de vida no Blob; revisar o impacto da máscara na detecção de credential stuffing; conferir logs de produção com a equipe autorizada.
 
 **Nota sobre outro trabalho em 14/10:** houve um commit `a1f740a` na branch `dev/laura` para auditoria transacional e outbox. Seu envio à branch não demonstra integração à `main`; portanto não foi contabilizado entre as entregas mescladas.
-
 
 ### 14/10/2026 — Proteção adicional contra vazamento e inflação dos logs
 
@@ -184,21 +265,75 @@ Atender o item "construir uma telinha (ou endpoint) simples de consulta aos logs
 5. **Script `npm run auditoria:consultar`** (`db/consultarAuditoria.js`): opções `--cliente`, `--acao`, `--ip`, `--dias` ou `--de`/`--ate` (datas em UTC; o `--ate` inclui o dia), `--limite`, `--cursor` e `--json`. Usa a `DATABASE_URL` (o usuário da aplicação), não a credencial de administrador. **Cada consulta fica registrada** na própria auditoria como `auditoria_consultada`, com os filtros e a quantidade de linhas.
 6. **Testes:** 18 novos em `test/consultaAuditoria.test.js`: filtros aceitos e recusados (inclusive tentativa de injeção SQL), SQL montado só com os filtros informados, cursor da próxima página e opções do script. Um deles roda contra um Postgres de verdade: grava 8 logs, percorre 3 páginas e confere que nada se repete nem é pulado, além dos filtros de IP e de período.
 7. **Teste local:** criei o banco descartável `tuxcoin_teste` no Postgres do Docker. Os 18 testes passaram, e a suíte inteira com banco (`TEST_ADMIN_URL`) deu 323 passando, 0 falhas e 1 pulado (o da base real de geolocalização). Rodei o script de ponta a ponta: listou as páginas, mostrou o `--cursor` da próxima e o registro `auditoria_consultada` apareceu na consulta seguinte.
+8. **15/10 — ajuste de segurança, já na `main`:** a consulta passa os `detalhes` de cada registro por `sanitizar()` antes de devolver. Os testes ganharam um caso com senha e e-mail (35 testes, 34 passando, 1 pulado). O ajuste foi feito com o Claude Code na VM (commit `68b6316`) e entrou no mesmo PR da consulta.
 
 ### Problemas encontrados no caminho
 
 - O `package.json` é compartilhado: entrou só a linha do `auditoria:consultar`, e eu aviso o time.
 - O script carrega o `blob.js` para registrar a consulta, então sem a variável do Storage aparece o aviso "`AZURE_STORAGE_CONNECTION_STRING` não configurada". É inofensivo: a consulta funciona e o registro vai só para o Postgres.
+- Na VM compartilhada, o script terminou sem nenhuma mensagem. A causa era que não havia Postgres do TuxCoin rodando ali (nada escutando nas portas 5432 e 5433), e o erro de conexão chega com a mensagem vazia. Melhoria possível: mostrar `e.code` quando a mensagem vier em branco.
 
 ### Limitações (o que isso não prova)
 
 - **Sem índice por data** em `logs_auditoria` (só por cliente e por ação). Com a tabela grande, filtrar só por período vai ficar lento. A migração é da área da Yasmin.
-- O script mostra os logs **como foram gravados**. Os que são de antes da correção do filtro (commit `a314dde`) podem ter o que o filtro antigo deixava passar, como o pedaço depois do `@` de uma senha digitada no campo de e-mail.
+- A consulta passa os detalhes pelo filtro **ao sair**, então os logs antigos também saem protegidos, mas o que já está gravado no banco continua como foi gravado: o filtro age só na leitura.
 - Se a gravação do `auditoria_consultada` falhar, a consulta acontece mesmo assim (a auditoria nunca derruba a ação principal).
-- Testado só no banco local. Não rodei em produção.
+- Testado só em banco local. Não rodei em produção.
 
 ### Próximos passos
 
 - Pedir à Yasmin o índice em `criado_em`.
-- **Fase 2 (decisão do time, com a Sara):** como marcar quem é auditor no app. Depois, `GET /api/auditoria` (área do Giovanni) com MFA obrigatório e confirmação recente do código, resposta 404 para quem não é auditor, limite de requisições e a mesma `consultarAuditoria`. Por fim, uma tela simples, só de leitura.
+- **Fase 2 (em andamento, ver 15/10):** o endpoint `GET /api/auditoria`, em rascunho no PR #100.
 - Acrescentar o `auditoria:consultar` à tabela de comandos de manutenção do README (área da Sara).
+
+## 15/10/2026: Revisão de segurança dos logs, endurecimento do filtro e endpoint de consulta (fase 2a)
+
+### Objetivo
+
+Procurar vulnerabilidades na parte de logs, corrigir o que é da minha área e começar o endpoint de consulta (fase 2 do item 1 da minha lista de melhorias).
+
+### O que é cada peça
+
+- **Claude Code na VM:** instalei o Claude Code (versão 2.1.301) na máquina `PontoCego` (VM compartilhada, com outros projetos) e usei para três tarefas: ajuste na consulta, revisão de segurança somente leitura e correções no filtro e no endpoint. Os commits trazem `Co-Authored-By: Claude`. Cada resultado foi conferido por mim com `git show --stat`, `git diff` e a suíte de testes.
+- **`laura/endurecer-filtro`:** correções do filtro (`sanitizar.js`) e da gravação (`auditoria.js`).
+- **`laura/endpoint-auditoria`:** `GET /api/auditoria`, somente leitura, em dois arquivos novos (`src/routes/auditoria.js` e `test/rotaAuditoria.test.js`).
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Atualizei a cópia da VM** (`git pull` no `main`) e rodei os testes. Os meus passaram (23 testes dos arquivos de auditoria, 0 falhas). Dois testes do `seed` (da Sara) falhavam: a causa era o `.env` local da VM com `NODE_ENV=development`, que o `dotenv` carrega antes da trava de produção do seed. Rodando de outra pasta, ou com o `.env` fora do caminho, passam (127 testes, 0 falhas). Não é problema do código; o teste é frágil por depender de não existir `.env`.
+2. **Revisão de segurança somente leitura** dos logs, com o Claude Code (sem editar arquivos, sem rede e sem imprimir segredos). Achados, com arquivo e linha na saída dele, **ainda por confirmar e por dono**:
+   - **A (alta):** o handler de erro do `server.js` faz `console.error(err)`; com JSON malformado, o `body-parser` anexa o texto cru da requisição ao erro, e uma senha ou código poderia ir em claro para o log do App Service, sem login. Ainda não confirmei isso localmente. Dono: Giovanni.
+   - **B (média):** o espelho no Blob tem corrida no `create()` na virada do dia; o limite de blocos do Append Blob é uma suposição a confirmar na documentação; e a falha só aparece como `console.error`. Dono: Luiz, comigo.
+   - **C (média):** quem não tem login pode inflar o log; os limites usam o IP inteiro (sem tratar IPv6), ficam em memória, e o erro de JSON não tem limite. Dono: Giovanni.
+   - **D (média):** uma senha digitada no campo de e-mail sai quase inteira (`x@meu.segredo2024` vira `x***@meu.segredo2024`). Corrigir muda o formato do e-mail mascarado: decisão do time.
+   - **E (média, alta se confirmado):** o gatilho de append-only só existe no banco de produção, fora do repositório; falta confirmar qual usuário o app usa lá. Donos: Yasmin e Sara.
+   - **F a J (baixas):** IP sem validação, outros `console.error(err)`, caracteres de direção de texto, senha no texto de um comando em `papeis.js`, e scripts que não espelham no Blob.
+   - **O que está bom:** nenhum SQL é montado com texto do usuário, as linhas do Blob são JSON (sem quebra de linha forjável), e a API só tem `SELECT` e `INSERT` na tabela de logs, no papel.
+3. **Endurecimento do filtro** (branch `laura/endurecer-filtro`, commit `929bdcb`, só `sanitizar.js`, `auditoria.js` e testes):
+   - nomes redigidos pelo **nome exato** da chave: `pwd`, `pass`, `pin`, `rg`, `uf`, `nome`, `cidade` (por trecho, `pass` pegaria `passos` e `rg` pegaria `cargo`);
+   - números de 11 dígitos ou mais passam pela limpeza de CPF e telefone, e o `+55` é tratado antes do telefone;
+   - caracteres invisíveis de controle e de direção de texto são removidos;
+   - na gravação, um IP inválido vira `null` (o valor bruto, filtrado e cortado em 64 caracteres, vai em `detalhes.ipBruto`) e uma ação fora do formato vira `acao_invalida` (original em `detalhes.acaoOriginal`). O evento nunca é descartado.
+   - Conferi com `git grep` que nenhuma chamada de auditoria usa os nomes novos como campo e que nenhuma ação real fica fora do formato (`RISCO_MODO_ACAO` e `ENCERRAR` eram configuração e texto de teste, não eventos).
+   - **Testes:** 345 executados, 136 passando, 0 falhas, 209 pulados (os de banco, que precisam de `TEST_ADMIN_URL`).
+4. **Endpoint `GET /api/auditoria`** (branch `laura/endpoint-auditoria`, commits `a84f135` e `49a69b1`, **PR #100 em rascunho**):
+   - só quem está em `AUDITORES_IDS` acessa; os demais recebem 404 (lista vazia ou ausente = ninguém);
+   - exige step-up (`consultar_auditoria`) e tem limite de 20 consultas por 15 minutos por auditor;
+   - usa `consultarAuditoria` (que já passa os detalhes pelo filtro) e registra cada consulta com o `clienteId` de quem consultou e `origem: 'api'`;
+   - resposta com `Cache-Control: no-store`; falha do banco devolve 500 genérico, e o erro vai ao console já filtrado;
+   - **Testes:** 9 da rota (sem sessão, não auditor, lista vazia, sem step-up, filtro inválido, consulta registrada, limite de 20, cabeçalho, falha do banco); suíte completa com 354 testes, 145 passando, 0 falhas, 209 pulados.
+   - Fiz só arquivos novos, para não mexer em área de outras pessoas sem combinar.
+
+### Problemas encontrados no caminho
+
+- O pedido ao Claude Code chegou com os `_` removidos em dois pontos (o do padrão da ação seria `/^[a-z0-9]{1,60}$/`, o que gravaria quase todo evento como `acao_invalida`). Conferi o código final: o padrão usado tem o `_`.
+- Na VM não existe Postgres do TuxCoin rodando (e ela é compartilhada), então os comandos de consulta ao banco não rodam lá. A conferência com dados reais precisa ser no meu computador ou por quem tem o SSH do App Service.
+- O Claude Code rodou num modo que não pede permissão a cada comando. O resultado ficou dentro do pedido, mas na próxima vez vou usar o modo que pergunta.
+
+### Limitações (o que isso não prova)
+
+- **O endpoint ainda não funciona sozinho:** falta registrar a rota no `server.js` (área do Giovanni), incluir `consultar_auditoria` na lista fechada de ações do step-up (MFA, Sara) e criar a App Setting `AUDITORES_IDS` no Azure (exige permissão no `tuxcoin-app`). Sem isso ele falha para o lado seguro (a rota não existe, ou nenhum auditor consegue o código).
+- O IP sai como está nos registros, com um `TODO` para mascarar; é decisão do time.
+- O teste do erro 500 prova que a **resposta HTTP** não vaza o erro, e não que o console fique limpo: um texto como `senha=segredo` não é um formato que o filtro reconhece.
+- O achado A e os outros itens da revisão vêm da leitura do código pelo Claude Code e **não foram reproduzidos por mim**. Os testes são locais, e nada foi verificado em produção.
+- Os dois PRs (`laura/endurecer-filtro` e o #100) não estão mesclados; os números de testes acima valem para as branches.
