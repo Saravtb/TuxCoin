@@ -346,6 +346,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ senha, ...fator }),
     }),
+  mfaTrocarIniciar: (senha: string, fator: FatorMfa) =>
+    request<{ segredo: string; uri: string }>("/auth/mfa/trocar/iniciar", {
+      method: "POST",
+      body: JSON.stringify({ senha, ...fator }),
+    }),
+  mfaTrocarConfirmar: (codigo: string) =>
+    request<{ ok: boolean; encerradas: number }>("/auth/mfa/trocar/confirmar", {
+      method: "POST",
+      body: JSON.stringify({ codigo }),
+    }),
   mfaRegenerar: (senha: string, fator: FatorMfa) =>
     request<{ ok: boolean; codigosRecuperacao: string[] }>("/auth/mfa/codigos-recuperacao", {
       method: "POST",

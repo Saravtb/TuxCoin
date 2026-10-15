@@ -644,3 +644,147 @@ test('conta encerrada com conta:remover leva o MFA junto', { skip: pular }, asyn
     assert.equal(n, 0, t);
   }
 });
+
+// ---- trocar o aplicativo autenticador (MFA continua ativo) ---------------------
+
+// Passar o mesmo navegador evita abrir um dispositivo novo (o limite e 3).
+async function logarComMfa(email, fator, b = new Navegador()) {
+  const d = (await entrarComSenha(b, email)).json.desafio;
+  const r = await entrarComMfa(b, d, fator);
+  return { b, r };
+}
+
+test('trocar o aplicativo: o antigo vale ate a confirmacao; depois so o novo vale', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const { b, r } = await logarComMfa(c.email, { codigo: codigoAgora(c.segredo) });
+  assert.equal(r.status, 200);
+  await esquecerUltimoPasso(c.id);
+  const outra = c.sessaoInicial; // outro dispositivo, com sessao aberta: cai na troca
+  assert.equal((await outra.req('GET', '/api/clientes/me')).status, 200);
+
+  // pede senha E fator atual
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { codigo: codigoAgora(c.segredo) } })).status, 400, 'sem senha');
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: 'errada-qualquer-coisa', codigo: codigoAgora(c.segredo) } })).status, 403);
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA } })).status, 401, 'senha sem fator');
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: '000000' } })).status, 401);
+
+  const ini = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo) } });
+  assert.equal(ini.status, 200, JSON.stringify(ini.json));
+  assert.ok(ini.json.segredo && ini.json.uri.startsWith('otpauth://totp/'));
+  assert.notEqual(ini.json.segredo, c.segredo);
+  assert.equal((await b.req('GET', '/api/auth/mfa')).json.ativo, true, 'o MFA nunca fica desligado no meio');
+
+  // segredo novo cifrado no banco, nunca em claro
+  const { rows: [l] } = await admin.query('SELECT segredo_novo_cifrado FROM mfa_totp WHERE cliente_id = $1', [c.id]);
+  assert.ok(l.segredo_novo_cifrado && !l.segredo_novo_cifrado.includes(ini.json.segredo));
+
+  // antes de confirmar, so o app antigo abre o login; o novo ainda nao
+  await esquecerUltimoPasso(c.id);
+  const antes = await logarComMfa(c.email, { codigo: codigoAgora(ini.json.segredo) }, b);
+  assert.equal(antes.r.status, 401, 'o app novo ainda nao vale');
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await logarComMfa(c.email, { codigo: codigoAgora(c.segredo) }, b)).r.status, 200, 'o app antigo ainda vale');
+  await esquecerUltimoPasso(c.id);
+
+  // codigo errado nao troca
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: '000000' } })).status, 401);
+  // o codigo do app ANTIGO nao confirma a troca
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(c.segredo) } })).status, 401);
+  await esquecerUltimoPasso(c.id);
+
+  const ok = await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini.json.segredo) } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.ok(ok.json.encerradas >= 1, 'as outras sessoes caem');
+  assert.equal((await outra.req('GET', '/api/clientes/me')).status, 401);
+  assert.equal((await b.req('GET', '/api/clientes/me')).status, 200, 'esta continua');
+  const st = (await b.req('GET', '/api/auth/mfa')).json;
+  assert.equal(st.ativo, true); assert.equal(st.codigosRestantes, 10, 'codigos de recuperacao seguem os mesmos');
+  const { rows: [pos] } = await admin.query('SELECT segredo_novo_cifrado, novo_criado_em FROM mfa_totp WHERE cliente_id = $1', [c.id]);
+  assert.equal(pos.segredo_novo_cifrado, null); assert.equal(pos.novo_criado_em, null);
+
+  // agora so o novo vale
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await logarComMfa(c.email, { codigo: codigoAgora(c.segredo) }, b)).r.status, 401, 'o app antigo morreu');
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await logarComMfa(c.email, { codigo: codigoAgora(ini.json.segredo) }, b)).r.status, 200, 'o app novo vale');
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await logarComMfa(c.email, { recuperacao: c.codigos[0] }, b)).r.status, 200, 'recuperacao continua valendo');
+
+  const { rows: notif } = await admin.query(`SELECT 1 FROM notificacoes WHERE cliente_id = $1 AND tipo = 'mfa_trocado'`, [c.id]);
+  assert.equal(notif.length, 1);
+  const { rows: aud } = await admin.query(
+    `SELECT acao FROM logs_auditoria WHERE cliente_id = $1 AND acao LIKE 'mfa_troca%' OR cliente_id = $1 AND acao = 'mfa_trocado'`, [c.id]);
+  const acoes = aud.map((x) => x.acao);
+  for (const a of ['mfa_troca_iniciada', 'mfa_troca_falhou', 'mfa_trocado']) assert.ok(acoes.includes(a), a);
+});
+
+test('trocar o aplicativo com codigo de recuperacao (celular perdido)', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const { b, r } = await logarComMfa(c.email, { recuperacao: c.codigos[0] });
+  assert.equal(r.status, 200);
+  const ini = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, recuperacao: c.codigos[1] } });
+  assert.equal(ini.status, 200, JSON.stringify(ini.json));
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini.json.segredo) } })).status, 200);
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await logarComMfa(c.email, { codigo: codigoAgora(ini.json.segredo) }, b)).r.status, 200);
+  assert.equal((await b.req('GET', '/api/auth/mfa')).json.codigosRestantes, 8, 'os dois usados foram gastos');
+});
+
+test('trocar o aplicativo: sem troca em andamento, expirada, sem MFA e conta obrigatoria', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const { b } = await logarComMfa(c.email, { codigo: codigoAgora(c.segredo) });
+  await esquecerUltimoPasso(c.id);
+  const sem = await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: '123456' } });
+  assert.equal(sem.status, 409); assert.equal(sem.json.codigo, 'TROCA_NAO_INICIADA');
+
+  const ini = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo) } });
+  assert.equal(ini.status, 200);
+  await admin.query(`UPDATE mfa_totp SET novo_criado_em = now() - interval '11 minutes' WHERE cliente_id = $1`, [c.id]);
+  const exp = await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini.json.segredo) } });
+  assert.equal(exp.status, 409); assert.equal(exp.json.codigo, 'TROCA_NAO_INICIADA');
+
+  // iniciar de novo troca o segredo pendente: o primeiro pendente deixa de servir
+  await esquecerUltimoPasso(c.id);
+  const ini2 = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo) } });
+  assert.equal(ini2.status, 200); assert.notEqual(ini2.json.segredo, ini.json.segredo);
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini.json.segredo) } })).status, 401);
+  await esquecerUltimoPasso(c.id);
+  assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini2.json.segredo) } })).status, 200);
+
+  // conta obrigatoria nao desativa, mas troca
+  await admin.query('UPDATE clientes SET mfa_obrigatorio = true WHERE id = $1', [c.id]);
+  await esquecerUltimoPasso(c.id);
+  const des = await b.req('POST', '/api/auth/mfa/desativar', { corpo: { senha: SENHA, codigo: codigoAgora(ini2.json.segredo) } });
+  assert.equal(des.status, 403);
+  await esquecerUltimoPasso(c.id);
+  const ini3 = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: codigoAgora(ini2.json.segredo) } });
+  assert.equal(ini3.status, 200, 'conta com MFA obrigatorio consegue trocar o aplicativo');
+
+  // sem MFA ativo nao ha o que trocar
+  const so = await novoCliente(); const bs = new Navegador();
+  assert.equal((await bs.login(so.email)).status, 200);
+  const nao = await bs.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: '123456' } });
+  assert.equal(nao.status, 409); assert.equal(nao.json.codigo, 'MFA_NAO_ATIVO');
+});
+
+test('trocar o aplicativo: forca bruta no segundo passo abre atraso e a troca nao acontece', { skip: pular }, async () => {
+  const c = await clienteComMfa();
+  const { b } = await logarComMfa(c.email, { codigo: codigoAgora(c.segredo) });
+  await esquecerUltimoPasso(c.id);
+  const ini = await b.req('POST', '/api/auth/mfa/trocar/iniciar', { corpo: { senha: SENHA, codigo: codigoAgora(c.segredo) } });
+  assert.equal(ini.status, 200);
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: '000000' } })).status, 401);
+  }
+  const bloq = await b.req('POST', '/api/auth/mfa/trocar/confirmar', { corpo: { codigo: codigoAgora(ini.json.segredo) } });
+  assert.equal(bloq.status, 429, 'atraso vale ate para o codigo certo');
+  const { rows: [l] } = await admin.query('SELECT segredo_novo_cifrado FROM mfa_totp WHERE cliente_id = $1', [c.id]);
+  assert.ok(l.segredo_novo_cifrado, 'segue pendente, nada trocou');
+});
+
+test('rotas de trocar o aplicativo exigem sessao e CSRF', { skip: pular }, async () => {
+  const anon = new Navegador();
+  for (const rota of ['/api/auth/mfa/trocar/iniciar', '/api/auth/mfa/trocar/confirmar']) {
+    assert.equal((await anon.req('POST', rota, { corpo: {}, csrf: false })).status, 401, rota);
+  }
+});

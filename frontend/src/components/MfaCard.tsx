@@ -10,9 +10,9 @@ import { CabecalhoSecao, CAMPO_ESCURO, CARTAO_ESCURO, TEXTO_ERRO, TEXTO_OK } fro
 type Etapa =
   | { tipo: "repouso" }
   | { tipo: "senha" }
-  | { tipo: "codigo"; segredo: string; uri: string }
+  | { tipo: "codigo"; segredo: string; uri: string; troca?: boolean }
   | { tipo: "recuperacao"; codigos: string[]; aviso: string }
-  | { tipo: "acao"; acao: "desativar" | "regenerar" };
+  | { tipo: "acao"; acao: "desativar" | "regenerar" | "trocar" };
 
 // QR desenhado no navegador: o segredo nao passa por nenhum servico de terceiros.
 function qrComoSvg(uri: string): string {
@@ -68,6 +68,13 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
   const ativar = (e: React.FormEvent) => {
     e.preventDefault();
     return executar(async () => {
+      if (etapa.tipo === "codigo" && etapa.troca) {
+        await api.mfaTrocarConfirmar(codigo.replace(/\s/g, ""));
+        limpar();
+        setMsg({ texto: "Aplicativo trocado. Só o novo vale a partir de agora, e os outros dispositivos foram desconectados. Pode apagar a entrada antiga do seu aplicativo.", tipo: "ok" });
+        await carregar();
+        return;
+      }
       const r = await api.mfaAtivar(codigo.replace(/\s/g, ""));
       setCodigo("");
       setEtapa({ tipo: "recuperacao", codigos: r.codigosRecuperacao, aviso: "Segundo fator ativado." });
@@ -84,6 +91,11 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
         await api.mfaDesativar(senha, fator());
         limpar();
         setMsg({ texto: "Segundo fator desativado. Os outros dispositivos foram desconectados.", tipo: "ok" });
+      } else if (acao === "trocar") {
+        const r = await api.mfaTrocarIniciar(senha, fator());
+        setSenha(""); setCodigo(""); setUsarRecuperacao(false);
+        setEtapa({ tipo: "codigo", segredo: r.segredo, uri: r.uri, troca: true });
+        return;
       } else {
         const r = await api.mfaRegenerar(senha, fator());
         setSenha(""); setCodigo("");
@@ -112,6 +124,9 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
               <Button variant="contorno" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "regenerar" }); }}>
                 Gerar novos códigos de recuperação
               </Button>
+              <Button variant="contorno" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "trocar" }); }}>
+                Trocar aplicativo
+              </Button>
               {!obrigatorio && (
                 <Button variant="perigo" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "desativar" }); }}>
                   Desativar
@@ -137,7 +152,9 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
       {etapa.tipo === "codigo" && (
         <form onSubmit={ativar} className="flex flex-col gap-3">
           <p className="text-sm text-[#d0d0d6]">
-            1. No aplicativo autenticador (Google Authenticator, Authy, 1Password…), escaneie o QR.
+            {etapa.troca
+              ? "1. No aplicativo NOVO, escaneie o QR. O antigo continua valendo até você confirmar o código abaixo."
+              : "1. No aplicativo autenticador (Google Authenticator, Authy, 1Password…), escaneie o QR."}
           </p>
           <div
             role="img"
@@ -153,7 +170,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
           <Input className={CAMPO_ESCURO} inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={codigo}
             onChange={(e) => setCodigo(e.target.value)} placeholder="000000" />
           <div className="flex gap-2">
-            <Button type="submit" disabled={codigo.replace(/\s/g, "").length < 6 || ocupado}>Ativar</Button>
+            <Button type="submit" disabled={codigo.replace(/\s/g, "").length < 6 || ocupado}>{etapa.troca ? "Trocar" : "Ativar"}</Button>
             <Button type="button" variant="fantasma" onClick={limpar}>Cancelar</Button>
           </div>
         </form>
@@ -180,7 +197,9 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
           <p className="text-sm text-[#d0d0d6]">
             {etapa.acao === "desativar"
               ? "Para desativar, confirme a senha e um código."
-              : "Para gerar novos códigos, confirme a senha e um código."}
+              : etapa.acao === "trocar"
+                ? "Para trocar o aplicativo, confirme a senha e um código do aplicativo atual (ou um código de recuperação, se perdeu o celular)."
+                : "Para gerar novos códigos, confirme a senha e um código."}
           </p>
           <Input className={CAMPO_ESCURO} type="password" autoComplete="current-password" value={senha}
             onChange={(e) => setSenha(e.target.value)} placeholder="Senha atual" />
@@ -194,7 +213,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
           <div className="flex gap-2">
             <Button type="submit" variant={etapa.acao === "desativar" ? "destructive" : "default"}
               disabled={!senha || !codigo.trim() || ocupado}>
-              {etapa.acao === "desativar" ? "Desativar" : "Gerar códigos"}
+              {etapa.acao === "desativar" ? "Desativar" : etapa.acao === "trocar" ? "Continuar" : "Gerar códigos"}
             </Button>
             <Button type="button" variant="fantasma" onClick={limpar}>Cancelar</Button>
           </div>

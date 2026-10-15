@@ -71,6 +71,47 @@ router.post('/ativar', limitarSensiveis, async (req, res) => {
   }
 });
 
+// Trocar o aplicativo autenticador sem desligar o segundo fator (celular novo,
+// outro aplicativo). Serve tambem para conta com MFA obrigatorio, que nao pode
+// desativar. Passo 1: senha mais o fator ATUAL (codigo do app antigo ou codigo
+// de recuperacao). O segredo novo so passa a valer no passo 2.
+router.post('/trocar/iniciar', limitarSensiveis, conferirSenha, async (req, res) => {
+  try {
+    const r = await mfa.trocarIniciar(req.cliente.id, req.cliente.email, fatorDoCorpo(req));
+    await registrarAuditoria({ clienteId: req.cliente.id, acao: 'mfa_troca_iniciada', ip: req.ip });
+    res.json({ segredo: r.segredo, uri: r.uri });
+  } catch (err) {
+    if (err instanceof mfa.ErroMfa && err.codigo === 'CODIGO_INVALIDO') {
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'mfa_troca_falhou', ip: req.ip });
+    }
+    responderErro(res, err);
+  }
+});
+
+// Passo 2: o primeiro codigo certo do aplicativo novo conclui a troca. O app
+// antigo deixa de valer e as outras sessoes caem, porque a protecao mudou.
+router.post('/trocar/confirmar', limitarSensiveis, async (req, res) => {
+  try {
+    await mfa.trocarConfirmar(req.cliente.id, (req.body || {}).codigo);
+    const encerradas = await sessao.encerrarSessoesDoCliente(
+      req.cliente.id, 'mfa_trocado', { exceto: req.cliente.sessaoId });
+    await registrarAuditoria({
+      clienteId: req.cliente.id, acao: 'mfa_trocado', detalhes: { sessoesEncerradas: encerradas }, ip: req.ip,
+    });
+    await notificacoes.enviar(req.cliente.id, {
+      tipo: 'mfa_trocado',
+      titulo: 'Aplicativo autenticador trocado',
+      corpo: 'O login passou a pedir o código do novo aplicativo. Os outros dispositivos foram desconectados. Se não foi você, troque a senha.',
+    });
+    res.json({ ok: true, encerradas });
+  } catch (err) {
+    if (err instanceof mfa.ErroMfa && err.codigo === 'CODIGO_INVALIDO') {
+      await registrarAuditoria({ clienteId: req.cliente.id, acao: 'mfa_troca_falhou', ip: req.ip });
+    }
+    responderErro(res, err);
+  }
+});
+
 // Desativar: senha mais um segundo fator. Encerra as outras sessoes, porque a
 // protecao da conta mudou.
 router.post('/desativar', limitarSensiveis, conferirSenha, async (req, res) => {

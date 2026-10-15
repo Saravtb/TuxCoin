@@ -30,6 +30,7 @@ const ATRASO_MAX_S = 15 * 60;
 const DESAFIO_MIN = 5;
 const DESAFIO_TENTATIVAS = 5;
 const QTD_CODIGOS = 10;
+const TROCA_MIN = 10; // quanto tempo o segredo novo espera a confirmacao
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -117,6 +118,19 @@ async function iniciar(clienteId, email, pool = poolPadrao) {
 }
 
 // ---- conferir um segundo fator (codigo do app ou codigo de recuperacao) -------
+// Conta uma falha e abre o atraso progressivo. Roda dentro da transacao de
+// quem chama (a linha da conta ja esta travada).
+async function registrarFalha(c, clienteId, falhasAntes) {
+  const falhas = Math.min(falhasAntes + 1, 30);
+  const atraso = falhas >= FALHAS_ATE_ATRASO
+    ? Math.min(ATRASO_BASE_S * 2 ** (falhas - FALHAS_ATE_ATRASO), ATRASO_MAX_S) : 0;
+  await c.query(
+    `UPDATE mfa_totp SET tentativas_falhas = $2,
+            bloqueado_ate = CASE WHEN $3::int > 0 THEN now() + make_interval(secs => $3::int) ELSE NULL END
+      WHERE cliente_id = $1`, [clienteId, falhas, atraso]);
+  return { falhas, atraso };
+}
+
 // `ativo` diz em que estado a conta precisa estar: true para login e acoes
 // sensiveis, false para o primeiro codigo, que ativa. `depois` roda na mesma
 // transacao quando o fator esta certo.
@@ -165,13 +179,7 @@ async function conferir(clienteId, entrada, { ativo = true } = {}, depois = null
     }
 
     if (!metodo) {
-      const falhas = Math.min(l.tentativas_falhas + 1, 30);
-      const atraso = falhas >= FALHAS_ATE_ATRASO
-        ? Math.min(ATRASO_BASE_S * 2 ** (falhas - FALHAS_ATE_ATRASO), ATRASO_MAX_S) : 0;
-      await c.query(
-        `UPDATE mfa_totp SET tentativas_falhas = $2,
-                bloqueado_ate = CASE WHEN $3::int > 0 THEN now() + make_interval(secs => $3::int) ELSE NULL END
-          WHERE cliente_id = $1`, [clienteId, falhas, atraso]);
+      const { falhas, atraso } = await registrarFalha(c, clienteId, l.tentativas_falhas);
       await c.query('COMMIT');
       falha = new ErroMfa('CODIGO_INVALIDO', 'Codigo invalido.', 401, { esperarSegundos: atraso, falhas });
     } else {
@@ -195,6 +203,72 @@ async function ativar(clienteId, codigo, pool = poolPadrao) {
     return { codigosRecuperacao: await gravarCodigos(c, clienteId) };
   }, pool);
   return r.codigosRecuperacao;
+}
+
+// ---- trocar o aplicativo autenticador (com o MFA ativo) -----------------------
+// Passo 1: a pessoa prova o fator ATUAL (codigo do app antigo ou de
+// recuperacao, que e o caminho de quem perdeu o celular) e recebe um segredo
+// novo. Ele fica ao lado do atual e ainda nao vale para nada.
+async function trocarIniciar(clienteId, email, entrada, pool = poolPadrao) {
+  const segredo = totp.gerarSegredo();
+  await conferir(clienteId, entrada, { ativo: true }, async (c) => {
+    await c.query(
+      'UPDATE mfa_totp SET segredo_novo_cifrado = $2, novo_criado_em = now() WHERE cliente_id = $1',
+      [clienteId, cifra.cifrar(segredo, clienteId)]);
+    return null;
+  }, pool);
+  return { segredo: totp.base32Encode(segredo), uri: totp.uriOtpauth({ segredo, conta: email }) };
+}
+
+// Passo 2: o primeiro codigo certo do aplicativo NOVO faz a troca. Na mesma
+// transacao o segredo atual some, e os desafios de login e os tokens de
+// step-up que estavam abertos deixam de valer. Os codigos de recuperacao
+// continuam os mesmos (nao dependem do aplicativo).
+async function trocarConfirmar(clienteId, codigo, pool = poolPadrao) {
+  if (!cifra.disponivel()) {
+    throw new ErroMfa('MFA_INDISPONIVEL', 'Segundo fator indisponivel no momento.', 503);
+  }
+  const c = await pool.connect();
+  let falha = null;
+  try {
+    await c.query('BEGIN');
+    const { rows: [l] } = await c.query(
+      `SELECT *, GREATEST(0, CEIL(EXTRACT(EPOCH FROM (bloqueado_ate - now()))))::int AS espera_s,
+              (novo_criado_em > now() - make_interval(mins => $2::int)) AS troca_valida
+         FROM mfa_totp WHERE cliente_id = $1 FOR UPDATE`, [clienteId, TROCA_MIN]);
+    if (!l || !l.ativo) throw new ErroMfa('MFA_NAO_ATIVO', 'O segundo fator nao esta ativo.', 409);
+    if (!l.segredo_novo_cifrado || !l.troca_valida) {
+      throw new ErroMfa('TROCA_NAO_INICIADA', 'Nao ha troca em andamento ou ela expirou. Comece de novo.', 409);
+    }
+    if (l.bloqueado_ate && l.espera_s > 0) {
+      throw new ErroMfa('MFA_BLOQUEADO', 'Muitas tentativas. Aguarde um pouco para tentar de novo.', 429,
+        { esperarSegundos: l.espera_s });
+    }
+    let novo;
+    try { novo = cifra.decifrar(l.segredo_novo_cifrado, clienteId); } catch {
+      throw new ErroMfa('MFA_INDISPONIVEL', 'Segundo fator indisponivel no momento.', 503);
+    }
+    const passo = typeof codigo === 'string' ? totp.verificar(novo, codigo, { ultimoPasso: null }) : null;
+    if (passo == null) {
+      const { falhas, atraso } = await registrarFalha(c, clienteId, l.tentativas_falhas);
+      await c.query('COMMIT');
+      falha = new ErroMfa('CODIGO_INVALIDO', 'Codigo invalido.', 401, { esperarSegundos: atraso, falhas });
+    } else {
+      await c.query(
+        `UPDATE mfa_totp SET segredo_cifrado = segredo_novo_cifrado, segredo_novo_cifrado = NULL,
+                novo_criado_em = NULL, ultimo_passo = $2, tentativas_falhas = 0, bloqueado_ate = NULL
+          WHERE cliente_id = $1`, [clienteId, passo]);
+      await c.query('DELETE FROM mfa_desafios WHERE cliente_id = $1', [clienteId]);
+      await c.query('DELETE FROM mfa_stepup WHERE cliente_id = $1', [clienteId]);
+      await c.query('COMMIT');
+    }
+  } catch (err) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
+  if (falha) throw falha;
 }
 
 async function regenerarCodigos(clienteId, entrada, pool = poolPadrao) {
@@ -246,6 +320,7 @@ async function consumirDesafio(id, executor = poolPadrao) {
 
 module.exports = {
   ErroMfa, estado, ativoParaLogin, iniciar, conferir, ativar, regenerarCodigos, desativar,
+  trocarIniciar, trocarConfirmar,
   criarDesafio, buscarDesafio, falhaNoDesafio, consumirDesafio,
   normalizarRecuperacao,
 };

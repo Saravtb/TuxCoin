@@ -104,7 +104,7 @@ backend/
     contratos/           interfaces entre blocos: risco, stepup, emailProvider, geo, notificacoes
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
-    migrations/          001 a 010 (007 TOTP, 008 step-up, 009 troca de dispositivo, 010 MFA obrigatório)
+    migrations/          001 a 017 (007 TOTP, 008 step-up, 009 troca de dispositivo, 010 MFA obrigatório, 017 troca do aplicativo autenticador)
     migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js,
     consultarAuditoria.js
   test/                  testes automatizados (node --test)
@@ -274,7 +274,8 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Cifra:** `backend/src/mfa/cifra.js`. AES-256-GCM, formato `v1.<iv>.<tag>.<texto>`, dado associado `tuxcoin:mfa:<clienteId>` (o segredo de uma conta não funciona na linha de outra). Chaves por versão em `MFA_CHAVE_V<n>`, o que permite rotação sem perder segredos antigos.
 - **Códigos de recuperação:** guardados como HMAC-SHA256 com chave derivada da chave do MFA; entram no lugar do código do app no login, em desativar e em regenerar. Usar um deles notifica e audita.
 - **Desativar e regenerar:** senha mais um fator. Desativar encerra as outras sessões.
-- **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
+- **Trocar o aplicativo (migração 017):** botão "Trocar aplicativo" no cartão, com o MFA já ativo. `POST /mfa/trocar/iniciar` pede a senha e o fator **atual** (código do app antigo ou código de recuperação, que é o caminho de quem perdeu o celular) e devolve um segredo novo, guardado cifrado em `mfa_totp.segredo_novo_cifrado` ao lado do atual, por 10 minutos. Enquanto isso o login segue valendo só com o app antigo, e o MFA nunca fica desligado. `POST /mfa/trocar/confirmar` recebe o primeiro código do app **novo**; só então, na mesma transação, o segredo novo substitui o atual, caem os desafios de login e os tokens de step-up abertos, as outras sessões são encerradas e o dono recebe a notificação `mfa_trocado`. Os códigos de recuperação não mudam. Erros no segundo passo contam no mesmo atraso progressivo. Iniciar de novo troca o segredo pendente. Vale também para conta com MFA obrigatório, que não pode desativar. Resolve o caso em que registrar um app novo não mudava nada: com o MFA ativo não havia como cadastrar outro, e o primeiro ficava valendo para sempre.
+- **Auditoria:** `mfa_iniciado`, `mfa_ativado`, `mfa_ativacao_falhou`, `mfa_desativado`, `mfa_troca_iniciada`, `mfa_troca_falhou`, `mfa_trocado`, `mfa_codigos_regenerados`, `login_mfa_falhou`, `login_senha_ok_mfa_pendente`, `login_mfa_indisponivel`, `mfa_recuperacao_usada`. Notificações: `mfa_ativado`, `mfa_desativado`, `mfa_trocado`, `mfa_codigos_regenerados`, `mfa_recuperacao_usada`, `mfa_bloqueado`.
 - **Migração tolerante:** se o deploy sair antes da migração 007, o login trata "tabela não existe" como "sem MFA" em vez de quebrar. Qualquer outro erro do banco propaga.
 - **MFA obrigatório para contas novas:** ver seção 4.17.
 
@@ -341,7 +342,7 @@ Implementado em `backend/src/mfa/obrigatorio.js`, `exigirAutenticacao` (`src/aut
 
 - **Quem:** toda conta criada pelo cadastro nasce com `mfa_obrigatorio = true`. Contas anteriores (e as do seed) ficam em `false` e continuam com MFA opcional.
 - **Barreira no servidor:** enquanto a conta exige MFA e o segundo fator não está **ativo**, `exigirAutenticacao` responde `403 MFA_CONFIGURACAO_OBRIGATORIA` em tudo, exceto `/api/auth/mfa/*`, `GET /api/auth/sessao` e `POST /api/auth/logout`. O login em si funciona (só com a senha, já que ainda não há segundo fator), mas a sessão não alcança dados, transferências nem notificações.
-- **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular se faz com os códigos de recuperação (regenerar) ou pelo suporte.
+- **Depois de ativar:** a conta fica liberada e o login passa a pedir o código (4.14). `POST /api/auth/mfa/desativar` responde `403 MFA_OBRIGATORIO` para essas contas; trocar de celular ou de aplicativo se faz pelo botão "Trocar aplicativo" (4.14), com o código do app atual ou um código de recuperação.
 - **Front:** `GET /sessao` devolve `mfaConfiguracaoPendente`. Quando é `true`, o layout mostra só a tela de ativação (`MfaCard` em modo obrigatório, sem botão de desativar) e libera o app depois de "Já guardei" nos códigos de recuperação.
 - **Migração tolerante:** antes da 010 a coluna não existe e nada é exigido (aviso no log). O cadastro, porém, grava a coluna: entre o deploy e a migração o cadastro novo falha (falha fechado). Rode `npm run migrar` logo depois do deploy.
 - **Por risco:** com `RISCO_MODO_LOGIN=imposicao`, um login de faixa alto ou muito_alto em conta sem MFA ativo marca a conta como `mfa_obrigatorio` (auditoria `conta_mfa_obrigatorio_por_risco`, notificação `mfa_obrigatorio_por_risco`). A marca só sai quando a pessoa ativa o MFA.
@@ -399,6 +400,8 @@ Legenda das colunas de proteção:
 | `POST /mfa/iniciar` | sim | sim | 10 falhas por 15 min por cliente | `senha` | `200` `{ segredo, uri }` (o segredo só vale depois de `ativar`) |
 | `POST /mfa/ativar` | sim | sim | idem | `codigo` | `200` `{ ok, codigosRecuperacao: [10] }`, mostrados uma única vez |
 | `POST /mfa/desativar` | sim | sim | idem | `senha` e `codigo` ou `recuperacao` | `200` `{ ok, encerradas }` (encerra as outras sessões) |
+| `POST /mfa/trocar/iniciar` | sim | sim | idem | `senha` e `codigo` ou `recuperacao` (fator atual) | `200` `{ segredo, uri }` (pendente por 10 min; o app antigo segue valendo). `409 MFA_NAO_ATIVO` |
+| `POST /mfa/trocar/confirmar` | sim | sim | idem | `codigo` do app novo | `200` `{ ok, encerradas }` (o novo vale, o antigo morre, as outras sessões caem). `409 TROCA_NAO_INICIADA` sem troca em andamento ou expirada |
 | `POST /mfa/codigos-recuperacao` | sim | sim | idem | `senha` e `codigo` ou `recuperacao` | `200` `{ ok, codigosRecuperacao }` (os antigos deixam de valer) |
 
 Erros relevantes:
@@ -544,7 +547,7 @@ O esquema vive em `backend/db/schema.sql` (tabelas originais) e em `backend/db/m
 | `lancamentos` | 002 | Livro-razão: débitos e créditos por operação, somente inserção |
 | `eventos_risco` | 005 | Avaliações do motor de risco, retenção de 90 dias |
 | `cadastros_pendentes` | 006 | Cadastro aguardando o código de verificação |
-| `mfa_totp` | 007 | Segredo TOTP cifrado (AES-256-GCM, com a versão da chave), `ativo`, último passo usado, falhas e bloqueio |
+| `mfa_totp` | 007, 017 | Segredo TOTP cifrado (AES-256-GCM, com a versão da chave), `ativo`, último passo usado, falhas e bloqueio; `segredo_novo_cifrado` e `novo_criado_em` guardam o segredo pendente de uma troca de aplicativo |
 | `mfa_codigos_recuperacao` | 007 | 10 códigos por conta, só o HMAC, uso único |
 | `mfa_desafios` | 007 | Desafio do login em duas etapas: hash do token, tentativas, expiração, uso |
 | `mfa_stepup` | 008 | Token de step-up: hash, cliente, sessão, ação, expiração e uso |
