@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 
-const banco = { selects: [], inserts: [], linhas: [] };
+const banco = { selects: [], inserts: [], linhas: [], falha: null };
 const stepupPedidos = [];
 function falso(caminho, exports) {
   const arquivo = require.resolve(caminho);
@@ -14,6 +14,7 @@ function falso(caminho, exports) {
 falso('../src/db', { pool: { query: async (sql, params) => {
   if (/^\s*INSERT INTO logs_auditoria/.test(sql)) { banco.inserts.push(params); return { rows: [] }; }
   banco.selects.push({ sql, params });
+  if (banco.falha) throw banco.falha;
   return { rows: banco.linhas };
 } } });
 falso('../src/blob', { anexarLog: async () => {} });
@@ -41,14 +42,14 @@ test.before(async () => {
   base = `http://127.0.0.1:${servidor.address().port}/api/auditoria`;
 });
 test.after(() => new Promise((ok) => servidor.close(ok)));
-test.beforeEach(() => { banco.selects.length = 0; banco.inserts.length = 0; banco.linhas = []; });
+test.beforeEach(() => { banco.selects.length = 0; banco.inserts.length = 0; banco.linhas = []; banco.falha = null; });
 
 async function pedir(clienteId, { query = '', token = 'ok' } = {}) {
   const headers = {};
   if (clienteId) headers['X-Teste-Cliente'] = String(clienteId);
   if (token) headers['X-StepUp-Token'] = token;
   const r = await fetch(`${base}/${query}`, { headers });
-  return { status: r.status, json: await r.json() };
+  return { status: r.status, headers: r.headers, json: await r.json() };
 }
 
 test('sem sessao: 401', async () => {
@@ -128,4 +129,24 @@ test('limite de 20 consultas por 15 minutos, por auditor', async () => {
   assert.match(r.json.erro, /Muitas consultas/);
   // Outro auditor tem a propria cota.
   assert.equal((await pedir(7)).status, 200);
+});
+
+test('resposta de sucesso vai com Cache-Control: no-store', async () => {
+  const r = await pedir(9);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+});
+
+test('falha do banco: 500 generico, sem o texto do erro original', async (t) => {
+  const erros = t.mock.method(console, 'error', () => {});
+  banco.falha = new Error('connection refused: senha=segredo host=pg-interno');
+  const r = await pedir(9);
+  assert.equal(r.status, 500);
+  assert.deepEqual(r.json, { erro: 'Erro ao consultar a auditoria.' });
+  assert.ok(!JSON.stringify(r.json).includes('segredo'));
+  assert.equal(r.headers.get('cache-control'), null);
+  assert.equal(banco.inserts.length, 0);
+  assert.equal(erros.mock.callCount(), 1);
+  assert.equal(erros.mock.calls[0].arguments[0], 'Erro ao consultar a auditoria:');
+  assert.equal(typeof erros.mock.calls[0].arguments[1], 'string');
 });

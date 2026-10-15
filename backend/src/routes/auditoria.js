@@ -5,7 +5,9 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { exigirAutenticacao } = require('../auth');
-const { registrarAuditoria, consultarAuditoria, validarFiltrosConsulta } = require('../auditoria');
+const {
+  registrarAuditoria, consultarAuditoria, validarFiltrosConsulta, sanitizar,
+} = require('../auditoria');
 const { stepup } = require('../contratos');
 const { resumirFiltros } = require('../../db/consultarAuditoria');
 
@@ -62,9 +64,10 @@ router.get('/', exigirAutenticacao, exigirAuditor, stepup.exigirStepUp('consulta
       });
       // TODO: mascarar o ip dos registros (decisao do time pendente). Por
       // enquanto vai como esta no banco.
+      res.set('Cache-Control', 'no-store');
       res.json({ registros: r.registros, proximoCursor: r.proximoCursor });
     } catch (err) {
-      console.error(err);
+      console.error('Erro ao consultar a auditoria:', sanitizar(String(err && err.message)).slice(0, 200));
       res.status(500).json({ erro: 'Erro ao consultar a auditoria.' });
     }
   });
