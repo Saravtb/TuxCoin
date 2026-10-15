@@ -1,11 +1,9 @@
 "use client";
 import { useState, useRef } from "react";
-import { Search, CheckCircle, FileText, ArrowRight, Send, Zap, ChevronRight } from "lucide-react";
+import { Search, CheckCircle, CircleCheck, FileText, ArrowRight, Send, Zap, ChevronRight, ChevronDown, X, UserRound, HandCoins, Check, type LucideIcon } from "lucide-react";
 import { api, type TipoChavePix } from "@/lib/api";
 import { ROTULO_CHAVE } from "@/components/ChavesPixCard";
 import { formatarReais } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 
 type Etapa = "busca" | "valor" | "confirmacao" | "sucesso";
 interface Destinatario { nome: string; }
@@ -20,7 +18,7 @@ interface Resultado { comprovante_url_temporaria?: string; }
 
 function Avatar({ nome, size = "md" }: { nome: string; size?: "sm" | "md" | "lg" }) {
   const sizes = { sm: "w-8 h-8 text-xs", md: "w-11 h-11 text-sm", lg: "w-14 h-14 text-base" };
-  const colors = ["bg-purple-200 text-purple-700", "bg-blue-200 text-blue-700", "bg-green-200 text-green-700", "bg-orange-200 text-orange-700", "bg-pink-200 text-pink-700"];
+  const colors = ["bg-[#7c5cd6] text-white", "bg-[#3b6fd8] text-white", "bg-[#1f9d55] text-white", "bg-[#d9772b] text-white", "bg-[#c8457f] text-white"];
   const color = colors[nome.charCodeAt(0) % colors.length];
   return (
     <div className={`${sizes[size]} ${color} rounded-full flex items-center justify-center font-bold flex-shrink-0`}>
@@ -29,18 +27,30 @@ function Avatar({ nome, size = "md" }: { nome: string; size?: "sm" | "md" | "lg"
   );
 }
 
+const CARTAO = "rounded-2xl border border-[#e3a943]/45 bg-[#0d0d10]/85 backdrop-blur-sm";
+const CAMPO = "w-full rounded-xl border border-white/10 bg-[#141418] text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors disabled:opacity-50";
+const BOTAO_OURO =
+  "botao-brilho w-full h-12 rounded-xl bg-[linear-gradient(90deg,#d99a2b,#f0bd58)] text-[#15130d] font-bold flex items-center justify-center gap-2 shadow-[0_0_22px_rgba(227,169,67,0.25)] disabled:opacity-50 disabled:pointer-events-none";
+
+// Titulo de cada etapa: icone dourado redondo + texto.
+function TituloEtapa({ icon: Icon, titulo, apagado = false }: { icon: LucideIcon; titulo: string; apagado?: boolean }) {
+  return (
+    <div className="px-6 pt-6 pb-4 flex items-center gap-3">
+      <span className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${apagado ? "bg-white/10 text-[#77777f]" : "bg-[#e3a943] text-[#15130d]"}`}>
+        <Icon size={17} strokeWidth={2.25} />
+      </span>
+      <p className={`font-bold text-lg ${apagado ? "text-[#77777f]" : "text-white"}`}>{titulo}</p>
+    </div>
+  );
+}
+
 // Etapa que ainda nao esta liberada. So aparece em tela larga, onde as tres
 // etapas ficam lado a lado e o espaco dela ficaria vazio.
-function EtapaPendente({ numero, titulo, texto }: { numero: number; titulo: string; texto: string }) {
+function EtapaPendente({ icon, titulo, texto }: { icon: LucideIcon; titulo: string; texto: string }) {
   return (
-    <div className="hidden xl:block rounded-2xl border border-dashed border-[#d9d9d9]">
-      <div className="px-5 py-4 border-b border-dashed border-[#e5e5e5] flex items-center gap-2">
-        <span className="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 bg-[#d4d4d4] text-white">
-          {numero}
-        </span>
-        <p className="font-semibold text-[#999] text-sm">{titulo}</p>
-      </div>
-      <p className="p-5 text-sm text-[#999]">{texto}</p>
+    <div className="hidden xl:block rounded-2xl border border-dashed border-white/15 bg-[#0d0d10]/50 backdrop-blur-sm">
+      <TituloEtapa icon={icon} titulo={titulo} apagado />
+      <p className="px-6 pb-6 text-sm text-[#8c8c94]">{texto}</p>
     </div>
   );
 }
@@ -111,18 +121,31 @@ export default function TransferirPage() {
 
   const valorReais = parseFloat(valor.replace(",", "."));
   const valorValido = !isNaN(valorReais) && valorReais > 0;
+  // Depois de enviar, os campos ficam travados mas sem apagar: a tela
+  // continua mostrando com clareza o que foi feito.
+  const travado = etapa === "sucesso" ? " disabled:opacity-100" : "";
 
   return (
-    <div>
+    // Fundo escuro de borda a borda, como na pagina inicial e no extrato.
+    <div className="sem-entrada relative -m-4 md:-m-8 p-4 md:p-8 min-h-screen bg-[#0b0b0d] text-white overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="anim-zoom-lento absolute inset-x-0 top-0 h-screen max-h-[900px] bg-cover bg-right pointer-events-none"
+        style={{ backgroundImage: "url(/transferir-fundo.jpg)" }}
+      >
+        <div className="absolute inset-0 bg-[#0b0b0d]/30" />
+        <div className="absolute inset-0 bg-[linear-gradient(0deg,#0b0b0d_0%,rgba(11,11,13,0)_35%)]" />
+      </div>
 
+      <div className="relative cascata">
       {/* Header */}
-      <div className="mb-7 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0">
-          <Send size={18} className="text-black" />
+      <div className="mb-8 md:pt-4 flex items-center gap-4">
+        <div className="w-14 h-14 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0 shadow-[0_0_22px_rgba(227,169,67,0.3)]">
+          <Send size={26} className="text-[#15130d]" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-[#111]">Transferir</h2>
-          <p className="text-sm text-[#888]">Transferência instantânea por chave Pix para qualquer cliente TuxCoin.</p>
+          <h2 className="text-3xl font-bold">Transferir</h2>
+          <p className="text-[#d0d0d6] mt-0.5">Transferência instantânea por chave Pix para qualquer cliente TuxCoin.</p>
         </div>
       </div>
 
@@ -130,59 +153,73 @@ export default function TransferirPage() {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 items-stretch">
 
       {/* Busca — etapa 1 */}
-      <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${etapa !== "busca" && destinatario ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
-        <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-          <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa !== "busca" && destinatario ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
-            {etapa !== "busca" && destinatario ? "✓" : "1"}
-          </span>
-          <p className="font-semibold text-[#111] text-sm">Quem vai receber?</p>
-        </div>
-        <div className="p-5 flex flex-col gap-3">
-          <select
-            aria-label="Tipo da chave"
-            value={tipoChave}
-            onChange={(e) => { setTipoChave(e.target.value as TipoChavePix); setChave(""); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
-            disabled={etapa === "sucesso"}
-            className="h-10 w-full rounded-lg border border-[--border] bg-[#f9fafb] px-3 text-sm text-[--foreground] focus:outline-none focus:border-[#e3a943] disabled:opacity-50"
-          >
-            {(Object.keys(ROTULO_CHAVE) as TipoChavePix[]).map((t) => (
-              <option key={t} value={t}>{ROTULO_CHAVE[t]}</option>
-            ))}
-          </select>
+      <div className={`${CARTAO} transition-all`}>
+        <TituloEtapa icon={UserRound} titulo="Quem vai receber?" />
+        <div className="px-6 pb-6 flex flex-col gap-3">
+          <label className="relative block rounded-xl border border-white/10 bg-[#141418] px-4 pt-2 pb-2 focus-within:border-[#e3a943] transition-colors">
+            <span className="block text-xs text-[#a9a9b2]">Tipo de chave</span>
+            <select
+              aria-label="Tipo da chave"
+              value={tipoChave}
+              onChange={(e) => { setTipoChave(e.target.value as TipoChavePix); setChave(""); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
+              disabled={etapa === "sucesso"}
+              className={`w-full appearance-none bg-transparent pr-8 text-sm text-white focus:outline-none disabled:opacity-50 [&>option]:bg-[#141418]${travado}`}
+            >
+              {(Object.keys(ROTULO_CHAVE) as TipoChavePix[]).map((t) => (
+                <option key={t} value={t}>{ROTULO_CHAVE[t]}</option>
+              ))}
+            </select>
+            <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#c9c9cf] pointer-events-none" />
+          </label>
           <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#bbb]" />
-              <Input
+            <div className="relative flex-1 min-w-0">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#c9c9cf] pointer-events-none" />
+              <input
                 type="text"
                 inputMode={tipoChave === "cpf" || tipoChave === "telefone" ? "numeric" : undefined}
                 autoComplete="off"
+                aria-label={PLACEHOLDER[tipoChave]}
                 placeholder={PLACEHOLDER[tipoChave]}
                 value={chave}
                 onChange={(e) => { setChave(e.target.value); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
                 onKeyDown={(e) => e.key === "Enter" && buscar()}
                 disabled={etapa === "sucesso"}
-                className="pl-8"
+                className={`${CAMPO} h-11 pl-10 pr-9 text-sm${travado}`}
               />
+              {chave && etapa !== "sucesso" && (
+                <button
+                  type="button"
+                  aria-label="Limpar"
+                  onClick={() => { setChave(""); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#c9c9cf] hover:text-white transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              )}
             </div>
-            <Button variant="outline" onClick={() => buscar()} disabled={buscando || !chave.trim() || etapa === "sucesso"} className="shrink-0 px-4">
+            <button
+              onClick={() => buscar()}
+              disabled={buscando || !chave.trim() || etapa === "sucesso"}
+              className={`botao-sobe shrink-0 h-11 px-5 rounded-xl border border-[#e3a943]/40 bg-[#e3a943]/10 text-[#e3a943] text-sm font-bold hover:bg-[#e3a943]/20 disabled:opacity-50 disabled:pointer-events-none${travado}`}
+            >
               {buscando ? <span className="animate-pulse">...</span> : "Buscar"}
-            </Button>
+            </button>
           </div>
 
           {erroBusca && (
-            <div className="flex items-center gap-2 bg-red-50 border border-red-100 rounded-xl px-3 py-2.5">
-              <span className="text-red-500 text-xs">{erroBusca}</span>
+            <div className="flex items-center gap-2 rounded-xl border border-[#f0414b]/30 bg-[#f0414b]/10 px-3 py-2.5">
+              <span className="text-[#ff7a82] text-xs">{erroBusca}</span>
             </div>
           )}
 
           {destinatario && (
-            <div className="flex items-center gap-3 p-3 rounded-xl bg-green-50 border border-green-100">
+            <div className="anim-revelar flex items-center gap-3 p-3.5 rounded-xl border border-white/10 bg-[#16161b]">
               <Avatar nome={destinatario.nome} size="md" />
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-[#111] text-sm">{destinatario.nome}</p>
-                <p className="text-xs text-[#888] truncate">Chave: {ROTULO_CHAVE[tipoChave]}</p>
+                <p className="font-semibold text-white">{destinatario.nome}</p>
+                <p className="text-xs text-[#8c8c94] truncate">Chave: {ROTULO_CHAVE[tipoChave]}</p>
               </div>
-              <CheckCircle size={16} className="text-green-500 flex-shrink-0" />
+              <CircleCheck size={22} className="text-[#3ecf6e] flex-shrink-0" />
             </div>
           )}
         </div>
@@ -190,25 +227,21 @@ export default function TransferirPage() {
 
       {/* Valor — etapa 2 */}
       {(etapa === "valor" || etapa === "confirmacao" || etapa === "sucesso") && destinatario ? (
-        <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${etapa === "confirmacao" || etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
-          <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "confirmacao" || etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
-              {etapa === "confirmacao" || etapa === "sucesso" ? "✓" : "2"}
-            </span>
-            <p className="font-semibold text-[#111] text-sm">Qual o valor?</p>
-          </div>
-          <div className="p-5 flex flex-col gap-4">
+        <div className={`${CARTAO} anim-revelar transition-all`}>
+          <TituloEtapa icon={HandCoins} titulo="Qual o valor?" />
+          <div className="px-6 pb-6 flex flex-col gap-4">
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#999] font-semibold text-lg pointer-events-none">R$</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[#d0d0d6] font-semibold text-lg pointer-events-none">R$</span>
               <input
                 type="number"
+                aria-label="Valor"
                 placeholder="0,00"
                 min={0}
                 step={0.01}
                 value={valor}
                 onChange={(e) => { setValor(e.target.value); setErroTransf(""); if (etapa === "confirmacao") setEtapa("valor"); }}
                 disabled={etapa === "sucesso"}
-                className="w-full border border-[#e5e5e5] rounded-xl pl-12 pr-4 py-3.5 text-2xl font-bold text-[#111] focus:outline-none focus:ring-2 focus:ring-[#e3a943] focus:border-transparent disabled:opacity-50"
+                className={`${CAMPO} h-16 pl-12 pr-4 text-3xl font-bold [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none${travado}`}
               />
             </div>
 
@@ -219,29 +252,29 @@ export default function TransferirPage() {
                   key={v}
                   onClick={() => { setValor(String(v)); setErroTransf(""); }}
                   disabled={etapa === "sucesso"}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50 disabled:pointer-events-none ${parseFloat(valor) === v ? "bg-[#e3a943] border-[#e3a943] text-black" : "border-[#e5e5e5] text-[#555] hover:border-[#e3a943]"}`}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-all disabled:opacity-60 disabled:pointer-events-none${travado} ${parseFloat(valor) === v ? "bg-[#e3a943]/20 border-[#e3a943]/70 text-[#e3a943]" : "border-white/10 bg-[#141418] text-[#c9c9cf] hover:border-[#e3a943]/60 hover:text-white"}`}
                 >
                   R$ {v}
                 </button>
               ))}
             </div>
 
-            <Button
+            <button
               onClick={() => setEtapa("confirmacao")}
               disabled={!valorValido || etapa === "sucesso"}
-              className="w-full gap-2"
+              className={`${BOTAO_OURO}${travado}`}
             >
-              Continuar <ChevronRight size={15} />
-            </Button>
+              Continuar <ChevronRight size={18} />
+            </button>
           </div>
         </div>
       ) : (
-        <EtapaPendente numero={2} titulo="Qual o valor?" texto="Primeiro escolha quem vai receber." />
+        <EtapaPendente icon={HandCoins} titulo="Qual o valor?" texto="Primeiro escolha quem vai receber." />
       )}
 
       {(etapa === "busca" || etapa === "valor") && (
         <EtapaPendente
-          numero={3}
+          icon={Check}
           titulo="Confirmar transferência"
           texto="O resumo aparece aqui para você conferir antes de enviar."
         />
@@ -249,44 +282,39 @@ export default function TransferirPage() {
 
       {/* Confirmação — etapa 3 */}
       {(etapa === "confirmacao" || etapa === "sucesso") && destinatario && (
-        <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${etapa === "sucesso" ? "border-[#e3a943]/40" : "border-[#f0f0f0]"}`}>
-          <div className="px-5 py-4 border-b border-[#f7f7f7] flex items-center gap-2">
-            <span className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center flex-shrink-0 ${etapa === "sucesso" ? "bg-[#e3a943] text-black" : "bg-[#111] text-white"}`}>
-              {etapa === "sucesso" ? "✓" : "3"}
-            </span>
-            <p className="font-semibold text-[#111] text-sm">Confirmar transferência</p>
-          </div>
-          <div className="p-5 flex flex-col gap-4">
+        <div className={`${CARTAO} anim-revelar`}>
+          <TituloEtapa icon={Check} titulo="Confirmar transferência" />
+          <div className="px-6 pb-6 flex flex-col gap-4">
             {/* Resumo */}
-            <div className="bg-[#f9f9f9] rounded-xl p-4 flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <Avatar nome={destinatario.nome} size="md" />
-                <div>
-                  <p className="text-xs text-[#999]">Destinatário</p>
-                  <p className="font-semibold text-[#111]">{destinatario.nome}</p>
-                  <p className="text-xs text-[#aaa]">Chave: {ROTULO_CHAVE[tipoChave]}</p>
+            <div className="rounded-xl border border-white/10 bg-[#141418]/80 p-4 flex flex-col gap-3">
+              <div className="flex items-center gap-3 pb-1">
+                <Avatar nome={destinatario.nome} size="lg" />
+                <div className="min-w-0">
+                  <p className="text-xs text-[#a9a9b2]">Destinatário</p>
+                  <p className="font-bold text-white text-lg truncate">{destinatario.nome}</p>
+                  <p className="text-xs text-[#a9a9b2]">Chave: {ROTULO_CHAVE[tipoChave]}</p>
                 </div>
               </div>
-              <div className="border-t border-[#ececec] pt-3 flex justify-between items-center">
-                <p className="text-sm text-[#999]">Valor</p>
-                <p className="text-2xl font-extrabold text-[#111]">{formatarReais(Math.round(valorReais * 100))}</p>
+              <div className="border-t border-white/10 pt-3 flex justify-between items-center gap-3">
+                <p className="text-sm text-[#d0d0d6]">Valor</p>
+                <p className="text-2xl font-extrabold text-white">{formatarReais(Math.round(valorReais * 100))}</p>
               </div>
-              <div className="flex justify-between items-center text-xs text-[#aaa]">
-                <span>Tipo</span>
-                <span className="flex items-center gap-1 font-medium text-[#555]"><Zap size={11} className="text-[#e3a943]" /> Transferência instantânea</span>
+              <div className="flex justify-between items-center gap-3 text-sm">
+                <span className="text-[#d0d0d6]">Tipo</span>
+                <span className="flex items-center gap-1.5 text-[#e4e4e8]"><Zap size={14} className="text-[#e3a943] fill-[#e3a943]" /> Transferência instantânea</span>
               </div>
             </div>
 
             {erroTransf && (
-              <div className="bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 text-xs text-red-500">{erroTransf}</div>
+              <div className="rounded-xl border border-[#f0414b]/30 bg-[#f0414b]/10 px-3 py-2.5 text-xs text-[#ff7a82]">{erroTransf}</div>
             )}
 
             {etapa !== "sucesso" && (
-              <Button onClick={confirmar} disabled={transferindo} className="w-full gap-2 h-12 text-base">
+              <button onClick={confirmar} disabled={transferindo} className={`${BOTAO_OURO} text-base`}>
                 {transferindo
                   ? <><span className="animate-pulse">Processando...</span></>
                   : <><ArrowRight size={18} /> Confirmar e transferir</>}
-              </Button>
+              </button>
             )}
           </div>
         </div>
@@ -296,53 +324,59 @@ export default function TransferirPage() {
 
       {/* Sucesso — etapa 4: faixa na largura toda, embaixo das tres etapas */}
       {etapa === "sucesso" && resultado && (
-        <div className="mt-5 bg-green-50 border border-green-200 rounded-2xl p-6 grid grid-cols-1 xl:grid-cols-3 gap-5 xl:items-center">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-              <CheckCircle size={28} className="text-green-600" />
+        <div className="anim-revelar mt-5 grid grid-cols-1 xl:grid-cols-3 gap-5">
+          <div className={`${CARTAO} xl:col-span-2 p-6 grid grid-cols-1 md:grid-cols-2 gap-5 md:items-center`}>
+            <div className="flex items-center gap-4">
+              <div className="w-16 h-16 rounded-full bg-[#3ecf6e]/15 flex items-center justify-center flex-shrink-0">
+                <CheckCircle size={34} className="text-[#3ecf6e]" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-bold text-white text-xl">Transferência realizada!</p>
+                <p className="text-sm text-[#3ecf6e] mt-0.5">
+                  {formatarReais(valorEnviado)} enviados para <strong>{destinatario?.nome}</strong>
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-bold text-green-800 text-lg">Transferência realizada!</p>
-              <p className="text-sm text-green-600">
-                {formatarReais(valorEnviado)} enviados para <strong>{destinatario?.nome}</strong>
-              </p>
+
+            <div className="rounded-xl border border-white/10 bg-[#141418]/80 p-4 flex flex-col gap-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#a9a9b2]">Destinatário</span>
+                <span className="font-semibold text-white truncate">{destinatario?.nome}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#a9a9b2]">Valor</span>
+                <span className="font-bold text-[#3ecf6e]">{formatarReais(valorEnviado)}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#a9a9b2]">Data</span>
+                <span className="font-semibold text-white">{new Date().toLocaleDateString("pt-BR")}</span>
+              </div>
             </div>
           </div>
 
-          <div className="bg-white/70 rounded-xl p-4 flex flex-col gap-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-[#aaa]">Destinatário</span>
-              <span className="font-medium text-[#111]">{destinatario?.nome}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#aaa]">Valor</span>
-              <span className="font-bold text-green-700">{formatarReais(valorEnviado)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#aaa]">Data</span>
-              <span className="font-medium text-[#111]">{new Date().toLocaleDateString("pt-BR")}</span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3">
+          <div className={`${CARTAO} p-6 flex flex-col justify-center gap-3`}>
             {resultado.comprovante_url_temporaria && (
               <a
                 href={resultado.comprovante_url_temporaria}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center justify-center gap-2 bg-white border border-green-200 rounded-xl py-3 text-sm font-semibold text-green-700 hover:bg-green-50 transition-colors"
+                className="botao-sobe flex items-center justify-center gap-2.5 rounded-xl border border-[#e3a943]/40 bg-[#e3a943]/10 py-3 text-sm font-bold text-[#e3a943] hover:bg-[#e3a943]/20"
               >
-                <FileText size={16} />
+                <FileText size={18} />
                 Baixar comprovante em PDF
               </a>
             )}
 
-            <Button variant="outline" onClick={nova} className="w-full">
+            <button
+              onClick={nova}
+              className="botao-sobe w-full rounded-xl border border-[#e3a943]/70 py-3 text-sm font-semibold text-white hover:bg-[#e3a943]/10"
+            >
               Nova transferência
-            </Button>
+            </button>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

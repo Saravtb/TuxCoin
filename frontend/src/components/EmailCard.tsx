@@ -4,6 +4,7 @@ import { Mail } from "lucide-react";
 import { api } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CAMPO_ESCURO, CARTAO_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 // Troca de e-mail em dois passos. 1) novo endereco + senha (o servidor ainda
 // pede o codigo do autenticador, pela janela de step-up) e manda um codigo ao
@@ -67,31 +68,23 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
   }
 
   return (
-    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
-          <Mail size={18} className="text-[#e3a943]" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-[#111]">E-mail</h3>
-          <p className="text-sm text-[#888]">
-            Atual: <span className="font-medium text-[#444]">{emailAtual}</span>. É por ele que você entra e recupera a senha.
-          </p>
-        </div>
-      </div>
+    <div className={`h-full ${CARTAO_ESCURO}`}>
+      <CabecalhoSecao icon={Mail} titulo="E-mail">
+        Atual: <span className="font-medium text-white">{emailAtual}</span>. É por ele que você entra e recupera a senha.
+      </CabecalhoSecao>
 
       {passo === 1 ? (
         <form onSubmit={pedir} className="flex flex-col gap-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
-              <Input type="email" autoComplete="email" value={novo} onChange={(e) => setNovo(e.target.value)}
+              <Input className={CAMPO_ESCURO} type="email" autoComplete="email" value={novo} onChange={(e) => setNovo(e.target.value)}
                 placeholder="Novo e-mail" />
-              {mesmo && <p className="text-xs text-[#b3261e]">Este já é o e-mail da sua conta.</p>}
+              {mesmo && <p className={`text-xs ${TEXTO_ERRO}`}>Este já é o e-mail da sua conta.</p>}
             </div>
-            <Input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)}
+            <Input className={CAMPO_ESCURO} type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)}
               placeholder="Sua senha" />
           </div>
-          <p className="text-xs text-[#888]">
+          <p className="text-xs text-[#a9a9b2]">
             Exige a verificação em duas etapas ativa: vamos pedir o código do aplicativo e mandar outro código para o novo endereço.
           </p>
           <div>
@@ -102,14 +95,14 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
         </form>
       ) : (
         <form onSubmit={confirmar} className="flex flex-col gap-3">
-          <p className="text-sm text-[#444]">{aviso}</p>
-          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={codigo}
+          <p className="text-sm text-[#d0d0d6]">{aviso}</p>
+          <Input className={CAMPO_ESCURO} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={codigo}
             onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} placeholder="Código de 6 dígitos" />
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={codigo.length !== 6 || carregando}>
               {carregando ? "Confirmando..." : "Confirmar troca"}
             </Button>
-            <button type="button" onClick={voltar} className="text-sm text-[#888] hover:underline">
+            <button type="button" onClick={voltar} className="text-sm text-[#a9a9b2] hover:text-white hover:underline">
               Usar outro endereço
             </button>
           </div>
@@ -118,7 +111,7 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
 
       {msg && (
         <p role={msg.tipo === "erro" ? "alert" : "status"}
-          className={`mt-3 text-sm ${msg.tipo === "ok" ? "text-[#2e7d32]" : "text-[#b3261e]"}`}>{msg.texto}</p>
+          className={`mt-3 text-sm ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>{msg.texto}</p>
       )}
     </div>
   );

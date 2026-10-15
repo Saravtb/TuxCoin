@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { CreditCard, KeyRound, Link2, Mail, Smartphone, type LucideIcon } from "lucide-react";
 import { api, type ChavePix, type TipoChavePix } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CARTAO_ESCURO, ITEM_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 export const ROTULO_CHAVE: Record<TipoChavePix, string> = {
   cpf: "CPF",
@@ -11,6 +12,12 @@ export const ROTULO_CHAVE: Record<TipoChavePix, string> = {
   aleatoria: "Chave aleatória",
 };
 const TIPOS: TipoChavePix[] = ["cpf", "email", "telefone", "aleatoria"];
+const ICONE_CHAVE: Record<TipoChavePix, LucideIcon> = {
+  cpf: CreditCard,
+  email: Mail,
+  telefone: Smartphone,
+  aleatoria: Link2,
+};
 
 // Chaves Pix da conta: a pessoa escolhe quais cadastrar (uma de cada tipo).
 // CPF e celular vem dos dados do cadastro; a aleatoria e gerada pelo servidor.
@@ -49,58 +56,61 @@ export function ChavesPixCard() {
   }
 
   const tem = (t: TipoChavePix) => chaves?.some((c) => c.tipo === t);
+  const faltando = chaves ? TIPOS.filter((t) => !tem(t)) : [];
 
   return (
-    <div className="h-full rounded-2xl border border-[#f0f0f0] bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e3a943]">
-          <KeyRound size={18} className="text-black" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-[#111]">Chaves Pix</h3>
-          <p className="text-sm text-[#888]">Escolha como você recebe transferências. Quem envia só vê o seu nome.</p>
-        </div>
-      </div>
+    <div className={`h-full ${CARTAO_ESCURO}`}>
+      <CabecalhoSecao icon={KeyRound} titulo="Chaves Pix" variante="ouro">
+        Escolha como você recebe transferências. Quem envia só vê o seu nome.
+      </CabecalhoSecao>
 
       {chaves && chaves.length > 0 && (
-        <ul className="mb-4 flex flex-col gap-2">
-          {chaves.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f0f0f0] bg-[#fafafa] px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#888]">{ROTULO_CHAVE[c.tipo]}</p>
-                <p className="break-all font-mono text-sm text-[#111]">{c.exibicao}</p>
+        <ul className={`flex flex-col gap-2 ${faltando.length > 0 ? "mb-4" : ""}`}>
+          {chaves.map((c) => {
+            const Icone = ICONE_CHAVE[c.tipo];
+            return (
+            <li key={c.id} className={`${ITEM_ESCURO} flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:border-[#e3a943]/40`}>
+              <div className="flex min-w-0 items-center gap-4">
+                <Icone size={22} className="flex-shrink-0 text-[#e3a943]" />
+                <div className="min-w-0">
+                  <p className="text-xs text-[#a9a9b2]">{ROTULO_CHAVE[c.tipo]}</p>
+                  <p className="break-all text-[15px] text-white">{c.exibicao}</p>
+                </div>
               </div>
-              <div className="flex gap-3">
+              <div className="flex gap-5">
                 {c.tipo === "aleatoria" && (
-                  <button type="button" onClick={() => copiar(c.exibicao)} className="text-sm font-semibold text-[#9a6b12] hover:underline">
+                  <button type="button" onClick={() => copiar(c.exibicao)} className="text-sm font-bold text-[#e3a943] hover:underline">
                     Copiar
                   </button>
                 )}
                 <button type="button" disabled={ocupado}
                   onClick={() => agir(() => api.pixRemoverChave(c.id), "Chave removida.")}
-                  className="text-sm text-[#b3261e] hover:underline disabled:opacity-50">
+                  className="text-sm text-[#f0414b] hover:underline disabled:opacity-50">
                   Remover
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {chaves && chaves.length === 0 && (
-        <p className="mb-4 text-sm text-[#666]">Você ainda não tem chave. Sem chave você consegue enviar, mas não receber.</p>
+        <p className="mb-4 text-sm text-[#a9a9b2]">Você ainda não tem chave. Sem chave você consegue enviar, mas não receber.</p>
       )}
 
+      {faltando.length > 0 && (
       <div className="flex flex-wrap gap-2">
-        {chaves && TIPOS.filter((t) => !tem(t)).map((t) => (
-          <Button key={t} type="button" variant="outline" disabled={ocupado}
+        {faltando.map((t) => (
+          <Button key={t} type="button" variant="contorno" disabled={ocupado}
             onClick={() => agir(() => api.pixCriarChave(t), `Chave cadastrada: ${ROTULO_CHAVE[t]}.`)}>
             + {ROTULO_CHAVE[t]}
           </Button>
         ))}
       </div>
+      )}
 
       {msg && (
-        <p role={msg.tipo === "erro" ? "alert" : "status"} className={`mt-3 text-sm ${msg.tipo === "ok" ? "text-green-700" : "text-[#b3261e]"}`}>
+        <p role={msg.tipo === "erro" ? "alert" : "status"} className={`mt-3 text-sm ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>
           {msg.texto}
         </p>
       )}

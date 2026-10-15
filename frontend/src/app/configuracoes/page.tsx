@@ -15,14 +15,16 @@ export default function ConfiguracoesPage() {
   const [versao, setVersao] = useState(0);
 
   return (
-    <>
-      <div className="mb-7 flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0">
-          <Settings size={18} className="text-black" />
+    // Fundo escuro de borda a borda, como nas outras paginas.
+    <div className="sem-entrada relative -m-4 md:-m-8 p-4 md:p-8 min-h-screen bg-[#070708] text-white">
+      <div className="cascata">
+      <div className="mb-7 md:pt-2 flex items-center gap-4">
+        <div className="w-14 h-14 rounded-xl bg-[#e3a943] flex items-center justify-center flex-shrink-0 shadow-[0_0_22px_rgba(227,169,67,0.3)]">
+          <Settings size={26} className="text-[#15130d]" />
         </div>
         <div>
-          <h2 className="text-xl font-bold text-[#111]">Configurações</h2>
-          <p className="text-sm text-[#888]">Seus dados, a foto do perfil, o e-mail, a senha, a verificação em duas etapas, os dispositivos conectados e o encerramento da conta.</p>
+          <h2 className="text-2xl md:text-3xl font-bold">Configurações</h2>
+          <p className="text-sm md:text-base text-[#a9a9b2]">Seus dados, a foto do perfil, o e-mail, a senha, a verificação em duas etapas, os dispositivos conectados e o encerramento da conta.</p>
         </div>
       </div>
 
@@ -36,6 +38,7 @@ export default function ConfiguracoesPage() {
         <DispositivosCard key={versao} />
         <EncerrarContaCard />
       </div>
-    </>
+      </div>
+    </div>
   );
 }

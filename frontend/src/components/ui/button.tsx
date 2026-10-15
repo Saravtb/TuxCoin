@@ -13,6 +13,10 @@ const buttonVariants = cva(
         outline: "border border-[--border] bg-white hover:bg-[--muted] text-[--foreground]",
         ghost: "hover:bg-[--muted] text-[--foreground]",
         destructive: "bg-[--destructive] text-white hover:bg-red-600",
+        // Variantes para as telas de fundo escuro.
+        contorno: "border border-[#e3a943]/70 bg-transparent text-[#e3a943] hover:bg-[#e3a943]/10",
+        fantasma: "text-[#c9c9cf] hover:bg-white/5 hover:text-white",
+        perigo: "border border-[#f0414b]/80 bg-transparent text-[#f0414b] hover:bg-[#f0414b]/10",
       },
       size: {
         default: "h-10 px-4 py-2",
