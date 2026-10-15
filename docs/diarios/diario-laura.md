@@ -139,3 +139,26 @@ Atender dois itens da lista de melhorias da minha área (`docs/planejamento/melh
 **Pendências preservadas:** decidir política e execução periódica da retenção; configurar o ciclo de vida no Blob; revisar o impacto da máscara na detecção de credential stuffing; verificar o PR #50; conferir logs de produção com a equipe autorizada.
 
 **Nota sobre outro trabalho em 14/10:** houve um commit `a1f740a` na branch `dev/laura` para auditoria transacional e outbox. Seu envio à branch não demonstra integração à `main`; portanto não foi contabilizado entre as entregas mescladas.
+
+
+### 14/10/2026 — Proteção adicional contra vazamento e inflação dos logs
+
+**Objetivo:** reforçar a sanitização dos registros de auditoria e impedir que entradas inesperadamente grandes aumentem excessivamente os dados gravados no PostgreSQL e no espelho do Azure Blob.
+
+**Alterações apresentadas no Pull Request (ainda sem confirmação de merge):**
+
+1. **`backend/src/auditoria.js`:** após sanitizar `detalhes`, aplica `limitarTamanho` com limite de 2.000 caracteres para o trecho JSON preservado. Quando ultrapassa o limite, grava um objeto com `truncado: true`, `tamanhoOriginal` e `inicio`. O objeto final pode exceder 2.000 caracteres por causa dos metadados. A mesma estrutura é encaminhada ao PostgreSQL e ao Blob.
+2. **Tratamento de erros:** as mensagens de falha ao gravar no PostgreSQL ou no Blob passam por `sanitizar` antes de serem exibidas no `console.error`, reduzindo o risco de expor senhas de conexão e chaves do Azure nos logs operacionais.
+3. **`backend/src/sanitizar.js`:** valida o conteúdo de campos de e-mail com `emailValido` antes de mascarar; entradas inválidas, inclusive uma senha digitada por engano nesse campo ou textos excessivos, viram `[REDIGIDO]`. Preserva o mascaramento de e-mails já mascarados, conforme os testes.
+4. **Dados pessoais e texto livre:** adiciona padrões para CPF, telefone e sequências longas semelhantes a tokens; campos pessoais com nomes exatos (telefone, celular, CEP, endereço, bairro, complemento, data de nascimento etc.) são redigidos sem ocultar indevidamente chaves como `celular_alterado`.
+5. **`backend/test/auditoria.test.js`:** adiciona testes com PostgreSQL e Blob simulados para verificar truncamento, dados normais, e-mails inválidos, dados pessoais e sanitização das mensagens de erro.
+
+**Validação executada na VM (`~/TuxCoin_Limpo/backend`):**
+
+```bash
+node --test test/auditoria.test.js
+```
+
+Resultado observado: **16 testes executados, 16 aprovados, 0 falhas, 0 ignorados**, duração aproximada de 194 ms. Passaram, entre outros, os testes de truncamento antes da gravação, de proteção contra e-mail com 90 KB, de sanitização de erros do PostgreSQL/Blob, de CPF e telefone, de preservação de valores comuns e de e-mails já mascarados.
+
+**Limitações e próximos passos:** os testes específicos passaram, mas usam dependências simuladas e não comprovam funcionamento em produção. Confirmar o resultado da suíte completa, revisão da equipe e situação do PR antes de declarar a alteração integrada à `main`. Verificar se o truncamento mantém informações suficientes para investigações e realizar testes de integração quando possível. O limite de tamanho e a sanitização **não substituem** a política de retenção: a purga do PostgreSQL permanece manual (padrão de 90 dias), e a retenção do Blob continua dependendo de configuração no Azure.
