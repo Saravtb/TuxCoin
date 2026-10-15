@@ -641,3 +641,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `docs/referencia/arquitetura.md` com cinco diagramas Mermaid (visão geral, rede, segredos e identidades, do commit ao ar, logs e alerta) e a tabela das sub-redes e dos segredos do cofre. Diagramas renderizados e conferidos localmente.
 - **Corrigido em `aplicacao.md`:** a visão geral e as limitações diziam que TOTP, recuperação de senha e CPF não existiam; a lista de segredos do cofre estava incompleta; a autenticação adaptativa ganhou a data de 10/12/2026.
 - **Índices:** `docs/README.md` aponta para o novo documento e ganhou a regra 8 (quem muda a rede ou um recurso atualiza o diagrama).
+
+### Alterações feitas pelo restante do grupo (registradas em 15/10/2026)
+
+- **Laura, auditoria (PRs #85, #91 e #94):** filtro de dados sensíveis mais forte, teto de tamanho nos detalhes, validação de `ip` e `acao` na gravação e o comando `npm run auditoria:consultar`. Documentado em `aplicacao.md` (4.13 e 10.4) e no WB-17 (item d corrigido no código, repetir o teste no pentest).
+- **Luiz, visual e CEP (PR #86):** telas inicial, login e carregamento com animações e preenchimento do endereço pelo CEP. A rota nova `GET /api/cep/:cep` é pública e faz chamada externa a partir do servidor, então ganhou o WB-33 e a seção 5.5.1 do `aplicacao.md`.
+- **Luiz, avatar (PR #67):** miniatura de 96 px e remoção do avatar antigo na troca de foto. Documentado em 4.11.
+- **Giovanni, telas (PRs #88 e a grade de Configurações):** formulários de edição e Configurações em duas colunas. Só visual; sem rota nova.
+- **Yasmin e Giovanni:** diários de bordo entraram na `main`. Cada pessoa mantém o seu; não editei os deles.
