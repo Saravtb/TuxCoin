@@ -60,6 +60,7 @@ Fiquei responsável por escolher o framework e as bibliotecas do frontend. O que
    - **`GET /api/transacoes/resumo`**: quantidade, total enviado e total recebido, calculados no banco com `SUM ... FILTER`. Com o extrato paginado, o front não tem mais todas as transações para somar sozinho.
    - **Frontend**: página de Configurações com dados do cliente e troca de foto. Removi Relatórios e os links "esqueceu a senha" e "cadastre-se" do login, porque essas telas ainda não existiam.
 7. **Deploy automático**: workflow do GitHub Actions que, a cada push na `main`, builda o front, monta o pacote (backend na raiz e front estático em `public/`) e publica no `tuxcoin-app`.
+8. **Verificação de integridade no Azure**: no App Service `tuxcoin-app`, configurei o recurso **Verificação de integridade** (Health check) apontando para `/api/health` e o liguei. Motivo: o Azure passa a chamar essa rota sozinho e, se ela responder 503 (Postgres ou Blob fora), considera a instância não saudável, em vez de só olhar se o processo está de pé. É por isso que a rota checa as dependências de verdade.
 
 ### Problemas encontrados no caminho
 
@@ -71,6 +72,7 @@ Fiquei responsável por escolher o framework e as bibliotecas do frontend. O que
 - O rate limit é por processo. Com mais de uma instância do App Service, cada uma contaria separado.
 - O limite de login é por IP. Quem troca de IP ou várias pessoas atrás do mesmo IP (rede de escola, por exemplo) são tratadas diferente do que o desenho assume.
 - O cache do health check faz uma queda aparecer até 10 s depois.
+- Com a Verificação de integridade ligada, uma queda do Postgres ou do Blob deixa a instância "não saudável" e o Azure pode reiniciá-la. Como o App Service tem uma instância só, isso não troca tráfego para outra: serve para sinalizar e reiniciar, não para dar alta disponibilidade.
 
 ## 07/10/2026: Identidade visual
 
