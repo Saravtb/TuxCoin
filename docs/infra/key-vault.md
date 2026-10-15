@@ -367,6 +367,12 @@ Não resolve:
   de trabalho (seção 6.1).
 - **Sem rotação nem validade** definidas.
 
+### 8.1 Logs e alerta (15/10/2026)
+
+- Configuração de diagnóstico `diag-kv-auditoria` no cofre: categoria **Audit Logs**, destino workspace `log-tuxcoin` (Brazil South, `rg-tuxcoin`). Os eventos caem na tabela `AzureDiagnostics`.
+- Regra de alerta `alerta-kv-acesso-recusado` (Monitor > Alertas, pesquisa de log, a cada 15 minutos, gravidade 2, custo estimado de US$ 0,50 por mês). Consulta: `httpStatusCode_d >= 400`, sem o `Authentication` com 401, que o Key Vault devolve de propósito no primeiro contato de qualquer cliente. Aviso por e-mail pelo grupo de ação `ag-tuxcoin-seguranca` (só e-mail, sem SMS).
+- Ainda não existe o alerta de leitura de segredo por identidade inesperada: falta observar `SecretGet` do app (identidade gerenciada) para separar o app da operadora.
+
 ## 9. Próximos passos
 
 Feito em 12/10/2026: `DATABASE_URL` no usuário `tuxcoin_app` (WB-19 fechado)

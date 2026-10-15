@@ -618,3 +618,8 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Combinado com o professor:** a parte adaptativa do login (pular ou reforçar o segundo fator conforme o risco) pode ficar de fora agora e entrar na entrega final, em 10/12/2026.
 - **Efeito:** o pentest desta semana testa o login fixo (MFA sempre pedido quando ativo). O motor de risco segue como está. A proposta em `autenticacao-adaptativa.md` ganhou a data.
 - **Antes de implementar:** olhar `npm run risco:relatorio -- 7` com uso real para calibrar, e tratar o pulo em dispositivo confiável por último, com as travas da proposta.
+
+### Key Vault: logs e alerta de acesso recusado (15/10/2026)
+
+- **Feito pela Sara no Portal:** workspace `log-tuxcoin`, configuração de diagnóstico `diag-kv-auditoria` (Audit Logs) e a regra `alerta-kv-acesso-recusado` com grupo de ação por e-mail. Os logs já chegam (eventos `VaultGet` dela). Conferido também que o SCM e o FTP do `tuxcoin-app` estão com a autenticação básica desligada e que as seis referências ao cofre estão nas variáveis de ambiente.
+- **Falta:** conferir no SSH que as referências resolvem (`printenv`), apagar o secret `AZURE_WEBAPP_PUBLISH_PROFILE` no GitHub se ainda existir, alerta de leitura por identidade inesperada, MFA nas contas com papel no cofre, IPs do firewall do cofre, rotação da chave do Storage.

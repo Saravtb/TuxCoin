@@ -313,8 +313,11 @@ decidir quem puxa cada um.
       deixar de ter senha (risco residual do WB-19).
 - [ ] **(segurança)** Identidade gerenciada no Storage e remoção da chave de
       conta (WB-18).
-- [ ] **(segurança)** Ligar os logs de diagnóstico do cofre e um alerta de
-      leitura fora do padrão.
+- [x] **(segurança)** Logs de diagnóstico do cofre ligados em 15/10/2026
+      (`diag-kv-auditoria`, categoria Audit Logs, workspace `log-tuxcoin`) e
+      alerta de operação recusada (`alerta-kv-acesso-recusado`). Falta um
+      alerta de leitura de segredo por identidade que não seja o app nem a
+      operadora, que depende de ver os eventos `SecretGet` reais.
 - [ ] **(segurança)** Exigir MFA no Azure nas contas que têm papel no cofre.
 - [ ] Rotacionar a chave da conta de armazenamento e a nova versão do
       segredo `app-storage-connection` (a chave antiga ficou um tempo em texto
