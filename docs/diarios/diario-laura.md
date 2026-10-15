@@ -163,7 +163,7 @@ Resultado observado: **16 testes executados, 16 aprovados, 0 falhas, 0 ignorados
 
 **Limitações e próximos passos:** os testes específicos passaram, mas usam dependências simuladas e não comprovam funcionamento em produção. Confirmar o resultado da suíte completa, revisão da equipe e situação do PR antes de declarar a alteração integrada à `main`. Verificar se o truncamento mantém informações suficientes para investigações e realizar testes de integração quando possível. O limite de tamanho e a sanitização **não substituem** a política de retenção: a purga do PostgreSQL permanece manual (padrão de 90 dias), e a retenção do Blob continua dependendo de configuração no Azure.
 
-## 15/10/2026: Consulta aos logs de auditoria (fase 1, pelo terminal)
+## 14/10/2026: Consulta aos logs de auditoria (fase 1, pelo terminal)
 
 ### Objetivo
 
