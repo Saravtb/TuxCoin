@@ -50,7 +50,7 @@ export function DispositivosCard() {
   const temOutros = (itens ?? []).some((d) => !d.atual);
 
   return (
-    <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
           <ShieldCheck size={18} className="text-[#e3a943]" />
@@ -106,7 +106,7 @@ export function DispositivosCard() {
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               placeholder="Sua senha"
-              className="max-w-xs"
+              className="min-w-0 flex-1 sm:max-w-xs"
             />
             <Button onClick={confirmar} disabled={carregando || !senha}>Confirmar</Button>
             <Button variant="outline" onClick={() => { setAlvo(null); setSenha(""); }}>Cancelar</Button>

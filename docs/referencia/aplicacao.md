@@ -659,7 +659,7 @@ O cliente HTTP (`frontend/src/lib/api.ts`) centraliza três comportamentos: mand
 2. Em `backend/`: `cp ../.env.example .env` e editar (com um `JWT_SECRET` gerado por você e a conexão do `docker compose`), `npm install`, `npm run seed` (aplica o esquema e as migrações e cria 5 clientes de demonstração) e `npm start`, que sobe a API na porta 3001 (ou a `PORT` do `.env`). Com `NODE_ENV=development` os atalhos de desenvolvimento ficam ligados.
 3. Em `frontend/`: `npm install` e `npm run dev`, que sobe o front na porta 3000 com proxy de `/api` para a 3001.
 
-As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstração local e precisam ser trocadas ou removidas em qualquer ambiente exposto.
+As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstração local e precisam ser trocadas ou removidas em qualquer ambiente exposto. Por isso `db/seed.js` se recusa a rodar fora de desenvolvimento (inclui `NODE_ENV` não definido, que é o caso do App Service); o uso consciente em produção exige `SEED_PERMITIR_PRODUCAO=sim`.
 
 ### 10.2 Testes
 

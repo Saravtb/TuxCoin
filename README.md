@@ -175,6 +175,9 @@ cd /home/site/wwwroot
 npm install --omit=dev
 npm run seed
 ```
+Em produção o seed se recusa a rodar (as contas dele têm senha fraca e pública).
+Só rode de propósito, com `SEED_PERMITIR_PRODUCAO=sim npm run seed`, e depois
+troque ou remova essas contas.
 
 ### Comandos de manutenção em produção
 

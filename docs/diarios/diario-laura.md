@@ -58,7 +58,8 @@ Dar um tempo de vida aos logs. Hoje eles ficam guardados para sempre.
 1. Escrevi o script e um teste para a leitura das opções (3 testes: padrão de 90 dias, `--confirmar` e `--dias`, recusa de prazo menor que 30).
 2. Registrei o comando no `package.json`.
 3. **Testei no banco local:** `npm test` com 36 testes passando e 0 falhas (os 135 pulados precisam de `TEST_ADMIN_URL`, o projeto os pula sozinho). A simulação contou 0. Criei um log de 200 dias de propósito: a simulação contou 1 e o `--confirmar` apagou 1.
-4. Trabalhei numa **branch** (`laura/retencao-logs`) e abri o **PR #43**. Nada foi para produção.
+4. Trabalhei numa **branch** (`laura/retencao-logs`) e abri o **PR #43**. Os testes e a execução da purga foram locais; não há confirmação de execução em produção.
+5. **14/10 — PR #43 integrado à `main`** pelo merge commit `6faae23` (pais `4c450bf` e `fed1e53`), com o título `feat(auditoria): script de retencao dos logs no Postgres`. Foram incorporados `backend/db/purgarAuditoria.js`, a entrada `auditoria:purgar` em `backend/package.json` e `backend/test/purgarAuditoria.test.js` (3 arquivos, 69 linhas adicionadas).
 
 ### Problemas encontrados no caminho
 
@@ -73,7 +74,7 @@ Dar um tempo de vida aos logs. Hoje eles ficam guardados para sempre.
 
 ### Próximos passos
 
-- Revisar e mesclar o PR #43; depois, rodar o script pelo SSH do App Service e acrescentá-lo à tabela de comandos de manutenção do README.
+- **PR #43 já mesclado em 14/10.** Ainda falta definir e executar o procedimento de manutenção em produção, se autorizado, e acrescentá-lo à tabela de comandos do README.
 - **Decidir com o time:** o prazo (90 dias é só o padrão), quem roda e com que frequência.
 - **Blob:** criar a regra de ciclo de vida do container `logs-auditoria` no Azure (Sara ou Luiz, já que tenho só leitura nele).
 - Decidir o que fazer com o e-mail mascarado e o motor de risco, e com o IP completo nos logs.
@@ -112,10 +113,55 @@ Atender dois itens da lista de melhorias da minha área (`docs/planejamento/melh
 
 ### Próximos passos
 
-- Revisar e mesclar os PRs #43 (retenção) e #50 (alertas).
+- **PR #43 (retenção) já mesclado.** Verificar o status e a revisão do PR #50 (alertas), cujo merge ainda não foi confirmado.
 - Sugerir ao Giovanni registrar o comprovante negado na rota `/:id/comprovante` (sem copiar o texto da URL e com algum limite, para o log não encher).
 - **Cuidado com a imutabilidade (WORM) no Blob:** o espelho usa Append Blob (`appendBlock` no `blob.js`), e uma política de imutabilidade comum bloqueia novos appends. É preciso permitir appends protegidos, senão o espelho para de gravar e a falha só aparece como `console.error`. Testar antes numa conta separada e começar com a política desbloqueada.
 - Decidir com o time o prazo de retenção e se o alerta de falhas merece automação.
+
+### Integrações confirmadas na `main` em 14/10/2026
+
+**PR #43 — Retenção de logs no PostgreSQL**
+
+- Merge commit: `6faae23` (`feat(auditoria): script de retencao dos logs no Postgres`).
+- Entraram três arquivos/alterações: `backend/db/purgarAuditoria.js`, `backend/package.json` e `backend/test/purgarAuditoria.test.js` (+69 linhas).
+- O comando `npm run auditoria:purgar` apenas simula a exclusão e conta os registros antigos; `npm run auditoria:purgar -- --confirmar` executa a exclusão; `-- --dias 180` altera o prazo, com padrão de 90 dias e mínimo de 30.
+- A exclusão requer credencial administrativa, pois o usuário da aplicação não tem permissão `DELETE` em `logs_auditoria`. O script não é automático e não altera a retenção do Azure Blob.
+- **Situação:** código integrado à `main`; execução/agendamento em produção não comprovados.
+
+**PR #77 — Mascaramento de e-mails em mensagens de auditoria**
+
+- Merge commit: `06077ed` (`fix: mascarar emails em logs de auditoria`), incorporando o commit `162c0d8`.
+- Foram alterados `backend/src/sanitizar.js` e `backend/test/auditoria.test.js` (+16 / −1 linha).
+- A função `limparTexto` passou a identificar endereços de e-mail em textos e a aplicar `mascararEmail`, além dos padrões existentes para tokens e credenciais.
+- Teste adicionado: a mensagem `Contato: teste@exemplo.com` deve ser sanitizada para `Contato: t***@exemplo.com`.
+- **Situação:** código integrado à `main`; não há evidência aqui de verificação específica dessa alteração em produção.
+
+**Pendências preservadas:** decidir política e execução periódica da retenção; configurar o ciclo de vida no Blob; revisar o impacto da máscara na detecção de credential stuffing; verificar o PR #50; conferir logs de produção com a equipe autorizada.
+
+**Nota sobre outro trabalho em 14/10:** houve um commit `a1f740a` na branch `dev/laura` para auditoria transacional e outbox. Seu envio à branch não demonstra integração à `main`; portanto não foi contabilizado entre as entregas mescladas.
+
+
+### 14/10/2026 — Proteção adicional contra vazamento e inflação dos logs
+
+**Objetivo:** reforçar a sanitização dos registros de auditoria e impedir que entradas inesperadamente grandes aumentem excessivamente os dados gravados no PostgreSQL e no espelho do Azure Blob.
+
+**Alterações apresentadas no Pull Request (ainda sem confirmação de merge):**
+
+1. **`backend/src/auditoria.js`:** após sanitizar `detalhes`, aplica `limitarTamanho` com limite de 2.000 caracteres para o trecho JSON preservado. Quando ultrapassa o limite, grava um objeto com `truncado: true`, `tamanhoOriginal` e `inicio`. O objeto final pode exceder 2.000 caracteres por causa dos metadados. A mesma estrutura é encaminhada ao PostgreSQL e ao Blob.
+2. **Tratamento de erros:** as mensagens de falha ao gravar no PostgreSQL ou no Blob passam por `sanitizar` antes de serem exibidas no `console.error`, reduzindo o risco de expor senhas de conexão e chaves do Azure nos logs operacionais.
+3. **`backend/src/sanitizar.js`:** valida o conteúdo de campos de e-mail com `emailValido` antes de mascarar; entradas inválidas, inclusive uma senha digitada por engano nesse campo ou textos excessivos, viram `[REDIGIDO]`. Preserva o mascaramento de e-mails já mascarados, conforme os testes.
+4. **Dados pessoais e texto livre:** adiciona padrões para CPF, telefone e sequências longas semelhantes a tokens; campos pessoais com nomes exatos (telefone, celular, CEP, endereço, bairro, complemento, data de nascimento etc.) são redigidos sem ocultar indevidamente chaves como `celular_alterado`.
+5. **`backend/test/auditoria.test.js`:** adiciona testes com PostgreSQL e Blob simulados para verificar truncamento, dados normais, e-mails inválidos, dados pessoais e sanitização das mensagens de erro.
+
+**Validação executada na VM (`~/TuxCoin_Limpo/backend`):**
+
+```bash
+node --test test/auditoria.test.js
+```
+
+Resultado observado: **16 testes executados, 16 aprovados, 0 falhas, 0 ignorados**, duração aproximada de 194 ms. Passaram, entre outros, os testes de truncamento antes da gravação, de proteção contra e-mail com 90 KB, de sanitização de erros do PostgreSQL/Blob, de CPF e telefone, de preservação de valores comuns e de e-mails já mascarados.
+
+**Limitações e próximos passos:** os testes específicos passaram, mas usam dependências simuladas e não comprovam funcionamento em produção. Confirmar o resultado da suíte completa, revisão da equipe e situação do PR antes de declarar a alteração integrada à `main`. Verificar se o truncamento mantém informações suficientes para investigações e realizar testes de integração quando possível. O limite de tamanho e a sanitização **não substituem** a política de retenção: a purga do PostgreSQL permanece manual (padrão de 90 dias), e a retenção do Blob continua dependendo de configuração no Azure.
 
 ## 15/10/2026: Consulta aos logs de auditoria (fase 1, pelo terminal)
 

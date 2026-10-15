@@ -2,6 +2,8 @@
 
 Status: proposta, nada implementado. Escrita em 13/10/2026 para revisão antes de qualquer código.
 
+Decisão de 14/10/2026: a parte adaptativa (pular ou reforçar o segundo fator conforme o risco) fica **fora do pentest desta semana** e será implementada para a **entrega final, em 10/12/2026** (combinado com o professor). Até lá o login segue fixo: conta com MFA ativo sempre pede o código. O motor de risco continua pontuando e, em imposição, avisando e atrasando.
+
 ## Objetivo
 
 Hoje o login é fixo: senha e, quando a conta tem MFA, o código do app, sempre. A ideia é o rigor acompanhar o risco do momento: em situação claramente normal, pedir menos; em situação suspeita, pedir mais, e nunca trancar quem consegue provar quem é.

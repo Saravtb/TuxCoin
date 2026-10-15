@@ -595,3 +595,26 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `PUT /api/conta/dados` (senha de novo) para celular e endereço; CPF e nascimento ficam fixos. Trocar o celular remove a chave Pix de celular. No cartão "Dados da conta": "Editar celular e endereço" ou "Preencher meus dados" para quem ainda não preencheu (usa o `POST` já existente).
 - **Testes:** 3 novos. Duas falhas provocadas (chave Pix não removida ao trocar o número; senha não exigida) foram pegas.
 - **Para colocar no ar:** só mesclar e esperar o deploy. Sem migração e sem comando de admin.
+
+### Atualização do sharp (14/10/2026)
+
+- **Feito:** `sharp` de 0.35.4 para 0.35.5 depois do PR do avatar (#67) entrar. Só `package.json` e o lock mudaram (sharp e pacotes `@img`). `npm audit` do backend sem achados; teste de redimensionar imagem com a versão nova passou.
+- **Para colocar no ar:** só mesclar e esperar o deploy. O WB-23 do backend está fechado; o frontend segue como estava (ferramentas de lint, não vão para produção).
+
+### Encerramento de conta validado em produção (14/10/2026)
+
+- **Conferido pela Sara:** o e-mail de aviso chega, é possível cadastrar de novo com o mesmo e-mail, e a transferência por chave para uma conta encerrada é recusada. Trocar a foto de perfil e a recusa de arquivo que não é imagem também passaram com o `sharp` 0.35.5.
+- **Fila que sobra:** passkey, verificação do celular por SMS, rotação das chaves de MFA e do CPF, limpeza de `cadastros_pendentes`, senhas dos usuários de demonstração (WB-01) e os itens do Azure (WB-18/20/28/32).
+
+### Seed recusa rodar em produção (14/10/2026)
+
+- **Contexto:** a Sara informou que as contas de demonstração já foram alteradas e que o que ficou com credencial conhecida é proposital; por isso nada foi rotacionado nem apagado. O histórico do shell do Azure também não foi limpo, porque o time ainda usa o SSH.
+- **Feito:** `db/seed.js` se recusa a rodar fora de desenvolvimento (inclui `NODE_ENV` não definido, caso do App Service). Uso consciente: `SEED_PERMITIR_PRODUCAO=sim`. README e `aplicacao.md` ajustados, WB-01 com nota de atualização.
+- **Testes:** 3 novos (recusa sem `NODE_ENV` e em `production`, passa em desenvolvimento e com a liberação, liberação só com o valor `sim`). A falha provocada (guard desligado) foi pega.
+- **Para colocar no ar:** só mesclar. Quem rodar `npm run seed` no SSH passa a precisar do `SEED_PERMITIR_PRODUCAO=sim`.
+
+### Autenticação adaptativa fica para a entrega final (14/10/2026)
+
+- **Combinado com o professor:** a parte adaptativa do login (pular ou reforçar o segundo fator conforme o risco) pode ficar de fora agora e entrar na entrega final, em 10/12/2026.
+- **Efeito:** o pentest desta semana testa o login fixo (MFA sempre pedido quando ativo). O motor de risco segue como está. A proposta em `autenticacao-adaptativa.md` ganhou a data.
+- **Antes de implementar:** olhar `npm run risco:relatorio -- 7` com uso real para calibrar, e tratar o pulo em dispositivo confiável por último, com as travas da proposta.

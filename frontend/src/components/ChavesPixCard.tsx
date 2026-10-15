@@ -51,7 +51,7 @@ export function ChavesPixCard() {
   const tem = (t: TipoChavePix) => chaves?.some((c) => c.tipo === t);
 
   return (
-    <div className="mt-6 rounded-2xl border border-[#f0f0f0] bg-white p-5 shadow-sm">
+    <div className="h-full rounded-2xl border border-[#f0f0f0] bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e3a943]">
           <KeyRound size={18} className="text-black" />
