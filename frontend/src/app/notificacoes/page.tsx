@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Bell, KeyRound, Laptop, ShieldAlert, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Bell, ChevronRight, KeyRound, Laptop, ShieldAlert, type LucideIcon } from "lucide-react";
 import { api, type Notificacao } from "@/lib/api";
 import { useCliente } from "@/components/ClientLayout";
 import { Button } from "@/components/ui/button";
@@ -94,39 +94,43 @@ export default function NotificacoesPage() {
   }
 
   return (
-    <>
-      <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#e3a943]">
-            <Bell size={18} className="text-black" />
+    // Fundo escuro de borda a borda, como nas outras paginas.
+    <div className="sem-entrada relative -m-4 md:-m-8 p-4 md:p-8 min-h-screen bg-[#070708] text-white">
+      <div className="cascata">
+      <div className="mb-7 md:pt-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-xl bg-[#e3a943] shadow-[0_0_22px_rgba(227,169,67,0.3)]">
+            <Bell size={26} className="text-[#15130d]" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-[#111]">Notificações</h2>
-            <p className="text-sm text-[#888]">
+            <h2 className="text-2xl md:text-3xl font-bold">Notificações</h2>
+            <p className="text-sm md:text-base text-[#a9a9b2]">
               {naoLidas > 0 ? `${naoLidas} não lida${naoLidas > 1 ? "s" : ""}.` : "Avisos de segurança e de atividade da sua conta."}
             </p>
           </div>
         </div>
         {naoLidas > 0 && (
-          <Button variant="outline" size="sm" onClick={marcarTodas} disabled={ocupado}>
+          <Button variant="contorno" size="sm" onClick={marcarTodas} disabled={ocupado}>
             Marcar todas como lidas
           </Button>
         )}
       </div>
 
-      {erro && <p className="mb-4 text-sm text-[#b3261e]">{erro}</p>}
-      {itens === null && <p className="text-sm text-[#888]">Carregando...</p>}
+      {erro && <p className="mb-4 text-sm text-[#ff6b73]">{erro}</p>}
+      {itens === null && <p className="text-sm text-[#a9a9b2]">Carregando...</p>}
 
       {itens !== null && itens.length === 0 && !erro && (
-        <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
-          <Bell size={28} className="mx-auto mb-3 text-[#c9c9c9]" />
-          <p className="text-sm font-semibold text-[#111]">Nenhuma notificação por enquanto</p>
-          <p className="mt-1 text-sm text-[#888]">Quando algo importante acontecer na sua conta, aparece aqui.</p>
+        <div className="rounded-2xl border border-white/10 bg-[#0e0e11] p-10 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#e3a943]/10">
+            <Bell size={26} className="text-[#e3a943]" />
+          </div>
+          <p className="font-semibold text-white">Nenhuma notificação por enquanto</p>
+          <p className="mt-1 text-sm text-[#a9a9b2]">Quando algo importante acontecer na sua conta, aparece aqui.</p>
         </div>
       )}
 
       {itens !== null && itens.length > 0 && (
-        <ul className="divide-y divide-[#eee] overflow-hidden rounded-2xl bg-white shadow-sm">
+        <ul className="cascata flex flex-col gap-2">
           {itens.map((n) => {
             const Icone = ICONES[n.tipo] ?? Bell;
             const alerta = ALERTAS.has(n.tipo);
@@ -135,24 +139,27 @@ export default function NotificacoesPage() {
                 <button
                   onClick={() => marcar(n)}
                   className={cn(
-                    "flex w-full items-start gap-3 px-5 py-4 text-left transition-colors",
-                    n.lida ? "bg-white" : "bg-[#fffaf0] hover:bg-[#fff4de]"
+                    "group flex w-full items-center gap-5 rounded-2xl border px-5 py-4 text-left transition-all duration-200 hover:-translate-y-px",
+                    n.lida
+                      ? "border-white/[0.07] bg-[#0e0e11] hover:border-[#e3a943]/40"
+                      : "border-[#e3a943]/35 bg-[#13110c] hover:border-[#e3a943]/70"
                   )}
                 >
                   <div
                     className={cn(
-                      "mt-0.5 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full",
-                      alerta ? "bg-[#fdecea] text-[#b3261e]" : "bg-[#f2f2f2] text-[#555]"
+                      "flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full",
+                      alerta ? "bg-[#f0414b]/15 text-[#f0414b]" : "bg-[#e3a943]/10 text-[#e3a943]"
                     )}
                   >
-                    <Icone size={17} />
+                    <Icone size={20} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className={cn("text-sm text-[#111]", n.lida ? "font-medium" : "font-bold")}>{n.titulo}</p>
-                    {n.corpo && <p className="mt-0.5 text-sm text-[#666]">{n.corpo}</p>}
-                    <p className="mt-1 text-xs text-[#999]">{quando(n.criadaEm)}</p>
+                    <p className={cn("text-[15px] text-white", n.lida ? "font-semibold" : "font-bold")}>{n.titulo}</p>
+                    {n.corpo && <p className="mt-0.5 text-sm text-[#b9b9c0]">{n.corpo}</p>}
+                    <p className="mt-1 text-xs text-[#8c8c94]">{quando(n.criadaEm)}</p>
                   </div>
-                  {!n.lida && <span aria-label="Não lida" className="mt-2 h-2.5 w-2.5 flex-shrink-0 rounded-full bg-[#e3a943]" />}
+                  {!n.lida && <span aria-label="Não lida" className="anim-ponto h-2.5 w-2.5 flex-shrink-0 rounded-full bg-[#e3a943]" />}
+                  <ChevronRight size={20} className="flex-shrink-0 text-[#8c8c94] transition-all group-hover:translate-x-0.5 group-hover:text-[#e3a943]" />
                 </button>
               </li>
             );
@@ -161,10 +168,11 @@ export default function NotificacoesPage() {
       )}
 
       {proximo && (
-        <div className="mt-4 text-center">
-          <Button variant="outline" onClick={maisAntigas} disabled={ocupado}>Ver mais antigas</Button>
+        <div className="mt-5 text-center">
+          <Button variant="contorno" onClick={maisAntigas} disabled={ocupado}>Ver mais antigas</Button>
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }
