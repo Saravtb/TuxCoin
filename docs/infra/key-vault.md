@@ -367,6 +367,12 @@ Não resolve:
   de trabalho (seção 6.1).
 - **Sem rotação nem validade** definidas.
 
+### 8.0 Papéis no cofre (15/10/2026)
+
+- Atribuições diretas: operadora (Responsável pelos Segredos do Cofre de Chaves) e `tuxcoin-app` (Usuário de Segredos, identidade gerenciada).
+- Herdadas: Proprietário da assinatura (operadora) e Administrador de Acesso do Usuário no escopo Raiz (tenant da escola). Exceção temporária de Proprietário no `rg-tuxcoin` para quatro integrantes, prevista até 16/10/2026 (WB-32).
+- Firewall: sem IP de operador, só a sub-rede `app-service-outbound`; serviços confiáveis da Microsoft desmarcados.
+
 ### 8.1 Logs e alerta (15/10/2026)
 
 - Configuração de diagnóstico `diag-kv-auditoria` no cofre: categoria **Audit Logs**, destino workspace `log-tuxcoin` (Brazil South, `rg-tuxcoin`). Os eventos caem na tabela `AzureDiagnostics`.

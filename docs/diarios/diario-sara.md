@@ -623,3 +623,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Feito pela Sara no Portal:** workspace `log-tuxcoin`, configuração de diagnóstico `diag-kv-auditoria` (Audit Logs) e a regra `alerta-kv-acesso-recusado` com grupo de ação por e-mail. Os logs já chegam (eventos `VaultGet` dela). Conferido também que o SCM e o FTP do `tuxcoin-app` estão com a autenticação básica desligada e que as seis referências ao cofre estão nas variáveis de ambiente.
 - **Falta:** conferir no SSH que as referências resolvem (`printenv`), apagar o secret `AZURE_WEBAPP_PUBLISH_PROFILE` no GitHub se ainda existir, alerta de leitura por identidade inesperada, MFA nas contas com papel no cofre, IPs do firewall do cofre, rotação da chave do Storage.
+
+### Azure: referências, firewall do cofre e exceção temporária de papéis (15/10/2026)
+
+- **Conferido:** as seis referências do Key Vault resolvem no SSH; secrets do GitHub só com os três do OIDC e sem Environments; firewall do cofre sem IP de operador (só a sub-rede do app) e serviços confiáveis desmarcados.
+- **Exceção declarada pela Sara:** quatro integrantes do grupo ficaram com Proprietário no `rg-tuxcoin` por causa do atrito no desenvolvimento. Reversão prevista para 16/10/2026, com papel mínimo para cada um. Registrada no WB-32 para o pentest não tratar como achado novo.
+- **Pendente:** reverter os papéis, rodar a conferência de log de atividade e de leituras do cofre, rotacionar a chave do Storage, MFA das contas (depende do administrador do tenant) e o alerta de leitura por identidade inesperada.
