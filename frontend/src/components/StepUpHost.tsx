@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { api, registrarStepUp } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CAMPO_ESCURO, TEXTO_ERRO } from "@/components/ui/escuro";
 
 const TEXTO_DA_ACAO: Record<string, string> = {
   transferencia: "confirmar esta transferência",
@@ -78,30 +79,25 @@ export function StepUpHost() {
   const oQue = TEXTO_DA_ACAO[pedido.acao] ?? "continuar";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => fechar(null)}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4" onClick={() => fechar(null)}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="stepup-titulo"
-        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+        className="anim-revelar w-full max-w-sm rounded-2xl border border-[#e3a943]/55 bg-[#0b0b0d] p-6 text-white shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
-            <ShieldCheck size={18} className="text-[#e3a943]" />
-          </div>
-          <div>
-            <h3 id="stepup-titulo" className="text-base font-bold text-[#111]">Confirme que é você</h3>
-            <p className="text-sm text-[#888]">Para {oQue}.</p>
-          </div>
+        <div id="stepup-titulo">
+          <CabecalhoSecao icon={ShieldCheck} titulo="Confirme que é você" className="mb-4">Para {oQue}.</CabecalhoSecao>
         </div>
         <form onSubmit={confirmar} className="flex flex-col gap-3">
-          <p className="text-sm text-[#555]">
+          <p className="text-sm text-[#d0d0d6]">
             {recuperacao
               ? "Digite um dos seus códigos de recuperação. Cada um vale uma vez só."
               : "Digite o código de 6 dígitos do seu aplicativo autenticador."}
           </p>
           <Input
+            className={CAMPO_ESCURO}
             ref={campo}
             inputMode={recuperacao ? "text" : "numeric"}
             autoComplete="one-time-code"
@@ -113,15 +109,15 @@ export function StepUpHost() {
           />
           <button
             type="button"
-            className="w-fit text-xs font-semibold text-[#9a6b12] hover:underline"
+            className="w-fit text-xs font-semibold text-[#e3a943] hover:underline"
             onClick={() => { setRecuperacao(!recuperacao); setCodigo(""); setErro(""); }}
           >
             {recuperacao ? "Usar o código do aplicativo" : "Usar um código de recuperação"}
           </button>
-          {erro && <p className="text-sm text-[#b3261e]" role="alert">{erro}</p>}
+          {erro && <p className={`text-sm ${TEXTO_ERRO}`} role="alert">{erro}</p>}
           <div className="flex gap-2">
             <Button type="submit" disabled={!codigo.trim() || ocupado}>{ocupado ? "Confirmando..." : "Confirmar"}</Button>
-            <Button type="button" variant="ghost" onClick={() => fechar(null)}>Cancelar</Button>
+            <Button type="button" variant="fantasma" onClick={() => fechar(null)}>Cancelar</Button>
           </div>
         </form>
       </div>

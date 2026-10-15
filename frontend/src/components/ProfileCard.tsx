@@ -1,16 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, Camera, Cake, IdCard, Mail, MapPin, Phone, User, type LucideIcon } from "lucide-react";
+import { CalendarDays, Camera, Cake, IdCard, Mail, MapPin, Phone, SquarePen, User, type LucideIcon } from "lucide-react";
 import { api, type Cliente, type DadosConta, type DadosPessoais } from "@/lib/api";
 import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
 import { Button } from "@/components/ui/button";
+import { CARTAO_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 interface ProfileCardProps {
   cliente: Cliente;
   onAvatarAtualizado: () => void;
 }
 
-const CARTAO = "rounded-2xl bg-white border border-[#ececec] shadow-sm";
 
 const NAO_INFORMADO = "Não informado";
 
@@ -36,13 +36,13 @@ function enderecoBr(e: Extract<DadosConta, { preenchidos: true }>["endereco"]) {
 
 function Campo({ icone: Icone, rotulo, valor, className = "" }: { icone: LucideIcon; rotulo: string; valor: string; className?: string }) {
   return (
-    <div className={`flex items-center gap-3.5 rounded-xl border border-[#f0f0f0] bg-[#fafafa] px-4 py-3.5 min-w-0 ${className}`}>
-      <div className="w-10 h-10 rounded-lg bg-[#e3a943]/15 flex items-center justify-center flex-shrink-0">
-        <Icone size={18} className="text-[#b9862a]" />
+    <div className={`flex items-center gap-4 rounded-xl border border-[#e3a943]/35 bg-[#0e0e11] px-4 py-3.5 min-w-0 transition-colors hover:border-[#e3a943]/70 ${className}`}>
+      <div className="w-10 h-10 rounded-lg bg-[#e3a943]/10 flex items-center justify-center flex-shrink-0">
+        <Icone size={20} className="text-[#e3a943]" />
       </div>
       <div className="min-w-0">
-        <dt className="text-xs text-[#999] font-medium uppercase tracking-wide">{rotulo}</dt>
-        <dd className="text-sm text-[#111] font-semibold truncate mt-0.5">{valor}</dd>
+        <dt className="text-xs text-[#a9a9b2] font-medium uppercase tracking-wide">{rotulo}</dt>
+        <dd className="text-[15px] text-white truncate mt-0.5">{valor}</dd>
       </div>
     </div>
   );
@@ -112,29 +112,27 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
   return (
     <div className="flex flex-col gap-5">
       {/* Perfil */}
-      <section className={`${CARTAO} overflow-hidden`}>
-        <div className="h-24 bg-[linear-gradient(120deg,#0a0a0a_0%,#2a2110_55%,#e3a943_100%)]" />
-        {/* So a foto sobe para cima da faixa (-mt-12); nome e botao ficam inteiros na area branca */}
-        <div className="px-6 pt-4 pb-6 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+      <section className={`${CARTAO_ESCURO} py-8`}>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
           {cliente.avatar_url_temporaria ? (
             <img
               src={cliente.avatar_url_temporaria}
               alt="Foto do perfil"
-              className="-mt-16 w-24 h-24 rounded-full object-cover bg-[#e5e5e5] ring-4 ring-white flex-shrink-0"
+              className="w-24 h-24 rounded-full object-cover bg-[#1a1a1f] ring-2 ring-[#e3a943] ring-offset-4 ring-offset-[#0b0b0d] flex-shrink-0"
             />
           ) : (
-            <div className="-mt-16 w-24 h-24 rounded-full bg-[#e3a943] ring-4 ring-white flex items-center justify-center flex-shrink-0">
-              <span className="text-4xl font-extrabold text-[#15130d]">{cliente.nome[0].toUpperCase()}</span>
+            <div className="w-24 h-24 rounded-full border-2 border-[#e3a943] bg-[#e3a943]/5 shadow-[0_0_24px_rgba(227,169,67,0.2)] flex items-center justify-center flex-shrink-0">
+              <span className="text-4xl font-extrabold text-[#e3a943]">{cliente.nome[0].toUpperCase()}</span>
             </div>
           )}
 
           <div className="flex-1 min-w-0">
-            <p className="text-xl font-bold text-[#111] truncate">{cliente.nome}</p>
-            <p className="text-sm text-[#888] truncate">{cliente.email}</p>
+            <p className="text-xl font-bold text-white truncate">{cliente.nome}</p>
+            <p className="text-sm text-[#a9a9b2] truncate">{cliente.email}</p>
           </div>
 
           <div className="sm:text-right flex-shrink-0">
-            <Button onClick={() => inputRef.current?.click()} disabled={loading}>
+            <Button variant="contorno" className="h-11 px-5" onClick={() => inputRef.current?.click()} disabled={loading}>
               <Camera size={16} />
               {loading ? "Enviando..." : "Trocar foto"}
             </Button>
@@ -150,9 +148,9 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
                 e.target.value = "";
               }}
             />
-            <p className="text-xs text-[#999] mt-1.5">JPG, PNG ou WEBP, até 3MB.</p>
+            <p className="text-xs text-[#a9a9b2] mt-2.5">JPG, PNG ou WEBP, até 3MB.</p>
             {msg && (
-              <p className={`text-xs mt-1 ${msg.tipo === "ok" ? "text-green-600" : "text-red-500"}`}>
+              <p className={`text-xs mt-1 ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>
                 {msg.texto}
               </p>
             )}
@@ -161,8 +159,8 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
       </section>
 
       {/* Dados da conta */}
-      <section className={`${CARTAO} p-6`}>
-        <h3 className="text-base font-bold text-[#111] mb-4">Dados da conta</h3>
+      <section className={CARTAO_ESCURO}>
+        <h3 className="text-lg font-bold text-white mb-4">Dados da conta</h3>
         <dl className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Campo icone={User} rotulo="Nome" valor={cliente.nome} />
           <Campo icone={Mail} rotulo="E-mail" valor={cliente.email} />
@@ -190,17 +188,17 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
         {dados !== null && dados !== undefined && (
           <div className="mt-5">
             {msgDados && (
-              <p className={`text-sm mb-3 ${msgDados.tipo === "ok" ? "text-green-600" : "text-red-500"}`}>{msgDados.texto}</p>
+              <p className={`text-sm mb-3 ${msgDados.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>{msgDados.texto}</p>
             )}
             {editando ? (
               <div>
-                <p className="text-sm text-[#555] mb-4">
+                <p className="text-sm text-[#a9a9b2] mb-4">
                   {pessoais
                     ? "Você pode alterar celular e endereço. CPF e data de nascimento não mudam por aqui."
                     : "Preencha seus dados. Este é um banco de estudo: use um CPF fictício e dados que não sejam reais."}
                 </p>
                 <DadosPessoaisForm
-                  claro carregando={salvando} onEnviar={salvarDados}
+                  carregando={salvando} onEnviar={salvarDados}
                   rotuloBotao={pessoais ? "Salvar alterações" : "Salvar dados"}
                   onVoltar={() => { setEditando(false); setMsgDados(null); }}
                   edicao={pessoais ? {
@@ -211,7 +209,8 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
                 />
               </div>
             ) : (
-              <Button onClick={() => { setEditando(true); setMsgDados(null); }}>
+              <Button className="botao-brilho h-11 px-5" onClick={() => { setEditando(true); setMsgDados(null); }}>
+                <SquarePen size={17} />
                 {pessoais ? "Editar celular e endereço" : "Preencher meus dados"}
               </Button>
             )}

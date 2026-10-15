@@ -90,10 +90,10 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   if (mfaPendente) {
     return (
-      <div className="flex min-h-screen items-start justify-center bg-[#f2f2f2] px-4 py-12">
-        <div className="w-full max-w-lg">
-          <h2 className="text-xl font-bold text-[#111]">Ative a verificação em duas etapas</h2>
-          <p className="mt-1 text-sm text-[#555]">
+      <div className="flex min-h-screen items-start justify-center bg-[#070708] px-4 py-12 text-white">
+        <div className="anim-pagina w-full max-w-lg">
+          <h2 className="text-2xl font-bold">Ative a verificação em duas etapas</h2>
+          <p className="mt-1 mb-5 text-sm text-[#a9a9b2]">
             Para proteger seu dinheiro, as contas novas precisam do segundo fator antes de usar o app.
             Leva um minuto: você escaneia um QR e guarda os códigos de recuperação.
           </p>
@@ -108,7 +108,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
               }).catch(() => router.push("/"));
             }}
           />
-          <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#9a6b12] hover:underline">
+          <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#e3a943] hover:underline">
             Sair
           </button>
         </div>
@@ -118,11 +118,10 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
 
   if (dadosPendentes) {
     return (
-      <div className="flex min-h-screen items-start justify-center bg-[#f2f2f2] px-4 py-12">
-        <div className="w-full max-w-lg">
-          <h2 className="text-xl font-bold text-[#111] mb-1">Complete seus dados</h2>
+      <div className="flex min-h-screen items-start justify-center bg-[#070708] px-4 py-12 text-white">
+        <div className="anim-pagina w-full max-w-lg">
+          <h2 className="text-2xl font-bold mb-1">Complete seus dados</h2>
           <DadosPessoaisForm
-            claro
             carregando={salvandoDados}
             rotuloBotao="Salvar e continuar"
             onEnviar={async (dados) => {
@@ -139,8 +138,8 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
               }
             }}
           />
-          {erroDados && <p role="alert" className="mt-4 text-sm text-red-600">{erroDados}</p>}
-          <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#9a6b12] hover:underline">
+          {erroDados && <p role="alert" className="mt-4 text-sm text-[#ff6b73]">{erroDados}</p>}
+          <button type="button" onClick={sair} className="mt-4 text-sm font-semibold text-[#e3a943] hover:underline">
             Sair
           </button>
         </div>

@@ -4,6 +4,7 @@ import { KeyRound } from "lucide-react";
 import { api } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CAMPO_ESCURO, CARTAO_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 const MIN = 12;
 
@@ -43,33 +44,25 @@ export function SenhaCard({ onTrocada }: { onTrocada: () => void }) {
   }
 
   return (
-    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
-          <KeyRound size={18} className="text-[#e3a943]" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-[#111]">Senha</h3>
-          <p className="text-sm text-[#888]">Ao trocar, os outros dispositivos são desconectados.</p>
-        </div>
-      </div>
+    <div className={`h-full ${CARTAO_ESCURO}`}>
+      <CabecalhoSecao icon={KeyRound} titulo="Senha">Ao trocar, os outros dispositivos são desconectados.</CabecalhoSecao>
 
       <form onSubmit={enviar} className="flex flex-col gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input type="password" autoComplete="current-password" value={atual}
+          <Input className={CAMPO_ESCURO} type="password" autoComplete="current-password" value={atual}
             onChange={(e) => setAtual(e.target.value)} placeholder="Senha atual" />
           <div />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
-            <Input type="password" autoComplete="new-password" value={nova}
+            <Input className={CAMPO_ESCURO} type="password" autoComplete="new-password" value={nova}
               onChange={(e) => setNova(e.target.value)} placeholder={`Nova senha (mín. ${MIN} caracteres)`} />
-            {curta && <p className="text-xs text-[#b3261e]">Use pelo menos {MIN} caracteres.</p>}
+            {curta && <p className={`text-xs ${TEXTO_ERRO}`}>Use pelo menos {MIN} caracteres.</p>}
           </div>
           <div className="flex flex-col gap-1">
-            <Input type="password" autoComplete="new-password" value={repetir}
+            <Input className={CAMPO_ESCURO} type="password" autoComplete="new-password" value={repetir}
               onChange={(e) => setRepetir(e.target.value)} placeholder="Repita a nova senha" />
-            {diferente && <p className="text-xs text-[#b3261e]">As senhas não conferem.</p>}
+            {diferente && <p className={`text-xs ${TEXTO_ERRO}`}>As senhas não conferem.</p>}
           </div>
         </div>
         <div>
@@ -78,7 +71,7 @@ export function SenhaCard({ onTrocada }: { onTrocada: () => void }) {
       </form>
 
       {msg && (
-        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? "text-[#2e7d32]" : "text-[#b3261e]"}`}>{msg.texto}</p>
+        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>{msg.texto}</p>
       )}
     </div>
   );

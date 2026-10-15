@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Laptop, ShieldCheck } from "lucide-react";
+import { History, Monitor } from "lucide-react";
 import { api, type Dispositivo } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CAMPO_ESCURO, CARTAO_ESCURO, ITEM_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 function quando(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -50,36 +51,30 @@ export function DispositivosCard() {
   const temOutros = (itens ?? []).some((d) => !d.atual);
 
   return (
-    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
-          <ShieldCheck size={18} className="text-[#e3a943]" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-[#111]">Dispositivos conectados</h3>
-          <p className="text-sm text-[#888]">Sua conta aceita até 3 dispositivos. Encerre os que você não usa mais.</p>
-        </div>
-      </div>
+    <div className={`h-full ${CARTAO_ESCURO}`}>
+      <CabecalhoSecao icon={History} titulo="Dispositivos conectados">
+        Sua conta aceita até 3 dispositivos. Encerre os que você não usa mais.
+      </CabecalhoSecao>
 
-      {itens === null && !msg && <p className="text-sm text-[#888]">Carregando...</p>}
+      {itens === null && !msg && <p className="text-sm text-[#a9a9b2]">Carregando...</p>}
 
-      <ul className="divide-y divide-[#eee]">
+      <ul className="flex flex-col gap-2">
         {(itens ?? []).map((d) => (
-          <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div className="flex items-center gap-3">
-              <Laptop size={20} className="text-[#555]" />
+          <li key={d.id} className={`${ITEM_ESCURO} flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:border-[#e3a943]/40`}>
+            <div className="flex items-center gap-4">
+              <Monitor size={22} className="flex-shrink-0 text-[#e3a943]" />
               <div>
-                <p className="text-sm font-semibold text-[#111]">
+                <p className="text-[15px] text-white">
                   {d.nome}
-                  {d.atual && <span className="ml-2 rounded-full bg-[#e3a943]/20 px-2 py-0.5 text-xs text-[#8a6a1c]">Este dispositivo</span>}
+                  {d.atual && <span className="ml-2 rounded-md bg-[#e3a943]/20 px-2 py-0.5 text-xs font-semibold text-[#e3a943]">Este dispositivo</span>}
                 </p>
-                <p className="text-xs text-[#888]">
+                <p className="text-xs text-[#a9a9b2] mt-0.5">
                   Último uso: {quando(d.ultimoUsoEm)}{d.faixaIp ? ` · rede ${d.faixaIp}` : ""}
                 </p>
               </div>
             </div>
             {!d.atual && (
-              <Button variant="outline" size="sm" onClick={() => { setAlvo(d.id); setSenha(""); setMsg(null); }}>
+              <Button variant="contorno" size="sm" onClick={() => { setAlvo(d.id); setSenha(""); setMsg(null); }}>
                 Encerrar
               </Button>
             )}
@@ -89,7 +84,7 @@ export function DispositivosCard() {
 
       {temOutros && alvo !== "todos" && (
         <button
-          className="mt-3 text-sm font-semibold text-[#b3261e] hover:underline"
+          className="mt-4 text-sm font-semibold text-[#f0414b] hover:underline"
           onClick={() => { setAlvo("todos"); setSenha(""); setMsg(null); }}
         >
           Encerrar todas as outras sessões
@@ -97,8 +92,8 @@ export function DispositivosCard() {
       )}
 
       {alvo && (
-        <div className="mt-4 rounded-xl border border-[#eee] bg-[#fafafa] p-4">
-          <p className="mb-2 text-sm text-[#333]">Confirme sua senha para continuar.</p>
+        <div className={`${ITEM_ESCURO} mt-4 p-4`}>
+          <p className="mb-2 text-sm text-[#d0d0d6]">Confirme sua senha para continuar.</p>
           <div className="flex flex-wrap gap-2">
             <Input
               type="password"
@@ -106,16 +101,16 @@ export function DispositivosCard() {
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               placeholder="Sua senha"
-              className="min-w-0 flex-1 sm:max-w-xs"
+              className={`${CAMPO_ESCURO} min-w-0 flex-1 sm:max-w-xs`}
             />
             <Button onClick={confirmar} disabled={carregando || !senha}>Confirmar</Button>
-            <Button variant="outline" onClick={() => { setAlvo(null); setSenha(""); }}>Cancelar</Button>
+            <Button variant="fantasma" onClick={() => { setAlvo(null); setSenha(""); }}>Cancelar</Button>
           </div>
         </div>
       )}
 
       {msg && (
-        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? "text-[#2e7d32]" : "text-[#b3261e]"}`}>{msg.texto}</p>
+        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>{msg.texto}</p>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { ShieldCheck } from "lucide-react";
 import { api, type FatorMfa, type MfaStatus } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { CabecalhoSecao, CAMPO_ESCURO, CARTAO_ESCURO, TEXTO_ERRO, TEXTO_OK } from "@/components/ui/escuro";
 
 type Etapa =
   | { tipo: "repouso" }
@@ -95,20 +96,12 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
   const ativo = !!status?.ativo;
 
   return (
-    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
-          <ShieldCheck size={18} className="text-[#e3a943]" />
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-[#111]">Verificação em duas etapas</h3>
-          <p className="text-sm text-[#888]">
-            {ativo
-              ? `Ativa. Códigos de recuperação restantes: ${status?.codigosRestantes ?? 0}.`
-              : "Além da senha, pede um código do seu aplicativo autenticador ao entrar."}
-          </p>
-        </div>
-      </div>
+    <div className={`h-full ${CARTAO_ESCURO}`}>
+      <CabecalhoSecao icon={ShieldCheck} titulo="Verificação em duas etapas">
+        {ativo
+          ? `Ativa. Códigos de recuperação restantes: ${status?.codigosRestantes ?? 0}.`
+          : "Além da senha, pede um código do seu aplicativo autenticador ao entrar."}
+      </CabecalhoSecao>
 
       {etapa.tipo === "repouso" && status && (
         <div className="flex flex-wrap gap-2">
@@ -116,11 +109,11 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
             <Button onClick={() => { setMsg(null); setEtapa({ tipo: "senha" }); }}>Ativar</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "regenerar" }); }}>
+              <Button variant="contorno" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "regenerar" }); }}>
                 Gerar novos códigos de recuperação
               </Button>
               {!obrigatorio && (
-                <Button variant="destructive" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "desativar" }); }}>
+                <Button variant="perigo" onClick={() => { setMsg(null); setEtapa({ tipo: "acao", acao: "desativar" }); }}>
                   Desativar
                 </Button>
               )}
@@ -131,49 +124,49 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
 
       {etapa.tipo === "senha" && (
         <form onSubmit={iniciar} className="flex flex-col gap-3">
-          <p className="text-sm text-[#555]">Confirme sua senha para começar.</p>
-          <Input type="password" autoComplete="current-password" value={senha}
+          <p className="text-sm text-[#d0d0d6]">Confirme sua senha para começar.</p>
+          <Input className={CAMPO_ESCURO} type="password" autoComplete="current-password" value={senha}
             onChange={(e) => setSenha(e.target.value)} placeholder="Senha atual" />
           <div className="flex gap-2">
             <Button type="submit" disabled={!senha || ocupado}>Continuar</Button>
-            <Button type="button" variant="ghost" onClick={limpar}>Cancelar</Button>
+            <Button type="button" variant="fantasma" onClick={limpar}>Cancelar</Button>
           </div>
         </form>
       )}
 
       {etapa.tipo === "codigo" && (
         <form onSubmit={ativar} className="flex flex-col gap-3">
-          <p className="text-sm text-[#555]">
+          <p className="text-sm text-[#d0d0d6]">
             1. No aplicativo autenticador (Google Authenticator, Authy, 1Password…), escaneie o QR.
           </p>
           <div
             role="img"
             aria-label="QR code para o aplicativo autenticador"
-            className="h-44 w-44 rounded-lg border border-[#eee] bg-white p-1"
+            className="h-44 w-44 rounded-lg border border-[#e3a943]/50 bg-white p-1"
             dangerouslySetInnerHTML={{ __html: qrComoSvg(etapa.uri) }}
           />
-          <p className="text-xs text-[#888]">
+          <p className="text-xs text-[#a9a9b2]">
             Sem câmera? Digite esta chave no aplicativo:{" "}
-            <code className="select-all break-all font-mono text-[#111]" data-testid="mfa-segredo">{etapa.segredo}</code>
+            <code className="select-all break-all font-mono text-[#e3a943]" data-testid="mfa-segredo">{etapa.segredo}</code>
           </p>
-          <p className="text-sm text-[#555]">2. Digite o código de 6 dígitos que o aplicativo mostrar.</p>
-          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={codigo}
+          <p className="text-sm text-[#d0d0d6]">2. Digite o código de 6 dígitos que o aplicativo mostrar.</p>
+          <Input className={CAMPO_ESCURO} inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={codigo}
             onChange={(e) => setCodigo(e.target.value)} placeholder="000000" />
           <div className="flex gap-2">
             <Button type="submit" disabled={codigo.replace(/\s/g, "").length < 6 || ocupado}>Ativar</Button>
-            <Button type="button" variant="ghost" onClick={limpar}>Cancelar</Button>
+            <Button type="button" variant="fantasma" onClick={limpar}>Cancelar</Button>
           </div>
         </form>
       )}
 
       {etapa.tipo === "recuperacao" && (
         <div>
-          <p className="text-sm font-semibold text-[#111]">{etapa.aviso}</p>
-          <p className="mt-1 text-sm text-[#555]">
+          <p className="text-sm font-semibold text-white">{etapa.aviso}</p>
+          <p className="mt-1 text-sm text-[#a9a9b2]">
             Guarde estes códigos num lugar seguro. Cada um vale uma vez e serve se você perder o celular.
             Eles não serão mostrados de novo.
           </p>
-          <ul className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-[#f6f6f7] p-3 font-mono text-sm text-[#111]" data-testid="mfa-codigos">
+          <ul className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-[#e3a943]/30 bg-[#0e0e11] p-3 font-mono text-sm text-white" data-testid="mfa-codigos">
             {etapa.codigos.map((c) => <li key={c} className="select-all">{c}</li>)}
           </ul>
           <div className="mt-3">
@@ -184,17 +177,17 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
 
       {etapa.tipo === "acao" && (
         <form onSubmit={confirmarAcao} className="flex flex-col gap-3">
-          <p className="text-sm text-[#555]">
+          <p className="text-sm text-[#d0d0d6]">
             {etapa.acao === "desativar"
               ? "Para desativar, confirme a senha e um código."
               : "Para gerar novos códigos, confirme a senha e um código."}
           </p>
-          <Input type="password" autoComplete="current-password" value={senha}
+          <Input className={CAMPO_ESCURO} type="password" autoComplete="current-password" value={senha}
             onChange={(e) => setSenha(e.target.value)} placeholder="Senha atual" />
-          <Input inputMode={usarRecuperacao ? "text" : "numeric"} autoComplete="one-time-code" value={codigo}
+          <Input className={CAMPO_ESCURO} inputMode={usarRecuperacao ? "text" : "numeric"} autoComplete="one-time-code" value={codigo}
             onChange={(e) => setCodigo(e.target.value)}
             placeholder={usarRecuperacao ? "xxxx-xxxx-xxxx" : "Código de 6 dígitos"} />
-          <button type="button" className="w-fit text-xs font-semibold text-[#9a6b12] hover:underline"
+          <button type="button" className="w-fit text-xs font-semibold text-[#e3a943] hover:underline"
             onClick={() => { setUsarRecuperacao(!usarRecuperacao); setCodigo(""); }}>
             {usarRecuperacao ? "Usar o código do aplicativo" : "Usar um código de recuperação"}
           </button>
@@ -203,13 +196,13 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
               disabled={!senha || !codigo.trim() || ocupado}>
               {etapa.acao === "desativar" ? "Desativar" : "Gerar códigos"}
             </Button>
-            <Button type="button" variant="ghost" onClick={limpar}>Cancelar</Button>
+            <Button type="button" variant="fantasma" onClick={limpar}>Cancelar</Button>
           </div>
         </form>
       )}
 
       {msg && (
-        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? "text-[#2e7d32]" : "text-[#b3261e]"}`}>{msg.texto}</p>
+        <p className={`mt-3 text-sm ${msg.tipo === "ok" ? TEXTO_OK : TEXTO_ERRO}`}>{msg.texto}</p>
       )}
     </div>
   );
