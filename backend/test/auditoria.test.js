@@ -2,6 +2,29 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { sanitizar } = require('../src/sanitizar');
 
+// registrarAuditoria sem Postgres nem Azure: src/db e src/blob sao trocados no
+// cache do require por versoes falsas que guardam o que receberam.
+const gravado = { pg: [], blob: [] };
+const falhas = { pg: null, blob: null };
+function falso(caminho, exports) {
+  const arquivo = require.resolve(caminho);
+  require.cache[arquivo] = { id: arquivo, filename: arquivo, loaded: true, exports };
+}
+falso('../src/db', { pool: { query: async (sql, params) => {
+  if (falhas.pg) throw falhas.pg;
+  gravado.pg.push(params);
+} } });
+falso('../src/blob', { anexarLog: async (linha) => {
+  if (falhas.blob) throw falhas.blob;
+  gravado.blob.push(linha);
+} });
+const { registrarAuditoria, LIMITE_DETALHES } = require('../src/auditoria');
+
+function limpar() {
+  gravado.pg.length = 0; gravado.blob.length = 0;
+  falhas.pg = null; falhas.blob = null;
+}
+
 test('redige senha, token, codigo e segredos pelo nome da chave', () => {
   const r = sanitizar({ senha: 'abc', token: 'x', codigoRecuperacao: '123', jwtSecret: 's', sessaoId: 5 });
   assert.strictEqual(r.senha, '[REDIGIDO]');
@@ -46,4 +69,124 @@ test('mascara emails dentro de mensagens de auditoria', () => {
     resultado.mensagem,
     'Contato: t***@exemplo.com'
   );
+});
+
+// --- Correcao 1: teto de tamanho dos detalhes --------------------------------
+
+test('detalhes enormes sao truncados antes de ir pro Postgres e pro Blob', async () => {
+  limpar();
+  // Texto com espacos: uma sequencia longa sem espaco ja seria redigida como token.
+  const motivos = Array.from({ length: 50 }, (_, i) => `motivo ${i} ${'palavra '.repeat(60)}`);
+  await registrarAuditoria({ clienteId: 1, acao: 'login_negado_risco', detalhes: { motivos }, ip: '1.2.3.4' });
+
+  const noPg = gravado.pg[0][2];
+  const noBlob = JSON.parse(gravado.blob[0]).detalhes;
+  assert.ok(noPg.length < LIMITE_DETALHES + 200, `Postgres recebeu ${noPg.length} caracteres`);
+  assert.strictEqual(JSON.parse(noPg).truncado, true);
+  assert.ok(JSON.parse(noPg).tamanhoOriginal > LIMITE_DETALHES);
+  assert.strictEqual(noBlob.truncado, true);
+  assert.ok(gravado.blob[0].length < LIMITE_DETALHES + 400, `Blob recebeu ${gravado.blob[0].length} caracteres`);
+});
+
+test('detalhes de tamanho normal sao gravados sem mudanca', async () => {
+  limpar();
+  const detalhes = { transacaoId: 7, destinoId: 2, valorCentavos: 1500 };
+  await registrarAuditoria({ clienteId: 1, acao: 'transferencia', detalhes, ip: '1.2.3.4' });
+  assert.deepStrictEqual(JSON.parse(gravado.pg[0][2]), detalhes);
+  assert.deepStrictEqual(JSON.parse(gravado.blob[0]).detalhes, detalhes);
+});
+
+test('login falho com e-mail de 90 KB grava poucos caracteres', async () => {
+  limpar();
+  await registrarAuditoria({ acao: 'login_falhou', detalhes: { email: `a@${'x'.repeat(90000)}` }, ip: '1.2.3.4' });
+  assert.deepStrictEqual(JSON.parse(gravado.pg[0][2]), { email: '[REDIGIDO]' });
+  assert.ok(gravado.blob[0].length < 200);
+});
+
+// --- Correcao 2: mensagem de erro no console tambem e filtrada ----------------
+
+test('erro do Postgres e do Blob vai pro console sem segredo e nao derruba a requisicao', async (t) => {
+  limpar();
+  const saida = [];
+  t.mock.method(console, 'error', (...args) => saida.push(args.join(' ')));
+  falhas.pg = new Error('conexao recusada: postgresql://tuxcoin_app:SenhaDoBanco@db.postgres.azure.com/tuxcoin');
+  falhas.blob = new Error('403 DefaultEndpointsProtocol=https;AccountName=tux;AccountKey=ChaveDaConta123==;EndpointSuffix=x');
+
+  await registrarAuditoria({ clienteId: 1, acao: 'login', detalhes: {}, ip: '1.2.3.4' });
+
+  assert.strictEqual(saida.length, 2);
+  const tudo = saida.join('\n');
+  assert.ok(!tudo.includes('SenhaDoBanco'), tudo);
+  assert.ok(!tudo.includes('ChaveDaConta123'), tudo);
+  assert.ok(tudo.includes('Falha ao gravar auditoria no Postgres'));
+  assert.ok(tudo.includes('Falha ao gravar auditoria no Blob Storage'));
+});
+
+// --- Correcao 3: campo de e-mail so e mascarado se for e-mail valido ----------
+
+test('senha digitada no campo de e-mail nunca aparece, nem em parte', () => {
+  assert.strictEqual(sanitizar({ email: 'MinhaSenha123' }).email, '[REDIGIDO]');
+  assert.strictEqual(sanitizar({ email: 'tux@coin2024!' }).email, '[REDIGIDO]');
+  assert.strictEqual(sanitizar({ email: '@semlocal.com' }).email, '[REDIGIDO]');
+  assert.strictEqual(sanitizar({ email: 12345 }).email, '[REDIGIDO]');
+});
+
+test('e-mail valido continua mascarado, e o ja mascarado pelas rotas nao muda', () => {
+  assert.strictEqual(sanitizar({ email: 'sara@tuxcoin.test' }).email, 's***@tuxcoin.test');
+  assert.strictEqual(sanitizar({ email: 's***@tuxcoin.test' }).email, 's***@tuxcoin.test');
+  assert.strictEqual(sanitizar({ email: `a@${'x'.repeat(200)}.com` }).email, '[REDIGIDO]'); // passa de 160
+});
+
+// --- Correcao 4: rede de texto livre e dados pessoais por nome -----------------
+
+test('texto livre: CPF, telefone e tokens aleatorios sao redigidos', () => {
+  const crypto = require('crypto');
+  const casos = [
+    'CPF 123.456.789-09 ja usado',
+    'CPF 12345678909 ja usado',
+    'ligar para (11) 91234-5678',
+    'ligar para +55 (11) 3456-7890',
+    'ligar para 11 91234-5678',
+    `refresh ${crypto.randomBytes(32).toString('base64url')} reusado`,
+    `sal ${crypto.randomBytes(16).toString('hex')} usado`,
+  ];
+  for (const texto of casos) {
+    const r = sanitizar({ erro: texto }).erro;
+    assert.ok(r.includes('[REDIGIDO]'), `nao redigiu: ${texto} -> ${r}`);
+  }
+  assert.strictEqual(sanitizar({ erro: 'CPF 123.456.789-09 ja usado' }).erro, 'CPF [REDIGIDO] ja usado');
+  assert.strictEqual(sanitizar({ erro: 'ligar para (11) 91234-5678' }).erro, 'ligar para [REDIGIDO]');
+});
+
+test('texto livre: valores comuns dos logs continuam legiveis', () => {
+  const avatar = `${require('crypto').randomUUID()}.webp`;
+  const r = sanitizar({
+    arquivo: avatar,
+    momento: '2026-10-15T12:34:56.789Z',
+    motivo: 'SALDO_INSUFICIENTE',
+    motivos: ['credential_stuffing', 'ip_faixa_nova'],
+    texto: 'transferencia 1500 centavos para conta 42',
+  });
+  assert.strictEqual(r.arquivo, avatar);
+  assert.strictEqual(r.momento, '2026-10-15T12:34:56.789Z');
+  assert.strictEqual(r.motivo, 'SALDO_INSUFICIENTE');
+  assert.deepStrictEqual(r.motivos, ['credential_stuffing', 'ip_faixa_nova']);
+  assert.strictEqual(r.texto, 'transferencia 1500 centavos para conta 42');
+});
+
+test('dados pessoais sao redigidos pelo nome exato da chave', () => {
+  const r = sanitizar({
+    telefone: '(11) 91234-5678', celular: '11912345678', cep: '01310-100',
+    logradouro: 'Avenida Paulista', endereco: 'Av. Paulista, 1000', numero_endereco: '1000',
+    complemento: 'Apto 12', bairro: 'Bela Vista', dataNascimento: '1990-05-17', data_nascimento: '1990-05-17',
+  });
+  for (const [k, v] of Object.entries(r)) assert.strictEqual(v, '[REDIGIDO]', k);
+});
+
+test('chaves que so contem o nome de um dado pessoal continuam legiveis', () => {
+  // dados_pessoais_atualizados grava celular_alterado (boolean): nao e o celular.
+  const r = sanitizar({ celular_alterado: true, excecao: 'timeout', cidade: 'São Paulo' });
+  assert.strictEqual(r.celular_alterado, true);
+  assert.strictEqual(r.excecao, 'timeout');
+  assert.strictEqual(r.cidade, 'São Paulo');
 });
