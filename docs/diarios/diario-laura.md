@@ -162,3 +162,43 @@ node --test test/auditoria.test.js
 Resultado observado: **16 testes executados, 16 aprovados, 0 falhas, 0 ignorados**, duração aproximada de 194 ms. Passaram, entre outros, os testes de truncamento antes da gravação, de proteção contra e-mail com 90 KB, de sanitização de erros do PostgreSQL/Blob, de CPF e telefone, de preservação de valores comuns e de e-mails já mascarados.
 
 **Limitações e próximos passos:** os testes específicos passaram, mas usam dependências simuladas e não comprovam funcionamento em produção. Confirmar o resultado da suíte completa, revisão da equipe e situação do PR antes de declarar a alteração integrada à `main`. Verificar se o truncamento mantém informações suficientes para investigações e realizar testes de integração quando possível. O limite de tamanho e a sanitização **não substituem** a política de retenção: a purga do PostgreSQL permanece manual (padrão de 90 dias), e a retenção do Blob continua dependendo de configuração no Azure.
+
+## 14/10/2026: Consulta aos logs de auditoria (fase 1, pelo terminal)
+
+### Objetivo
+
+Atender o item "construir uma telinha (ou endpoint) simples de consulta aos logs" da minha lista em `docs/planejamento/melhorias-futuras.md`. Hoje os logs só existem como linhas no Postgres e arquivos no Blob, sem nenhum jeito de consultar.
+
+### O que já existia (e o que faltava)
+
+- Nenhuma rota nem tela mostra os logs. O `media.js` até proíbe servir o container `logs-auditoria` (WB-03).
+- O app **não tem papel de administrador ou de auditor**: todo login é de cliente, e cada cliente só vê os próprios dados. Todas as tarefas de administração do projeto são scripts rodados pelo SSH (`auditoria:purgar`, `conta:remover`, `mfa:exigir`...).
+- O usuário do banco da aplicação (`tuxcoin_app`) já tem `SELECT` em `logs_auditoria` (`db/papeis.js`), então ler não precisa de permissão nova.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Dividi em duas fases.** Uma rota na API exigiria inventar o papel de auditor, e uma conta de auditor invadida vazaria o IP e a atividade de todos os clientes. Isso é decisão do time. A fase 1 é só pelo terminal, no mesmo modelo dos outros scripts de administração, e não abre nada novo na internet.
+2. **`consultarAuditoria(filtros)` em `src/auditoria.js`:** filtros por cliente, ação, IP e período (padrão 7 dias, máximo 90), com 50 registros por página (máximo 200). Cada filtro é validado e vai sempre como parâmetro do SQL, nunca colado no texto.
+3. **Paginação por cursor** (`id < cursor`, do mais novo para o mais antigo), em vez de página 1, 2, 3 (`OFFSET`). Motivo: continua rápida com a tabela grande e não repete linha quando chegam logs novos entre uma página e outra.
+4. **Ação validada pelo formato** (minúsculas, números e `_`, até 60), e não por uma lista fechada. Uma lista ficaria desatualizada a cada ação nova criada pelo time. A segurança é a mesma, porque o valor nunca entra no texto do SQL.
+5. **Script `npm run auditoria:consultar`** (`db/consultarAuditoria.js`): opções `--cliente`, `--acao`, `--ip`, `--dias` ou `--de`/`--ate` (datas em UTC; o `--ate` inclui o dia), `--limite`, `--cursor` e `--json`. Usa a `DATABASE_URL` (o usuário da aplicação), não a credencial de administrador. **Cada consulta fica registrada** na própria auditoria como `auditoria_consultada`, com os filtros e a quantidade de linhas.
+6. **Testes:** 18 novos em `test/consultaAuditoria.test.js`: filtros aceitos e recusados (inclusive tentativa de injeção SQL), SQL montado só com os filtros informados, cursor da próxima página e opções do script. Um deles roda contra um Postgres de verdade: grava 8 logs, percorre 3 páginas e confere que nada se repete nem é pulado, além dos filtros de IP e de período.
+7. **Teste local:** criei o banco descartável `tuxcoin_teste` no Postgres do Docker. Os 18 testes passaram, e a suíte inteira com banco (`TEST_ADMIN_URL`) deu 323 passando, 0 falhas e 1 pulado (o da base real de geolocalização). Rodei o script de ponta a ponta: listou as páginas, mostrou o `--cursor` da próxima e o registro `auditoria_consultada` apareceu na consulta seguinte.
+
+### Problemas encontrados no caminho
+
+- O `package.json` é compartilhado: entrou só a linha do `auditoria:consultar`, e eu aviso o time.
+- O script carrega o `blob.js` para registrar a consulta, então sem a variável do Storage aparece o aviso "`AZURE_STORAGE_CONNECTION_STRING` não configurada". É inofensivo: a consulta funciona e o registro vai só para o Postgres.
+
+### Limitações (o que isso não prova)
+
+- **Sem índice por data** em `logs_auditoria` (só por cliente e por ação). Com a tabela grande, filtrar só por período vai ficar lento. A migração é da área da Yasmin.
+- O script mostra os logs **como foram gravados**. Os que são de antes da correção do filtro (commit `a314dde`) podem ter o que o filtro antigo deixava passar, como o pedaço depois do `@` de uma senha digitada no campo de e-mail.
+- Se a gravação do `auditoria_consultada` falhar, a consulta acontece mesmo assim (a auditoria nunca derruba a ação principal).
+- Testado só no banco local. Não rodei em produção.
+
+### Próximos passos
+
+- Pedir à Yasmin o índice em `criado_em`.
+- **Fase 2 (decisão do time, com a Sara):** como marcar quem é auditor no app. Depois, `GET /api/auditoria` (área do Giovanni) com MFA obrigatório e confirmação recente do código, resposta 404 para quem não é auditor, limite de requisições e a mesma `consultarAuditoria`. Por fim, uma tela simples, só de leitura.
+- Acrescentar o `auditoria:consultar` à tabela de comandos de manutenção do README (área da Sara).
