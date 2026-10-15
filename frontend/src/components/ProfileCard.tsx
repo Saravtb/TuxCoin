@@ -193,7 +193,7 @@ export function ProfileCard({ cliente, onAvatarAtualizado }: ProfileCardProps) {
               <p className={`text-sm mb-3 ${msgDados.tipo === "ok" ? "text-green-600" : "text-red-500"}`}>{msgDados.texto}</p>
             )}
             {editando ? (
-              <div className="max-w-md">
+              <div>
                 <p className="text-sm text-[#555] mb-4">
                   {pessoais
                     ? "Você pode alterar celular e endereço. CPF e data de nascimento não mudam por aqui."
