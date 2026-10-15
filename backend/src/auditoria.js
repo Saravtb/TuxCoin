@@ -1,3 +1,4 @@
+const net = require('net');
 const { pool } = require('./db');
 const blob = require('./blob');
 
@@ -52,4 +53,114 @@ async function registrarAuditoria({ clienteId = null, acao, detalhes = {}, ip = 
   }
 }
 
-module.exports = { registrarAuditoria, sanitizar, LIMITE_DETALHES };
+// --- Consulta ------------------------------------------------------------------
+// Por enquanto so pelo script db/consultarAuditoria.js (sem rota na API: o app
+// ainda nao tem papel de auditor). Paginacao por cursor (id), do mais novo para
+// o mais antigo: rapida em tabela grande e sem repetir linha quando chegam logs
+// novos entre uma pagina e outra.
+const CONSULTA = { LIMITE_PADRAO: 50, LIMITE_MAXIMO: 200, DIAS_PADRAO: 7, DIAS_MAXIMO: 90 };
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+// Mesmo formato de todas as acoes gravadas, ate o tamanho da coluna. Nao e lista
+// fechada para nao travar quando alguem criar uma acao nova; o valor vai sempre
+// como parametro, nunca no texto do SQL.
+const FORMATO_ACAO = /^[a-z0-9_]{1,60}$/;
+
+function inteiroPositivo(v) {
+  if (!/^\d+$/.test(String(v))) return null;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function lerData(v) {
+  if (!(v instanceof Date) && typeof v !== 'string') return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// Valida e completa os filtros. Lanca um Error com todos os problemas de uma vez.
+function validarFiltrosConsulta(brutos = {}, agora = new Date()) {
+  const erros = [];
+  const f = {};
+  const presente = (v) => v !== undefined && v !== null && v !== '';
+
+  if (presente(brutos.clienteId)) {
+    f.clienteId = inteiroPositivo(brutos.clienteId);
+    if (!f.clienteId) erros.push('clienteId precisa ser um inteiro positivo');
+  }
+  if (presente(brutos.acao)) {
+    f.acao = String(brutos.acao);
+    if (!FORMATO_ACAO.test(f.acao)) erros.push('acao so aceita letras minusculas, numeros e "_" (ate 60)');
+  }
+  if (presente(brutos.ip)) {
+    f.ip = String(brutos.ip);
+    if (!net.isIP(f.ip)) erros.push('ip invalido');
+  }
+  if (presente(brutos.cursor)) {
+    f.cursor = inteiroPositivo(brutos.cursor);
+    if (!f.cursor) erros.push('cursor precisa ser um inteiro positivo');
+  }
+  f.limite = CONSULTA.LIMITE_PADRAO;
+  if (presente(brutos.limite)) {
+    f.limite = inteiroPositivo(brutos.limite);
+    if (!f.limite || f.limite > CONSULTA.LIMITE_MAXIMO) {
+      erros.push(`limite precisa ser um inteiro entre 1 e ${CONSULTA.LIMITE_MAXIMO}`);
+    }
+  }
+
+  f.ate = presente(brutos.ate) ? lerData(brutos.ate) : agora;
+  if (!f.ate) erros.push('ate precisa ser uma data valida');
+  f.de = presente(brutos.de) ? lerData(brutos.de) : (f.ate && new Date(f.ate.getTime() - CONSULTA.DIAS_PADRAO * DIA_MS));
+  if (!f.de) erros.push('de precisa ser uma data valida');
+  if (f.de && f.ate) {
+    if (f.de >= f.ate) erros.push('de precisa ser anterior a ate');
+    else if (f.ate - f.de > CONSULTA.DIAS_MAXIMO * DIA_MS) erros.push(`periodo maximo e de ${CONSULTA.DIAS_MAXIMO} dias`);
+  }
+
+  if (erros.length) throw new Error(`Filtros invalidos: ${erros.join('; ')}.`);
+  return f;
+}
+
+// Devolve { registros, proximoCursor, filtros }. proximoCursor e null quando
+// nao ha mais registros; senao, e o valor a passar como cursor na proxima pagina.
+// `pool` e qualquer objeto com query() (o pool da app ou um Client do pg).
+async function consultarAuditoria(brutos, { pool: banco = pool, agora } = {}) {
+  const f = validarFiltrosConsulta(brutos, agora);
+  const condicoes = [];
+  const params = [];
+  const filtrar = (coluna, operador, valor) => {
+    params.push(valor);
+    condicoes.push(`${coluna} ${operador} $${params.length}`);
+  };
+  filtrar('criado_em', '>=', f.de);
+  filtrar('criado_em', '<', f.ate);
+  if (f.clienteId) filtrar('cliente_id', '=', f.clienteId);
+  if (f.acao) filtrar('acao', '=', f.acao);
+  if (f.ip) filtrar('ip', '=', f.ip);
+  if (f.cursor) filtrar('id', '<', f.cursor);
+  params.push(f.limite + 1); // um a mais so para saber se existe proxima pagina
+
+  const { rows } = await banco.query(
+    `SELECT id, cliente_id, acao, detalhes, ip, criado_em
+       FROM logs_auditoria
+      WHERE ${condicoes.join(' AND ')}
+      ORDER BY id DESC
+      LIMIT $${params.length}`,
+    params
+  );
+  const registros = rows.slice(0, f.limite).map((r) => ({
+    id: Number(r.id),
+    clienteId: r.cliente_id,
+    acao: r.acao,
+    detalhes: r.detalhes,
+    ip: r.ip,
+    criadoEm: new Date(r.criado_em).toISOString(),
+  }));
+  const proximoCursor = rows.length > f.limite ? registros[registros.length - 1].id : null;
+  return { registros, proximoCursor, filtros: f };
+}
+
+module.exports = {
+  registrarAuditoria, sanitizar, LIMITE_DETALHES,
+  consultarAuditoria, validarFiltrosConsulta, CONSULTA,
+};

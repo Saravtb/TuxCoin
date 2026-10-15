@@ -13,6 +13,7 @@
     "papeis": "node db/papeis.js",
     "risco:relatorio": "node db/relatorioRisco.js",
     "auditoria:purgar": "node db/purgarAuditoria.js",
+    "auditoria:consultar": "node db/consultarAuditoria.js",
     "risco:purgar": "node db/purgarRisco.js",
     "tokens:purgar": "node db/purgarTokens.js",
     "geo:atualizar": "node db/atualizarGeo.js",
