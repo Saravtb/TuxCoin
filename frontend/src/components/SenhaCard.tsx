@@ -55,14 +55,23 @@ export function SenhaCard({ onTrocada }: { onTrocada: () => void }) {
       </div>
 
       <form onSubmit={enviar} className="flex flex-col gap-3">
-        <Input type="password" autoComplete="current-password" value={atual}
-          onChange={(e) => setAtual(e.target.value)} placeholder="Senha atual" />
-        <Input type="password" autoComplete="new-password" value={nova}
-          onChange={(e) => setNova(e.target.value)} placeholder={`Nova senha (mínimo ${MIN} caracteres)`} />
-        {curta && <p className="text-xs text-[#b3261e]">Use pelo menos {MIN} caracteres.</p>}
-        <Input type="password" autoComplete="new-password" value={repetir}
-          onChange={(e) => setRepetir(e.target.value)} placeholder="Repita a nova senha" />
-        {diferente && <p className="text-xs text-[#b3261e]">As senhas não conferem.</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Input type="password" autoComplete="current-password" value={atual}
+            onChange={(e) => setAtual(e.target.value)} placeholder="Senha atual" />
+          <div />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <Input type="password" autoComplete="new-password" value={nova}
+              onChange={(e) => setNova(e.target.value)} placeholder={`Nova senha (mín. ${MIN} caracteres)`} />
+            {curta && <p className="text-xs text-[#b3261e]">Use pelo menos {MIN} caracteres.</p>}
+          </div>
+          <div className="flex flex-col gap-1">
+            <Input type="password" autoComplete="new-password" value={repetir}
+              onChange={(e) => setRepetir(e.target.value)} placeholder="Repita a nova senha" />
+            {diferente && <p className="text-xs text-[#b3261e]">As senhas não conferem.</p>}
+          </div>
+        </div>
         <div>
           <Button type="submit" disabled={!pronto}>Trocar senha</Button>
         </div>
