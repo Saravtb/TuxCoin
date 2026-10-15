@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import type { DadosPessoais } from "@/lib/api";
+import { api, type DadosPessoais } from "@/lib/api";
 
 // Aplica uma mascara simples: cada # recebe o proximo digito digitado.
 function mascarar(valor: string, modelo: string) {
@@ -53,6 +53,36 @@ export function DadosPessoaisForm({
   const [bairro, setBairro] = useState(edicao?.bairro ?? "");
   const [cidade, setCidade] = useState(edicao?.cidade ?? "");
   const [uf, setUf] = useState(edicao?.uf ?? "");
+  const [avisoCep, setAvisoCep] = useState("");
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  // CEP da consulta mais recente: resposta de um CEP anterior chega e e ignorada.
+  const ultimoCep = useRef("");
+
+  // Com os 8 digitos, busca o endereco e preenche rua, bairro, cidade e UF.
+  // Falhou? A pessoa preenche na mao, como antes.
+  async function aoMudarCep(v: string) {
+    const formatado = mascarar(v, "#####-###");
+    setCep(formatado);
+    setAvisoCep("");
+    const digitos = formatado.replace(/\D/g, "");
+    ultimoCep.current = digitos;
+    if (digitos.length !== 8) { setBuscandoCep(false); return; }
+    setBuscandoCep(true);
+    try {
+      const e = await api.consultarCep(digitos);
+      if (ultimoCep.current !== digitos) return;
+      if (e.logradouro) setLogradouro(e.logradouro);
+      if (e.bairro) setBairro(e.bairro);
+      setCidade(e.cidade);
+      setUf(e.uf);
+      // CEP geral da cidade nao traz rua: deixa a pessoa escrever.
+      document.getElementById(e.logradouro ? "num" : "rua")?.focus();
+    } catch (err) {
+      if (ultimoCep.current === digitos) setAvisoCep((err as Error).message);
+    } finally {
+      if (ultimoCep.current === digitos) setBuscandoCep(false);
+    }
+  }
 
   const ok =
     (edicao ? senha.length > 0 : cpf.replace(/\D/g, "").length === 11 && /^\d{4}-\d{2}-\d{2}$/.test(nascimento)) &&
@@ -60,8 +90,8 @@ export function DadosPessoaisForm({
     logradouro.trim() && numero.trim() && bairro.trim() && cidade.trim() && uf.length === 2;
 
   const botao = claro
-    ? "w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
-    : "w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none";
+    ? "botao-brilho w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+    : "botao-brilho w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none";
   const c = { claro };
 
   return (
@@ -80,7 +110,12 @@ export function DadosPessoaisForm({
           </>
         )}
         <Campo {...c} id="tel" rotulo="Celular com DDD" valor={telefone} aoMudar={(v) => setTelefone(mascarar(v, "(##) #####-####"))} placeholder="(11) 91234-5678" modo="tel" auto="tel-national" />
-        <Campo {...c} id="cep" rotulo="CEP" valor={cep} aoMudar={(v) => setCep(mascarar(v, "#####-###"))} placeholder="00000-000" modo="numeric" auto="postal-code" />
+        <Campo {...c} id="cep" rotulo="CEP" valor={cep} aoMudar={aoMudarCep} placeholder="00000-000" modo="numeric" auto="postal-code" />
+        {(buscandoCep || avisoCep) && (
+          <p role="status" className={`-mt-3 mb-5 text-xs ${avisoCep ? (claro ? "text-red-600" : "text-red-400") : claro ? "text-[#555]" : "text-[#b9b9c0]"}`}>
+            {avisoCep || "Buscando endereço..."}
+          </p>
+        )}
         <Campo {...c} id="rua" rotulo="Rua ou avenida" valor={logradouro} aoMudar={setLogradouro} max={120} auto="address-line1" />
         <div className="grid grid-cols-2 gap-4">
           <Campo {...c} id="num" rotulo="Número" valor={numero} aoMudar={setNumero} max={10} auto="off" />

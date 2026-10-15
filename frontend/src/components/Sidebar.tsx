@@ -57,10 +57,10 @@ export function Sidebar({ nomeCliente, avatarUrl, naoLidas, onSair, aberta, onFe
             key={route}
             onClick={() => { router.push(route); onFechar(); }}
             className={cn(
-              "flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left",
+              "flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 w-full text-left",
               pathname === route
                 ? "bg-[linear-gradient(90deg,#d99a2b,#f0bd58)] text-black font-bold shadow-[0_0_18px_rgba(227,169,67,0.35)]"
-                : "text-[#888] hover:bg-[#1a1a1a] hover:text-white"
+                : "text-[#888] hover:bg-[#1a1a1a] hover:text-white hover:translate-x-1"
             )}
           >
             <Icon size={17} />
@@ -68,7 +68,7 @@ export function Sidebar({ nomeCliente, avatarUrl, naoLidas, onSair, aberta, onFe
             {route === "/notificacoes" && naoLidas > 0 && (
               <span
                 aria-label={`${naoLidas} não lidas`}
-                className="ml-auto min-w-5 rounded-full bg-[#e3a943] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-black"
+                className="anim-ponto ml-auto min-w-5 rounded-full bg-[#e3a943] px-1.5 py-0.5 text-center text-[11px] font-bold leading-none text-black"
               >
                 {naoLidas > 99 ? "99+" : naoLidas}
               </span>

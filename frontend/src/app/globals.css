@@ -37,3 +37,207 @@ body {
   color: var(--foreground);
   font-family: 'Segoe UI', Arial, sans-serif;
 }
+
+/* Tela de carregamento (TelaCarregando) */
+.carregando-tela {
+  background: radial-gradient(ellipse at center, #121214 0%, #050506 70%);
+}
+
+.carregando-logo {
+  animation: carregando-surgir 0.6s ease-out both;
+}
+
+.carregando-trilho {
+  position: relative;
+  height: 12px;
+  padding: 2px;
+  border-radius: 9999px;
+  border: 1px solid rgba(227, 169, 67, 0.55);
+  animation: carregando-surgir 0.6s 0.15s ease-out both;
+}
+
+.carregando-barra {
+  position: relative;
+  height: 100%;
+  width: 0;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #a87a2c 0%, #e3a943 70%, #f6d58f 100%);
+  animation: carregando-avancar 12s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+
+/* Brilho na ponta da barra */
+.carregando-barra::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  transform: translateY(-50%);
+  background: radial-gradient(circle, #fff3d6 0%, rgba(246, 213, 143, 0.9) 30%, rgba(227, 169, 67, 0) 70%);
+  box-shadow: 0 0 18px 6px rgba(227, 169, 67, 0.45);
+  animation: carregando-pulsar 1.4s ease-in-out infinite;
+}
+
+@keyframes carregando-avancar {
+  0%   { width: 0; }
+  15%  { width: 45%; }
+  40%  { width: 70%; }
+  100% { width: 92%; }
+}
+
+@keyframes carregando-pulsar {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+@keyframes carregando-surgir {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carregando-logo,
+  .carregando-trilho,
+  .carregando-barra::after { animation: none; }
+  .carregando-barra { animation-duration: 0.01s; animation-fill-mode: forwards; }
+}
+
+/* ---------------------------------------------------------------------------
+   Animacoes gerais do site. Todas desligam com prefers-reduced-motion (no fim).
+   --------------------------------------------------------------------------- */
+
+/* Entrada de cada pagina logada (ClientLayout troca a chave a cada rota). */
+.anim-pagina {
+  animation: anim-surgir 0.4s ease-out both;
+}
+
+/* Filhos diretos entram um depois do outro. */
+.cascata > * {
+  animation: anim-surgir 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.cascata > *:nth-child(1) { animation-delay: 0.05s; }
+.cascata > *:nth-child(2) { animation-delay: 0.12s; }
+.cascata > *:nth-child(3) { animation-delay: 0.19s; }
+.cascata > *:nth-child(4) { animation-delay: 0.26s; }
+.cascata > *:nth-child(5) { animation-delay: 0.33s; }
+.cascata > *:nth-child(6) { animation-delay: 0.40s; }
+.cascata > *:nth-child(7) { animation-delay: 0.47s; }
+.cascata > *:nth-child(8) { animation-delay: 0.54s; }
+.cascata > *:nth-child(n + 9) { animation-delay: 0.6s; }
+/* Pagina com fundo proprio (escuro) e animacao interna: o bloco inteiro nao
+   pode ficar transparente, senao o fundo claro do layout aparece por baixo. */
+.cascata > .sem-entrada { animation: none; }
+
+/* Entra vindo da esquerda (texto de destaque do login). */
+.anim-lateral {
+  animation: anim-lateral 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Linhas de tabela: aparecem em sequencia curta. */
+.linhas-cascata > tr {
+  animation: anim-surgir 0.45s ease-out both;
+}
+.linhas-cascata > tr:nth-child(2) { animation-delay: 0.06s; }
+.linhas-cascata > tr:nth-child(3) { animation-delay: 0.12s; }
+.linhas-cascata > tr:nth-child(4) { animation-delay: 0.18s; }
+.linhas-cascata > tr:nth-child(n + 5) { animation-delay: 0.24s; }
+
+/* Imagem de fundo com zoom bem lento, vai e volta. */
+.anim-zoom-lento {
+  animation: anim-zoom 28s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Cartao que sobe um pouco e brilha no hover. */
+.cartao-vivo {
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.cartao-vivo:hover {
+  transform: translateY(-3px);
+  border-color: rgba(227, 169, 67, 0.95);
+  box-shadow: 0 10px 34px rgba(227, 169, 67, 0.22);
+}
+
+/* Botao com faixa de brilho que atravessa no hover. */
+.botao-brilho {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.botao-brilho::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+.botao-brilho:hover::after {
+  transition: transform 0.7s ease;
+  transform: translateX(120%);
+}
+.botao-brilho:hover { transform: translateY(-1px); }
+.botao-brilho:active { transform: translateY(0) scale(0.98); }
+
+/* Botao secundario: so sobe um pouco. */
+.botao-sobe {
+  transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+.botao-sobe:hover { transform: translateY(-1px); }
+.botao-sobe:active { transform: translateY(0) scale(0.98); }
+
+/* Sino balancando de tempos em tempos (so quando ha nao lidas). */
+.anim-sino {
+  transform-origin: 50% 8%;
+  animation: anim-sino 4s ease-in-out infinite;
+}
+.anim-ponto {
+  animation: anim-ponto 2s ease-out infinite;
+}
+
+/* Valor que aparece desfocando -> nitido (saldo revelado/ocultado). */
+.anim-revelar {
+  animation: anim-revelar 0.35s ease-out both;
+}
+
+@keyframes anim-surgir {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes anim-lateral {
+  from { opacity: 0; transform: translateX(-24px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes anim-zoom {
+  from { transform: scale(1); }
+  to   { transform: scale(1.08); }
+}
+@keyframes anim-sino {
+  0%, 72%, 100% { transform: rotate(0); }
+  76% { transform: rotate(14deg); }
+  80% { transform: rotate(-12deg); }
+  84% { transform: rotate(8deg); }
+  88% { transform: rotate(-5deg); }
+  92% { transform: rotate(2deg); }
+}
+@keyframes anim-ponto {
+  0%   { box-shadow: 0 0 0 0 rgba(227, 169, 67, 0.7); }
+  70%  { box-shadow: 0 0 0 8px rgba(227, 169, 67, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(227, 169, 67, 0); }
+}
+@keyframes anim-revelar {
+  from { opacity: 0; filter: blur(6px); }
+  to   { opacity: 1; filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-pagina, .cascata > *, .anim-lateral, .linhas-cascata > tr,
+  .anim-zoom-lento, .anim-sino, .anim-ponto, .anim-revelar {
+    animation: none !important;
+  }
+  .cartao-vivo, .botao-brilho, .botao-sobe { transition: none; }
+  .cartao-vivo:hover, .botao-brilho:hover, .botao-sobe:hover { transform: none; }
+  .botao-brilho::after { display: none; }
+}

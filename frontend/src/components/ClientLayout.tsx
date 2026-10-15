@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { StepUpHost } from "@/components/StepUpHost";
 import { MfaCard } from "@/components/MfaCard";
 import { DadosPessoaisForm } from "@/components/DadosPessoaisForm";
+import { TelaCarregando } from "@/components/TelaCarregando";
 
 const PUBLIC_PATHS = ["/", "/cadastro", "/esqueci-senha"];
 
@@ -148,11 +149,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
   }
 
   if (!cliente) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f2f2f2]">
-        <p className="text-[#888]">Carregando...</p>
-      </div>
-    );
+    return <TelaCarregando />;
   }
 
   return (
@@ -189,7 +186,8 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
       />
       <main className="flex-1 p-4 md:p-8 overflow-y-auto min-w-0">
         <ClienteContext.Provider value={{ cliente, recarregar, naoLidas, recarregarNotificacoes }}>
-          {children}
+          {/* A chave por rota refaz a animacao de entrada a cada troca de pagina */}
+          <div key={pathname} className="cascata">{children}</div>
         </ClienteContext.Provider>
       </main>
     </div>

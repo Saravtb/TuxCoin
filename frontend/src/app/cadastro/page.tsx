@@ -12,7 +12,7 @@ const raleway = Raleway({ subsets: ["latin"] });
 const CAMPO =
   "w-full h-[52px] rounded-lg border border-[#2c2c33] bg-[#131317] pl-12 pr-4 text-sm text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors";
 const BOTAO =
-  "w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none";
+  "botao-brilho w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none";
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -70,7 +70,7 @@ export default function CadastroPage() {
 
   return (
     <div className={`${raleway.className} min-h-screen bg-[#0c0c0f] text-white flex items-center justify-center px-6 py-16`}>
-      <div className="w-full max-w-[520px]">
+      <div className="anim-pagina w-full max-w-[520px]">
         <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">TUX COIN</p>
         <h1 className="text-4xl mb-4">
           <span className="font-light">Crie</span>{" "}
