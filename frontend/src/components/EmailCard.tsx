@@ -67,7 +67,7 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
   }
 
   return (
-    <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
           <Mail size={18} className="text-[#e3a943]" />
@@ -81,7 +81,7 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
       </div>
 
       {passo === 1 ? (
-        <form onSubmit={pedir} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={pedir} className="flex flex-col gap-3">
           <Input type="email" autoComplete="email" value={novo} onChange={(e) => setNovo(e.target.value)}
             placeholder="Novo e-mail" />
           {mesmo && <p className="text-xs text-[#b3261e]">Este já é o e-mail da sua conta.</p>}
@@ -97,7 +97,7 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
           </div>
         </form>
       ) : (
-        <form onSubmit={confirmar} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={confirmar} className="flex flex-col gap-3">
           <p className="text-sm text-[#444]">{aviso}</p>
           <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={codigo}
             onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} placeholder="Código de 6 dígitos" />

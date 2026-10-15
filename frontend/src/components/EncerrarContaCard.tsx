@@ -41,8 +41,8 @@ export function EncerrarContaCard() {
   }
 
   return (
-    <div className="mt-6 rounded-2xl border border-[#f1c9c5] bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-center gap-3">
+    <div className={`h-full rounded-2xl border border-[#f1c9c5] bg-white p-5 shadow-sm ${aberto ? "" : "flex flex-wrap items-center justify-between gap-4"}`}>
+      <div className={`flex items-center gap-3 ${aberto ? "mb-4" : ""}`}>
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#b3261e]">
           <UserX size={18} className="text-white" />
         </div>
@@ -58,7 +58,7 @@ export function EncerrarContaCard() {
           Encerrar minha conta
         </Button>
       ) : (
-        <form onSubmit={encerrar} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={encerrar} className="flex flex-col gap-3">
           <ul className="list-disc pl-5 text-sm text-[#444]">
             <li>O saldo da conta precisa estar <strong>zerado</strong>.</li>
             <li>Seu nome, e-mail, dispositivos e a verificação em duas etapas são removidos.</li>
