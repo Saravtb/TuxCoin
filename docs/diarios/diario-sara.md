@@ -612,3 +612,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** `db/seed.js` se recusa a rodar fora de desenvolvimento (inclui `NODE_ENV` não definido, caso do App Service). Uso consciente: `SEED_PERMITIR_PRODUCAO=sim`. README e `aplicacao.md` ajustados, WB-01 com nota de atualização.
 - **Testes:** 3 novos (recusa sem `NODE_ENV` e em `production`, passa em desenvolvimento e com a liberação, liberação só com o valor `sim`). A falha provocada (guard desligado) foi pega.
 - **Para colocar no ar:** só mesclar. Quem rodar `npm run seed` no SSH passa a precisar do `SEED_PERMITIR_PRODUCAO=sim`.
+
+### Autenticação adaptativa fica para a entrega final (14/10/2026)
+
+- **Combinado com o professor:** a parte adaptativa do login (pular ou reforçar o segundo fator conforme o risco) pode ficar de fora agora e entrar na entrega final, em 10/12/2026.
+- **Efeito:** o pentest desta semana testa o login fixo (MFA sempre pedido quando ativo). O motor de risco segue como está. A proposta em `autenticacao-adaptativa.md` ganhou a data.
+- **Antes de implementar:** olhar `npm run risco:relatorio -- 7` com uso real para calibrar, e tratar o pulo em dispositivo confiável por último, com as travas da proposta.
