@@ -605,3 +605,10 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - **Conferido pela Sara:** o e-mail de aviso chega, é possível cadastrar de novo com o mesmo e-mail, e a transferência por chave para uma conta encerrada é recusada. Trocar a foto de perfil e a recusa de arquivo que não é imagem também passaram com o `sharp` 0.35.5.
 - **Fila que sobra:** passkey, verificação do celular por SMS, rotação das chaves de MFA e do CPF, limpeza de `cadastros_pendentes`, senhas dos usuários de demonstração (WB-01) e os itens do Azure (WB-18/20/28/32).
+
+### Seed recusa rodar em produção (14/10/2026)
+
+- **Contexto:** a Sara informou que as contas de demonstração já foram alteradas e que o que ficou com credencial conhecida é proposital; por isso nada foi rotacionado nem apagado. O histórico do shell do Azure também não foi limpo, porque o time ainda usa o SSH.
+- **Feito:** `db/seed.js` se recusa a rodar fora de desenvolvimento (inclui `NODE_ENV` não definido, caso do App Service). Uso consciente: `SEED_PERMITIR_PRODUCAO=sim`. README e `aplicacao.md` ajustados, WB-01 com nota de atualização.
+- **Testes:** 3 novos (recusa sem `NODE_ENV` e em `production`, passa em desenvolvimento e com a liberação, liberação só com o valor `sim`). A falha provocada (guard desligado) foi pega.
+- **Para colocar no ar:** só mesclar. Quem rodar `npm run seed` no SSH passa a precisar do `SEED_PERMITIR_PRODUCAO=sim`.

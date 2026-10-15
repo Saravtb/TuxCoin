@@ -1,6 +1,17 @@
 // Popula o banco com os 5 clientes ficticios e um deposito inicial de cada.
 // Uso: npm run seed  (depois de ter DATABASE_URL configurado)
 require('dotenv').config();
+const { emProducao } = require('../src/ambiente');
+
+// Os clientes abaixo tem senha fraca e publica (WB-01). Em producao (inclusive
+// com NODE_ENV nao definido, como no App Service) o seed se recusa a rodar, para
+// nao recriar essas contas por engano num banco novo. Uso consciente e raro:
+// SEED_PERMITIR_PRODUCAO=sim.
+if (emProducao() && process.env.SEED_PERMITIR_PRODUCAO !== 'sim') {
+  console.error('Seed recusado: este ambiente nao e de desenvolvimento (NODE_ENV=development).');
+  console.error('As contas do seed tem senha fraca e conhecida. Para rodar mesmo assim, defina SEED_PERMITIR_PRODUCAO=sim.');
+  process.exit(1);
+}
 const bcrypt = require('bcryptjs');
 const { pool } = require('../src/db');
 const { moverSaldo } = require('../src/ledger');
