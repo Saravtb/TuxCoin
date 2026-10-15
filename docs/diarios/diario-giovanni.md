@@ -114,6 +114,11 @@ Tirar o deploy da autenticação por perfil de publicação (um segredo de longa
 3. **Troquei o login por `azure/login@v2` (OIDC)** e tirei o `publish-profile` do `azure/webapps-deploy@v3`.
 4. **Adicionei `paths-ignore: docs/**`**: commit que muda só documentação não dispara build nem deploy.
 5. **Abri o PR #53** (`feat/giovanni-cicd-oidc`) e ele foi mesclado na `main`.
+6. **Testei o deploy na aba Actions** com o workflow novo, já na `main`.
+7. **Apaguei o secret `AZURE_WEBAPP_PUBLISH_PROFILE`** do GitHub. Motivo: era uma senha do Kudu guardada como secret, que contradiz a decisão de manter a Basic Auth desligada, e o OIDC passou a fazer o login.
+8. **Desliguei a Basic Auth do SCM** no `tuxcoin-app`, no Portal do Azure. Motivo: depois do OIDC nada mais precisa dela, e deixá-la ligada manteria uma segunda porta de deploy por senha.
+
+Esses três últimos passos (6 a 8) fecharam o item do meu checklist em `docs/planejamento/melhorias-futuras.md` e o que a Sara havia deixado comigo no diário dela (10/10).
 
 ### Limitações (o que isso não prova)
 
