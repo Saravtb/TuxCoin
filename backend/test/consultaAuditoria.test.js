@@ -205,3 +205,14 @@ test('banco: pagina por cursor sem repetir nem pular, e respeita os filtros', { 
     { acao, de: new Date(Date.now() - 30 * DIA_MS), ate: new Date(Date.now() + 1000) }, { pool: banco });
   assert.equal(trintaDias.registros.length, 8);
 });
+
+// --- Detalhes passam pelo filtro na saida ------------------------------------------
+
+test('consulta tambem passa os detalhes pelo filtro', async () => {
+  const banco = bancoFalso([{
+    ...linha(1), acao: 'login_falhou', detalhes: { email: 'sara@tuxcoin.test', senha: 'abc123' },
+  }]);
+  const r = await consultarAuditoria({}, { pool: banco, agora: AGORA });
+  assert.equal(r.registros[0].detalhes.senha, '[REDIGIDO]');
+  assert.equal(r.registros[0].detalhes.email, 's***@tuxcoin.test');
+});

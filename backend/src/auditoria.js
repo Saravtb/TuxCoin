@@ -152,7 +152,7 @@ async function consultarAuditoria(brutos, { pool: banco = pool, agora } = {}) {
     id: Number(r.id),
     clienteId: r.cliente_id,
     acao: r.acao,
-    detalhes: r.detalhes,
+    detalhes: sanitizar(r.detalhes),
     ip: r.ip,
     criadoEm: new Date(r.criado_em).toISOString(),
   }));
