@@ -82,11 +82,15 @@ export function EmailCard({ emailAtual, onTrocado }: { emailAtual: string; onTro
 
       {passo === 1 ? (
         <form onSubmit={pedir} className="flex flex-col gap-3">
-          <Input type="email" autoComplete="email" value={novo} onChange={(e) => setNovo(e.target.value)}
-            placeholder="Novo e-mail" />
-          {mesmo && <p className="text-xs text-[#b3261e]">Este já é o e-mail da sua conta.</p>}
-          <Input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)}
-            placeholder="Sua senha" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <Input type="email" autoComplete="email" value={novo} onChange={(e) => setNovo(e.target.value)}
+                placeholder="Novo e-mail" />
+              {mesmo && <p className="text-xs text-[#b3261e]">Este já é o e-mail da sua conta.</p>}
+            </div>
+            <Input type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)}
+              placeholder="Sua senha" />
+          </div>
           <p className="text-xs text-[#888]">
             Exige a verificação em duas etapas ativa: vamos pedir o código do aplicativo e mandar outro código para o novo endereço.
           </p>

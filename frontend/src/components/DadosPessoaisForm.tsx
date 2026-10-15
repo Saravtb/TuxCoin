@@ -74,26 +74,32 @@ export function DadosPessoaisForm({
       )}
       <div className={claro ? "[&_label]:text-[#111]" : ""}>
         {!edicao && (
-          <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Campo {...c} id="cpf" rotulo="CPF" valor={cpf} aoMudar={(v) => setCpf(mascarar(v, "###.###.###-##"))} placeholder="000.000.000-00" modo="numeric" auto="off" />
             <Campo {...c} id="nasc" rotulo="Data de nascimento" tipo="date" valor={nascimento} aoMudar={setNascimento} auto="bday" />
-          </>
+          </div>
         )}
-        <Campo {...c} id="tel" rotulo="Celular com DDD" valor={telefone} aoMudar={(v) => setTelefone(mascarar(v, "(##) #####-####"))} placeholder="(11) 91234-5678" modo="tel" auto="tel-national" />
-        <Campo {...c} id="cep" rotulo="CEP" valor={cep} aoMudar={(v) => setCep(mascarar(v, "#####-###"))} placeholder="00000-000" modo="numeric" auto="postal-code" />
-        <Campo {...c} id="rua" rotulo="Rua ou avenida" valor={logradouro} aoMudar={setLogradouro} max={120} auto="address-line1" />
-        <div className="grid grid-cols-2 gap-4">
-          <Campo {...c} id="num" rotulo="Número" valor={numero} aoMudar={setNumero} max={10} auto="off" />
-          <Campo {...c} id="comp" rotulo="Complemento (opcional)" valor={complemento} aoMudar={setComplemento} max={60} auto="address-line2" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+          <Campo {...c} id="tel" rotulo="Celular com DDD" valor={telefone} aoMudar={(v) => setTelefone(mascarar(v, "(##) #####-####"))} placeholder="(11) 91234-5678" modo="tel" auto="tel-national" />
+          <Campo {...c} id="cep" rotulo="CEP" valor={cep} aoMudar={(v) => setCep(mascarar(v, "#####-###"))} placeholder="00000-000" modo="numeric" auto="postal-code" />
         </div>
-        <Campo {...c} id="bairro" rotulo="Bairro" valor={bairro} aoMudar={setBairro} max={80} auto="off" />
-        <div className="grid grid-cols-[1fr_96px] gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+          <Campo {...c} id="rua" rotulo="Rua ou avenida" valor={logradouro} aoMudar={setLogradouro} max={120} auto="address-line1" />
+          <div className="grid grid-cols-[1fr_96px] gap-4">
+            <Campo {...c} id="num" rotulo="Número" valor={numero} aoMudar={setNumero} max={10} auto="off" />
+            <Campo {...c} id="comp-uf" rotulo="UF" valor={uf} aoMudar={(v) => setUf(v.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 2))} max={2} auto="address-level1" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+          <Campo {...c} id="bairro" rotulo="Bairro" valor={bairro} aoMudar={setBairro} max={80} auto="off" />
           <Campo {...c} id="cidade" rotulo="Cidade" valor={cidade} aoMudar={setCidade} max={80} auto="address-level2" />
-          <Campo {...c} id="uf" rotulo="UF" valor={uf} aoMudar={(v) => setUf(v.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 2))} max={2} auto="address-level1" />
         </div>
-        {edicao && (
-          <Campo {...c} id="senha-dados" rotulo="Sua senha, para confirmar" tipo="password" valor={senha} aoMudar={setSenha} auto="current-password" />
-        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+          <Campo {...c} id="comp" rotulo="Complemento (opcional)" valor={complemento} aoMudar={setComplemento} max={60} auto="address-line2" />
+          {edicao && (
+            <Campo {...c} id="senha-dados" rotulo="Sua senha, para confirmar" tipo="password" valor={senha} aoMudar={setSenha} auto="current-password" />
+          )}
+        </div>
       </div>
       <button
         onClick={() => onEnviar({ cpf, dataNascimento: nascimento, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf }, senha)}
