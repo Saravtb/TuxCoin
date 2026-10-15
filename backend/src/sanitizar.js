@@ -17,6 +17,9 @@ const CHAVES_SENSIVEIS = [
 const CHAVES_PESSOAIS_EXATAS = [
   'telefone', 'celular', 'cep', 'logradouro', 'endereco', 'numeroendereco',
   'complemento', 'bairro', 'datanascimento',
+  // Nomes curtos demais para busca por trecho ("pass" pegaria "passos", "rg"
+  // pegaria "cargo", "uf" pegaria "buffer"): so pelo nome exato.
+  'pwd', 'pass', 'pin', 'rg', 'uf', 'nome', 'cidade',
 ];
 
 // Chaves de e-mail nao somem: sao mascaradas (s***@dominio.com).
@@ -39,8 +42,13 @@ function mascararCampoEmail(valor) {
 // conexao do Postgres (usuario:senha@host), AccountKey do Azure, CPF,
 // telefone e tokens aleatorios (hex de 32+ ou base64url de 40+ caracteres,
 // formatos gerados pelo proprio app; um UUID, com hifens, tem 36 e passa).
+// Antes de tudo some com caracteres invisiveis de controle e de direcao de
+// texto (\p{Cc}, \p{Cf}; so o tab fica): um \u202E faz "a@b.c\u202Egnp.exe"
+// aparecer como "a@b.cexe.png" no log, e um \u200B no meio de um CPF escapa
+// das regras abaixo.
 function limparTexto(texto) {
   return texto
+    .replace(/(?!\t)[\p{Cc}\p{Cf}]/gu, '')
     .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[REDIGIDO]')
     .replace(/Bearer\s+[\w.~+/=-]+/gi, 'Bearer [REDIGIDO]')
     .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+@/gi, '$1[REDIGIDO]@')
@@ -48,6 +56,9 @@ function limparTexto(texto) {
     .replace(/(SharedAccessSignature|sig=)[^&;\s]+/gi, '$1[REDIGIDO]')
     .replace(/[A-Za-z0-9_-]{40,}/g, '[REDIGIDO]')
     .replace(/\b[0-9a-f]{32,}\b/gi, '[REDIGIDO]')
+    // Telefone com +55 primeiro: "+5511987654321" tem 13 digitos seguidos e
+    // nao casaria com o CPF (11) nem com o telefone formatado.
+    .replace(/\+55[\s.-]?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g, '[REDIGIDO]')
     .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b/g, '[REDIGIDO]')
     .replace(/(?:\+55\s?)?\(\d{2}\)\s?9?\d{4}-?\d{4}|\b\d{2}\s9\d{4}-\d{4}\b/g, '[REDIGIDO]')
     .replace(
@@ -70,6 +81,14 @@ function sanitizar(valor, chave = '', profundidade = 0) {
     const saida = {};
     for (const [kk, v] of Object.entries(valor)) saida[kk] = sanitizar(v, kk, profundidade + 1);
     return saida;
+  }
+  // Numero longo (11+ digitos) pode ser CPF ou celular gravado como numero:
+  // passa pela mesma limpeza do texto. Se nada for redigido, fica numero.
+  if ((typeof valor === 'number' || typeof valor === 'bigint')
+      && (String(valor).match(/\d/g) || []).length >= 11) {
+    const texto = String(valor);
+    const limpo = limparTexto(texto);
+    return limpo === texto ? valor : limpo;
   }
   return valor; // numero, boolean
 }

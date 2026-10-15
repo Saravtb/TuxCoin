@@ -185,8 +185,123 @@ test('dados pessoais sao redigidos pelo nome exato da chave', () => {
 
 test('chaves que so contem o nome de um dado pessoal continuam legiveis', () => {
   // dados_pessoais_atualizados grava celular_alterado (boolean): nao e o celular.
-  const r = sanitizar({ celular_alterado: true, excecao: 'timeout', cidade: 'São Paulo' });
+  const r = sanitizar({ celular_alterado: true, excecao: 'timeout', cidade_alterada: true });
   assert.strictEqual(r.celular_alterado, true);
   assert.strictEqual(r.excecao, 'timeout');
-  assert.strictEqual(r.cidade, 'São Paulo');
+  assert.strictEqual(r.cidade_alterada, true);
+});
+
+// --- Correcao 5: endurecimento do filtro e validacao de ip e acao -------------
+
+test('pwd, pass, pin, rg, uf, nome e cidade sao redigidos pelo nome exato', () => {
+  const r = sanitizar({
+    pwd: 'MinhaSenha', pass: 'abc', pin: 123456, rg: '12.345.678-9', uf: 'SP',
+    nome: 'Sara Tux', cidade: 'São Paulo', PIN: '9999', 'Nome': 'X', NO_ME: 'Y', 'u-f': 'RJ',
+  });
+  for (const [k, v] of Object.entries(r)) assert.strictEqual(v, '[REDIGIDO]', k);
+});
+
+test('nomes curtos nao sao buscados por trecho', () => {
+  const r = sanitizar({
+    passos: 3, keyboard: 'abnt2', cargo: 'analista', buffer: 'ok', pinned: true,
+    nome_arquivo: 'foto.webp', cidade_alterada: false, compass: 'norte',
+  });
+  assert.deepStrictEqual(r, {
+    passos: 3, keyboard: 'abnt2', cargo: 'analista', buffer: 'ok', pinned: true,
+    nome_arquivo: 'foto.webp', cidade_alterada: false, compass: 'norte',
+  });
+});
+
+test('numero longo passa pela limpeza de CPF e telefone; numero curto nao muda', () => {
+  assert.strictEqual(sanitizar({ x: 12345678901 }).x, '[REDIGIDO]');
+  assert.strictEqual(sanitizar({ x: 11987654321 }).x, '[REDIGIDO]');
+  assert.deepStrictEqual(sanitizar([12345678901]), ['[REDIGIDO]']);
+  assert.strictEqual(sanitizar({ valorCentavos: 1500 }).valorCentavos, 1500);
+  assert.strictEqual(sanitizar({ x: 1234567890 }).x, 1234567890); // 10 digitos
+  assert.strictEqual(sanitizar({ x: 123456789012 }).x, 123456789012); // 12 digitos, nao e CPF
+});
+
+test('telefone com +55 colado e redigido', () => {
+  for (const texto of ['+5511987654321', 'ligar +55 11 98765-4321', '+55 (11) 98765-4321', 'tel:+551134567890']) {
+    const r = sanitizar({ erro: texto }).erro;
+    assert.ok(!/\d{4}/.test(r), `sobrou telefone: ${texto} -> ${r}`);
+    assert.ok(r.includes('[REDIGIDO]'), texto);
+  }
+  assert.strictEqual(sanitizar({ erro: '+5511987654321' }).erro, '[REDIGIDO]');
+});
+
+test('caracteres invisiveis de controle e de direcao de texto sao removidos', () => {
+  const r = sanitizar({ arquivo: 'a@b.c‮gnp.exe' }).arquivo;
+  assert.ok(!r.includes('‮'), JSON.stringify(r));
+  assert.ok(!/[\p{Cc}\p{Cf}]/u.test(r));
+  const cpf = sanitizar({ erro: 'CPF 123​456​789​09' }).erro;
+  assert.strictEqual(cpf, 'CPF [REDIGIDO]');
+  assert.strictEqual(sanitizar({ t: 'linha1\r\nlinha2\u0000\u001b[31m' }).t, 'linha1linha2[31m');
+  assert.strictEqual(sanitizar({ t: 'a\tb c' }).t, 'a\tb c'); // tab e espaco ficam
+  assert.strictEqual(sanitizar({ erro: new Error('falha‮txt.exe') }).erro, 'falhatxt.exe');
+});
+
+test('ip invalido grava null e guarda o bruto, curto e sanitizado', async () => {
+  limpar();
+  const ipFalso = `1.2.3.4, ${'eyJhbGciOi.eyJzdWIiOjF9.assinatura123'} ${'x'.repeat(200)}`;
+  await registrarAuditoria({ clienteId: 1, acao: 'login', detalhes: { sessaoId: 9 }, ip: ipFalso });
+  const [, acao, detalhesPg, ipPg] = gravado.pg[0];
+  const detalhes = JSON.parse(detalhesPg);
+  assert.strictEqual(ipPg, null);
+  assert.strictEqual(acao, 'login');
+  assert.strictEqual(detalhes.sessaoId, 9);
+  assert.ok(detalhes.ipBruto.length <= 64, detalhes.ipBruto);
+  assert.ok(detalhes.ipBruto.startsWith('1.2.3.4, [REDIGIDO]'), detalhes.ipBruto);
+  assert.ok(!gravado.blob[0].includes('eyJhbGciOi'));
+  const noBlob = JSON.parse(gravado.blob[0]);
+  assert.strictEqual(noBlob.ip, null);
+  assert.strictEqual(noBlob.detalhes.ipBruto, detalhes.ipBruto);
+});
+
+test('ip valido (v4 e v6) ou ausente e gravado como veio, sem ipBruto', async () => {
+  for (const ip of ['1.2.3.4', '2001:db8::1', null]) {
+    limpar();
+    await registrarAuditoria({ clienteId: 1, acao: 'login', detalhes: {}, ip });
+    assert.strictEqual(gravado.pg[0][3], ip);
+    assert.deepStrictEqual(JSON.parse(gravado.pg[0][2]), {});
+  }
+  limpar();
+  await registrarAuditoria({ clienteId: 1, acao: 'login', detalhes: {}, ip: 1234 });
+  assert.strictEqual(gravado.pg[0][3], null);
+  assert.strictEqual(JSON.parse(gravado.pg[0][2]).ipBruto, '1234');
+});
+
+test('acao fora do formato vira acao_invalida com o original truncado', async () => {
+  limpar();
+  const acaoRuim = `Login'; DROP TABLE x;-- ${'abc '.repeat(50)}`;
+  await registrarAuditoria({ clienteId: 1, acao: acaoRuim, detalhes: { sessaoId: 3 }, ip: '1.2.3.4' });
+  assert.strictEqual(gravado.pg.length, 1);
+  assert.strictEqual(gravado.blob.length, 1);
+  const [, acao, detalhesPg, ip] = gravado.pg[0];
+  const detalhes = JSON.parse(detalhesPg);
+  assert.strictEqual(acao, 'acao_invalida');
+  assert.strictEqual(ip, '1.2.3.4');
+  assert.strictEqual(detalhes.sessaoId, 3);
+  assert.strictEqual(detalhes.acaoOriginal, acaoRuim.slice(0, 64));
+  assert.strictEqual(JSON.parse(gravado.blob[0]).acao, 'acao_invalida');
+
+  limpar();
+  await registrarAuditoria({ clienteId: 1, detalhes: {}, ip: '1.2.3.4' });
+  assert.strictEqual(gravado.pg[0][1], 'acao_invalida');
+  assert.strictEqual(JSON.parse(gravado.pg[0][2]).acaoOriginal, null);
+
+  limpar();
+  await registrarAuditoria({ clienteId: 1, acao: 'login_negado_risco', detalhes: {}, ip: '1.2.3.4' });
+  assert.strictEqual(gravado.pg[0][1], 'login_negado_risco');
+  assert.deepStrictEqual(JSON.parse(gravado.pg[0][2]), {});
+});
+
+test('ipBruto e acaoOriginal sobrevivem ao truncamento dos detalhes', async () => {
+  limpar();
+  const motivos = Array.from({ length: 50 }, (_, i) => `motivo ${i} ${'palavra '.repeat(60)}`);
+  await registrarAuditoria({ clienteId: 1, acao: 'X', detalhes: { motivos }, ip: 'nao-e-ip' });
+  const detalhes = JSON.parse(gravado.pg[0][2]);
+  assert.strictEqual(detalhes.truncado, true);
+  assert.strictEqual(detalhes.ipBruto, 'nao-e-ip');
+  assert.strictEqual(detalhes.acaoOriginal, 'X');
 });

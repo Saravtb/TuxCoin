@@ -24,8 +24,37 @@ function limitarTamanho(detalhes) {
   return { truncado: true, tamanhoOriginal: json.length, inicio: json.slice(0, LIMITE_DETALHES) };
 }
 
-async function registrarAuditoria({ clienteId = null, acao, detalhes = {}, ip = null }) {
-  const detalhesSeguros = limitarTamanho(sanitizar(detalhes));
+// Valor bruto de ip/acao que nao passou na validacao: vai para os detalhes,
+// sanitizado e curto, para nao sumir com a pista nem gravar lixo grande.
+const LIMITE_BRUTO = 64;
+const bruto = (v) => sanitizar(String(v)).slice(0, LIMITE_BRUTO);
+
+// ip invalido vira null e acao fora do formato vira 'acao_invalida', com o
+// valor original nos detalhes. O evento nunca e descartado.
+function validarGravacao(acao, ip) {
+  const extras = {};
+  let ipOk = ip;
+  if (ip !== null && ip !== undefined && !(typeof ip === 'string' && net.isIP(ip))) {
+    ipOk = null;
+    extras.ipBruto = bruto(ip);
+  }
+  let acaoOk = acao;
+  if (!(typeof acao === 'string' && FORMATO_ACAO.test(acao))) {
+    acaoOk = 'acao_invalida';
+    extras.acaoOriginal = acao === null || acao === undefined ? null : bruto(acao);
+  }
+  return { acao: acaoOk, ip: ipOk ?? null, extras };
+}
+
+async function registrarAuditoria({ clienteId = null, acao: acaoRecebida, detalhes = {}, ip: ipRecebido = null }) {
+  const { acao, ip, extras } = validarGravacao(acaoRecebida, ipRecebido);
+  let detalhesSeguros = limitarTamanho(sanitizar(detalhes));
+  // Os extras entram depois do teto, para nao se perderem num truncamento.
+  if (Object.keys(extras).length) {
+    const base = detalhesSeguros && typeof detalhesSeguros === 'object' && !Array.isArray(detalhesSeguros)
+      ? detalhesSeguros : { valor: detalhesSeguros };
+    detalhesSeguros = { ...base, ...extras };
+  }
 
   // A mensagem de erro tambem passa pelo filtro: um erro do pg ou do Azure
   // pode trazer string de conexao ou chave, e o console vai pro log do App
