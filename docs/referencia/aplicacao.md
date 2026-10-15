@@ -82,7 +82,7 @@ Stack:
 backend/
   server.js              monta o Express, CORS, checagem de Origin, rotas e arquivos estaticos
   src/
-    routes/              auth, mfa, cadastro, clientes, transacoes, notificacoes, media, health
+    routes/              auth, mfa, cadastro, clientes, transacoes, notificacoes, cep, media, health
     auth.js              JWT de acesso, token CSRF, token de midia, middleware exigirAutenticacao
     sessao.js            sessoes, dispositivos, refresh rotativo, cookies
     reautenticacao.js    conferencia da senha em acoes sensiveis (middleware)
@@ -91,9 +91,10 @@ backend/
     email.js             normalizacao e validacao de e-mail
     rateLimit.js         limites de requisicao
     ambiente.js          desenvolvimento x producao, modo demonstracao do cadastro
-    auditoria.js         grava a auditoria no banco e no Blob
+    auditoria.js         grava a auditoria no banco e no Blob; valida e limita o que entra; consulta com filtros
     blob.js              acesso ao Blob Storage
-    avatar.js            validacao e reencode de avatar
+    avatar.js            validacao e reencode de avatar (imagem 512 px e miniatura 96 px)
+    cep.js               consulta de endereco por CEP (ViaCEP, com BrasilAPI de reserva)
     comprovante.js       PDF do comprovante
     db.js                pool do Postgres
     ledger/              livro-razao: moverSaldo, estorno, reconciliar
@@ -104,11 +105,13 @@ backend/
   db/
     schema.sql           tabelas clientes, transacoes, logs_auditoria
     migrations/          001 a 010 (007 TOTP, 008 step-up, 009 troca de dispositivo, 010 MFA obrigatório)
-    migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js
+    migrar.js, seed.js, papeis.js, relatorioRisco.js, purgarRisco.js, purgarTokens.js, removerConta.js,
+    consultarAuditoria.js
   test/                  testes automatizados (node --test)
 frontend/
   src/app/               paginas: login, cadastro, dashboard, extrato, transferir, notificacoes, configuracoes
-  src/components/        layout, menu, cartoes (Senha, Dispositivos, Mfa) e formularios;
+  src/components/        layout, menu, cartoes (Senha, Dispositivos, Mfa) e formularios
+                         (Configuracoes e os formularios de edicao em duas colunas); TelaCarregando;
                          StepUpHost.tsx e a janela que pede o codigo no step-up
   src/lib/api.ts         cliente HTTP da API
 docs/                    documentacao
@@ -236,9 +239,10 @@ Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `ava
 
 1. Limite de 10 envios por 15 minutos por cliente e de 3 MB por arquivo, em memória.
 2. O tipo vem dos **bytes do arquivo** (`file-type`), nunca da extensão nem do `Content-Type`. Só JPG, PNG e WEBP. SVG nunca.
-3. A imagem é decodificada e **reescrita** pelo `sharp`: orientação EXIF aplicada, metadados descartados, recorte 512x512, saída WEBP. Isso neutraliza arquivos que seriam válidos em dois formatos ao mesmo tempo.
+3. A imagem é decodificada e **reescrita** pelo `sharp`: orientação EXIF aplicada, metadados descartados, recorte 512x512, saída WEBP. Isso neutraliza arquivos que seriam válidos em dois formatos ao mesmo tempo. Da mesma imagem sai também uma **miniatura** de 96x96 (`<uuid>-thumb.webp`), usada no cabeçalho e nas listas.
 4. O nome final é um UUID gerado no servidor. O arquivo vai para o container `avatars`, o caminho é gravado em `clientes.avatar_url` e a auditoria registra `avatar_atualizado`.
-5. A resposta traz `avatar_url_temporaria`, um link de mídia válido por 15 minutos.
+5. Só depois de gravar o novo e atualizar o banco, o servidor **apaga o avatar antigo e a miniatura dele** do container (só nomes no formato `<uuid v4>.webp`). Se a limpeza falhar, a troca vale e o blob órfão fica registrado na auditoria (`avatar_antigo_removido` ou `avatar_limpeza_falhou`). Se algo falhar antes do banco, o que já subiu é desfeito.
+6. A resposta traz `avatar_url_temporaria`, um link de mídia válido por 15 minutos. `GET /clientes/me` traz também `avatar_thumb_url_temporaria`; avatares antigos, sem miniatura, recebem o link da imagem principal.
 
 ### 4.12 Notificações e risco
 
@@ -255,7 +259,11 @@ Cartão de perfil em Configurações, `POST /api/clientes/me/avatar`, campo `ava
 
 Cada ação relevante grava uma linha em `logs_auditoria` (banco) e uma linha de JSON no container `logs-auditoria` do Blob (arquivo `auditoria-AAAA-MM-DD.log`, Append Blob), de onde a pessoa responsável por auditoria lê. Falha ao gravar a auditoria nunca derruba a requisição. Em produção a tabela é append-only por gatilho do banco (UPDATE e DELETE bloqueados). Esse gatilho existe só no banco de produção e ainda não está em nenhuma migração (WB-17).
 
-Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
+**Filtro e limites (PRs da Laura, 15/10/2026).** Antes de gravar, o `detalhes` passa por `sanitizar` (`backend/src/sanitizar.js`): tira caracteres invisíveis e de direção de texto, redige CPF, telefone, tokens longos, string de conexão e chave do Azure, e redige pelo nome exato da chave os dados pessoais (celular, CEP, endereço, nascimento, nome, cidade, UF e semelhantes). Um campo de e-mail que não é um e-mail válido vira `[REDIGIDO]` (evita gravar senha digitada no campo errado). O tamanho dos detalhes tem teto de 2000 caracteres; acima disso grava só o início, marcado `truncado`. `ip` inválido vira `null` e `acao` fora do formato `[a-z0-9_]{1,60}` vira `acao_invalida`, com o valor original (curto e sanitizado) nos detalhes. A mensagem de erro de falha ao gravar também passa pelo filtro. Isso corrige o item (d) do WB-17.
+
+**Consulta.** Não há rota na API (o app ainda não tem papel de auditor). O script `npm run auditoria:consultar` lê `logs_auditoria` com filtros `--cliente`, `--acao`, `--ip`, `--dias`, `--de`, `--ate`, `--limite` (até 200) e `--cursor`, por padrão os últimos 7 dias, no máximo 90. Usa a `DATABASE_URL` do app (só `SELECT`), passa o resultado de novo pelo filtro e grava a ação `auditoria_consultada`.
+
+Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `avatar_antigo_removido`, `avatar_limpeza_falhou`, `auditoria_consultada`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
 
 ### 4.14 Segundo fator (TOTP)
 
@@ -285,7 +293,7 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 ### 4.21 Dados pessoais no cadastro (CPF, nascimento, celular, endereço)
 
 - **O que pede:** depois do código, nome e senha, o cadastro tem um terceiro passo com CPF, data de nascimento, celular com DDD e endereço (CEP, rua, número, complemento opcional, bairro, cidade, UF). Todos obrigatórios no cadastro novo; no banco as colunas aceitam nulo porque as contas antigas não têm (migração 014).
-- **Validação (`backend/src/dadosPessoais.js`, só no servidor, sem consulta externa):** CPF pelos dígitos verificadores (módulo 11) e recusa sequências repetidas; nascimento com data real e idade de 18 a 120 anos; celular brasileiro (DDD 11 a 99, 9 + 8 dígitos, aceita +55); CEP de 8 dígitos; UF da lista oficial; textos sem `<` e `>`. O CEP **não** é consultado em serviço externo: o endereço é digitado.
+- **Validação (`backend/src/dadosPessoais.js`, só no servidor, sem consulta externa):** CPF pelos dígitos verificadores (módulo 11) e recusa sequências repetidas; nascimento com data real e idade de 18 a 120 anos; celular brasileiro (DDD 11 a 99, 9 + 8 dígitos, aceita +55); CEP de 8 dígitos; UF da lista oficial; textos sem `<` e `>`. A validação não consulta serviço externo. O preenchimento automático por CEP é opcional e separado (`GET /api/cep/:cep`, seção 5.5.1): o endereço continua podendo ser digitado, e o que vale é o que chega ao servidor no envio do formulário.
 - **CPF fictício:** projeto de estudo, só usar CPF gerado por `npm run gerar-cpf [-- quantidade]` (`db/gerarCpf.js`), nunca CPF real. O script não grava nada.
 - **Como o CPF fica no banco (`backend/src/cpfCifra.js`):** nunca em claro. `cpf_cifrado` é AES-256-GCM (`v1.<iv>.<tag>.<texto>`, dado associado `tuxcoin:cpf:<clienteId>`); `cpf_hash` é HMAC-SHA256 com chave secreta, só para garantir um CPF por conta (índice único parcial); `cpf_final` guarda os 2 últimos dígitos para exibir `***.***.***-NN`. A chave do hash deriva da **menor** versão de chave (v1), que por isso nunca pode ser removida; trocar a chave de cifra (`DADOS_CPF_CHAVE_V2`) não muda o hash.
 - **Falha fechado:** sem `DADOS_CPF_CHAVE_V1` em produção o cadastro responde 503 (passos 1 e final). Em desenvolvimento e teste a chave deriva do `JWT_SECRET`.
@@ -455,7 +463,7 @@ Erros: `400 CONFIRMACAO_INVALIDA`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, 
 
 | Método e caminho | Sessão | CSRF | Limite | Corpo | Resposta |
 | --- | --- | --- | --- | --- | --- |
-| `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria }` |
+| `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria, avatar_thumb_url_temporaria }` |
 | `POST /me/avatar` | sim | sim | 10 por 15 min por cliente | `multipart`, campo `avatar` | `200` `{ avatar_url_temporaria }` |
 
 Erros: `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
@@ -491,6 +499,14 @@ Todas exigem sessão e sempre filtram pelo cliente da sessão.
 | `POST /:id/lida` | sim | nenhum | `200` `{ ok: true }` |
 
 `proximo` é o cursor da próxima página (ou `null`). `POST /:id/lida` responde `404` para um id que não existe **ou que é de outro cliente**, sem distinguir os dois casos.
+
+### 5.5.1 CEP (`/api/cep`)
+
+| Método e caminho | Sessão | CSRF | Limite | Resposta |
+| --- | --- | --- | --- | --- |
+| `GET /api/cep/:cep` | não (o cadastro usa antes de existir conta) | não | 30 por 10 min por IP, conta toda chamada | `200` `{ logradouro, bairro, cidade, uf }`, `400 CEP_INVALIDO`, `404 CEP_NAO_ENCONTRADO`, `503 CEP_INDISPONIVEL` |
+
+O backend consulta o ViaCEP e, se ele falhar, a BrasilAPI (`backend/src/cep.js`). O navegador não chama esses serviços, porque a CSP só libera `connect-src 'self'`. Cuidados: host fixo, CEP entra na URL só depois de validado como 8 dígitos, redirecionamento recusado, tempo máximo de 4 s, resposta de até 4 KB, texto limpo de caracteres de controle e de `<` e `>`, UF conferida na lista oficial, cache em memória de 24 h (até 1000 CEPs). **O CEP digitado sai do servidor para esses dois serviços públicos**, sem chave nem token; não há dado do cliente além do CEP. Ver WB-33.
 
 ### 5.6 Mídia e saúde
 
@@ -582,6 +598,7 @@ As camadas abaixo se somam. Os números WB-xx apontam para `docs/seguranca/ponto
 | Avatar | 15 min | 10 | cliente | todas |
 | Cadastro, passo 1 e reenvio | 1 hora | 5 | IP | todas |
 | Cadastro, conclusão | 15 min | 20 | IP | todas |
+| Consulta de CEP | 10 min | 30 | IP | todas |
 
 Os contadores ficam **em memória**: zeram a cada reinício e não se somam entre instâncias (WB-08). Em desenvolvimento, `LOGIN_MAX_FALHAS` e `CADASTRO_MAX_POR_HORA` sobem os tetos para os testes. Em produção esses valores são fixos.
 
@@ -687,6 +704,7 @@ As contas do seed têm senhas fracas e conhecidas (WB-01): servem para demonstra
 | `npm run papeis` | Cria ou atualiza o usuário `tuxcoin_app` (precisa de `TUXCOIN_APP_DB_PASSWORD`) |
 | `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias: avaliações por decisão, logins por faixa de rigor (normal, suspeito, alto, muito_alto, com os sinais de cada uma) e sinais que mais dispararam |
 | `npm run auditoria:alertas` | Alertas de login com falhas repetidas, por conta e por IP (padrão: 3 falhas em 15 min; `-- --minutos 60 --min 5` ajusta). Só lê, e-mails saem mascarados. Rodar com o administrador |
+| `npm run auditoria:consultar [-- --cliente 3 --acao login_falhou --dias 30]` | Lê a auditoria do Postgres com filtros e paginação por cursor (padrão: 7 dias, 50 registros; máximo 90 dias e 200 por página). Só lê, mas cada consulta grava a ação `auditoria_consultada`. Opções completas no cabeçalho de `backend/db/consultarAuditoria.js` |
 | `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias |
 | `npm run geo:atualizar` | Baixa, valida e instala a base de IPs (DB-IP City Lite) e imprime o SHA-256 para `GEO_DB_SHA256`. Não usa segredo nem banco. `-- --arquivo X.mmdb` instala um arquivo já baixado |
 | `npm run tokens:purgar` | Apaga tokens de uso curto vencidos há mais de 1 dia (`mfa_desafios`, `mfa_stepup`, `troca_dispositivo`, `cadastros_pendentes`). Não mexe em `refresh_tokens` nem em `sessoes`. Rodar com o administrador |
