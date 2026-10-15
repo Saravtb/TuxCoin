@@ -629,3 +629,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Conferido:** as seis referências do Key Vault resolvem no SSH; secrets do GitHub só com os três do OIDC e sem Environments; firewall do cofre sem IP de operador (só a sub-rede do app) e serviços confiáveis desmarcados.
 - **Exceção declarada pela Sara:** quatro integrantes do grupo ficaram com Proprietário no `rg-tuxcoin` por causa do atrito no desenvolvimento. Reversão prevista para 16/10/2026, com papel mínimo para cada um. Registrada no WB-32 para o pentest não tratar como achado novo.
 - **Pendente:** reverter os papéis, rodar a conferência de log de atividade e de leituras do cofre, rotacionar a chave do Storage, MFA das contas (depende do administrador do tenant) e o alerta de leitura por identidade inesperada.
+
+### MFA nas contas e rotação da chave do Storage (15/10/2026)
+
+- **MFA:** a conta da Sara tem método além da senha. Para as outras contas com papel no `rg-tuxcoin`, a exigência depende do administrador do tenant; fica como risco aceito no WB-32.
+- **Rotação da chave do Storage (WB-18):** adiada para depois da reversão dos papéis temporários (16/10/2026), porque enquanto houver Proprietário a chave nova ficaria visível a eles. A solução definitiva é identidade gerenciada no Storage, antes de 10/12/2026.
+- **Amanhã:** reverter os papéis, enviar a tela de funções privilegiadas e rodar a conferência do Log de atividade e a consulta de `SecretGet`, `SecretList`, `SecretSet` e `VaultPatch`.
