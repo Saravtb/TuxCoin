@@ -656,3 +656,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** botão "Trocar aplicativo" em Configurações, com duas rotas (`/mfa/trocar/iniciar` e `/mfa/trocar/confirmar`). Pede senha e o fator atual (ou um código de recuperação, para quem perdeu o celular); o app antigo vale até o novo ser confirmado com um código, e a troca é atômica. Encerra as outras sessões, avisa o dono e audita. Migração 017 (duas colunas em `mfa_totp`).
 - **Testes:** 5 novos em `mfa.test.js` (fluxo completo, recuperação, expiração, conta obrigatória, força bruta, sessão e CSRF). Quatro quebras provocadas (troca que não substitui, sem expiração, sem provar o fator atual, sem derrubar sessões) foram pegas.
 - **Para colocar no ar:** só depois do pentest desta semana, por ser rota nova de segurança. Depois do deploy, rodar a migração 017 no SSH. WB-34 aberto para o teste.
+
+### Troca do aplicativo no ar e validada (15/10/2026)
+
+- **Feito:** PR #103 mesclado, deploy concluído e migração 017 aplicada em produção pelo SSH (`Migracoes aplicadas: 017_mfa_troca_aplicativo.sql`).
+- **Validação:** a Sara trocou o aplicativo na própria conta com o MFA ativo; o app antigo deixou de valer e o novo abriu o login. Resolve o problema relatado de que o primeiro aplicativo ficava valendo para sempre.
+- **Falta:** o teste adversarial do WB-34 no pentest.
