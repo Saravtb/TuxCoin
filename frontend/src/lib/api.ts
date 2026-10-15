@@ -269,7 +269,11 @@ export type DadosConta =
       };
     };
 
+export type EnderecoCep = { logradouro: string; bairro: string; cidade: string; uf: string };
+
 export const api = {
+  // Endereco pelo CEP (publico). O backend consulta servicos de CEP sem chave.
+  consultarCep: (cep: string) => request<EnderecoCep>(`/cep/${cep.replace(/\D/g, "")}`),
   // Cadastro (publico). Em modo demonstracao a resposta traz o codigo na tela.
   cadastroPedirCodigo: (email: string, aceiteTermos: boolean) =>
     request<RespostaCodigo>("/cadastro", { method: "POST", body: JSON.stringify({ email, aceiteTermos }) }),

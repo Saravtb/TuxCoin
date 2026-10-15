@@ -3,18 +3,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Raleway } from "next/font/google";
-import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Lock, Mail, Shield, ShieldCheck, Smartphone, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { api, registrarAoProvar, trocaDoErro, type TrocaDispositivo } from "@/lib/api";
 import { iniciarMedicao, registrarTecla } from "@/lib/comportamento";
 
 const raleway = Raleway({ subsets: ["latin"] });
-
-const DESTAQUES = [
-  { icon: Shield,     linhas: ["Segurança", "em primeiro lugar"] },
-  { icon: Zap,        linhas: ["Transações", "mais rápidas"] },
-  { icon: Smartphone, linhas: ["Tudo no seu", "celular"] },
-  { icon: BarChart3,  linhas: ["Controle total", "do seu dinheiro"] },
-];
 
 const CAMPO =
   "w-full h-[52px] rounded-lg border border-[#2c2c33] bg-[#131317] pl-12 pr-4 text-sm text-white placeholder:text-[#77777f] focus:outline-none focus:border-[#e3a943] transition-colors";
@@ -103,47 +96,39 @@ export default function LoginPage() {
     <div className={`${raleway.className} flex min-h-screen bg-[#0c0c0f] text-white`}>
       {/* Esquerda — ilustração e marca (some em tela pequena) */}
       <div
-        className="hidden lg:flex flex-[1.3] relative overflow-hidden bg-no-repeat bg-[#050506]"
-        // Um pouco maior que o painel e ancorada na esquerda: empurra o pinguim
-        // para a direita e deixa a area escura do casaco atras do texto.
-        style={{ backgroundImage: "url(/login-fundo.jpg)", backgroundSize: "auto 118%", backgroundPosition: "0% 45%" }}
+        className="hidden lg:flex flex-[1.3] relative overflow-hidden bg-[#050506]"
       >
+        {/* Um pouco maior que o painel e ancorada na esquerda: empurra o pinguim
+            para a direita e deixa a area escura do casaco atras do texto. */}
+        <div
+          aria-hidden="true"
+          className="anim-zoom-lento absolute inset-0 bg-no-repeat"
+          style={{ backgroundImage: "url(/login-fundo.jpg)", backgroundSize: "auto 118%", backgroundPosition: "0% 45%", transformOrigin: "70% 45%" }}
+        />
         {/* Escurece a esquerda e a base para o texto ficar legivel, e funde a borda direita com o painel do formulario */}
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.55)_38%,rgba(0,0,0,0.1)_70%,rgba(12,12,15,0.85)_100%)]" />
         <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(0deg,rgba(0,0,0,0.9)_0%,transparent_100%)]" />
 
-        <div className="relative z-10 flex flex-col justify-center px-14 xl:px-24 w-full">
+        <div className="anim-lateral relative z-10 flex flex-col justify-center px-14 xl:px-24 w-full">
           <div className="border-l-2 border-[#e3a943] pl-7">
             <p className="text-sm font-semibold tracking-[0.35em] mb-3">TUX COIN</p>
-            <h1 className="text-5xl leading-[1.15]">
-              <span className="font-light">Seu dinheiro</span>
+            <h1 className="text-5xl leading-none">
+              <span className="font-light">Não misture</span>
               <br />
-              <span className="font-bold text-[#e3a943]">em boas mãos.</span>
+              <span className="font-bold text-[#e3a943]">sentimentos com</span>
+              <br />
+              <span className="font-bold text-[#e3a943]">finanças.</span>
             </h1>
           </div>
-          <p className="pl-7 mt-8 text-lg text-[#d8d8dc] leading-relaxed">
-            Mais que um banco,<br />um parceiro para o seu futuro.
+          <p className="pl-7 mt-7 text-xl text-[#e4e4e8]">
+            Dinheiro <span className="font-bold text-[#e3a943]">seguro</span> é aqui...
           </p>
         </div>
-
-        <ul className="absolute z-10 bottom-14 left-14 xl:left-24 right-10 flex flex-wrap items-center gap-y-4">
-          {DESTAQUES.map(({ icon: Icon, linhas }, i) => (
-            <li
-              key={linhas[0]}
-              className={`flex items-center gap-3 pr-5 ${i > 0 ? "pl-5 border-l border-white/20" : ""}`}
-            >
-              <Icon size={28} strokeWidth={1.5} className="text-[#e3a943] flex-shrink-0" />
-              <span className="text-xs leading-snug text-[#e4e4e8]">
-                {linhas[0]}<br />{linhas[1]}
-              </span>
-            </li>
-          ))}
-        </ul>
       </div>
 
       {/* Direita — formulário */}
       <div className="flex-1 relative flex items-center justify-center px-6 sm:px-10 py-16">
-        <div className="w-full max-w-[520px]">
+        <div key={troca ? "troca" : desafio ? "desafio" : "senha"} className="cascata w-full max-w-[520px]">
           {troca ? (
             <>
           <p className="text-xs font-bold tracking-[0.3em] text-[#e3a943] mb-3">LIMITE DE DISPOSITIVOS</p>
@@ -167,7 +152,7 @@ export default function LoginPage() {
                 <button
                   onClick={() => trocarPor(d.id)}
                   disabled={loading}
-                  className="shrink-0 h-10 px-4 rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] text-sm font-bold transition-colors disabled:opacity-60 disabled:pointer-events-none"
+                  className="botao-brilho shrink-0 h-10 px-4 rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] text-sm font-bold transition-colors disabled:opacity-60 disabled:pointer-events-none"
                 >
                   Encerrar e entrar
                 </button>
@@ -214,7 +199,7 @@ export default function LoginPage() {
           <button
             onClick={confirmarCodigo}
             disabled={loading || !codigo.trim()}
-            className="w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+            className="botao-brilho w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
           >
             {loading ? "Verificando..." : <>Confirmar <ArrowRight size={18} /></>}
           </button>
@@ -293,7 +278,7 @@ export default function LoginPage() {
           <button
             onClick={login}
             disabled={loading}
-            className="w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
+            className="botao-brilho w-full h-[52px] rounded-lg bg-[#e3a943] hover:bg-[#d09a37] text-[#15130d] font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 disabled:pointer-events-none"
           >
             {loading ? (provando ? "Verificando..." : "Entrando...") : <>Entrar <ArrowRight size={18} /></>}
           </button>

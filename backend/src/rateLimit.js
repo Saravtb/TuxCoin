@@ -97,4 +97,15 @@ const limitarBuscaPix = rateLimit({
   message: { erro: 'Muitas consultas de chave. Tente novamente em alguns minutos.' },
 });
 
-module.exports = { limitarBuscaPix, limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao, limitarRecuperacao };
+// Consulta de CEP (publica): por IP, conta toda chamada, para a rota nao
+// virar um proxy gratis para os servicos de CEP.
+const limitarCep = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: ipDoCliente,
+  message: { erro: 'Muitas consultas de CEP. Tente novamente em alguns minutos.' },
+});
+
+module.exports = { limitarCep, limitarBuscaPix, limitarLogin, limitarTransferencias, limitarSensiveis, limitarCadastro, limitarConclusao, limitarRecuperacao };

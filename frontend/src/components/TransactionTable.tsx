@@ -51,7 +51,7 @@ export function TransactionTable({ transacoes }: TransactionTableProps) {
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="linhas-cascata">
             {transacoes.length === 0 && (
               <tr>
                 <td colSpan={6} className="text-center py-10 text-[#8c8c94]">
