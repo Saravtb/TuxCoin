@@ -95,6 +95,7 @@ backend/
     blob.js              acesso ao Blob Storage
     avatar.js            validacao e reencode de avatar (imagem 512 px e miniatura 96 px)
     cep.js               consulta de endereco por CEP (ViaCEP, com BrasilAPI de reserva)
+    iscas.js             iscas (honeypots) do Iceberg Lounge: caminhos falsos que viram alarme na auditoria
     comprovante.js       PDF do comprovante
     db.js                pool do Postgres
     ledger/              livro-razao: moverSaldo, estorno, reconciliar
@@ -263,7 +264,7 @@ Cada ação relevante grava uma linha em `logs_auditoria` (banco) e uma linha de
 
 **Consulta.** Não há rota na API (o app ainda não tem papel de auditor). O script `npm run auditoria:consultar` lê `logs_auditoria` com filtros `--cliente`, `--acao`, `--ip`, `--dias`, `--de`, `--ate`, `--limite` (até 200) e `--cursor`, por padrão os últimos 7 dias, no máximo 90. Usa a `DATABASE_URL` do app (só `SELECT`), passa o resultado de novo pelo filtro e grava a ação `auditoria_consultada`.
 
-Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `avatar_antigo_removido`, `avatar_limpeza_falhou`, `auditoria_consultada`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
+Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `avatar_antigo_removido`, `avatar_limpeza_falhou`, `auditoria_consultada`, `isca_acessada`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
 
 ### 4.14 Segundo fator (TOTP)
 
@@ -617,6 +618,26 @@ Os contadores ficam **em memória**: zeram a cada reinício e não se somam entr
 ### 7.5 Ambiente falha fechado
 
 `backend/src/ambiente.js`: só conta como desenvolvimento quem declara `NODE_ENV=development` ou `test`. **`NODE_ENV` ausente vale como produção.** O App Service não define essa variável, então os atalhos de desenvolvimento ficam desligados lá: cookies sem `Secure`, geolocalização simulada pelo cabeçalho `X-Teste-Geo`, step-up liberado, cadastro em modo demonstração sem configuração. O `JWT_SECRET` ausente, curto (menos de 32 caracteres) ou com valor de exemplo impede a aplicação de subir (WB-02). O step-up falha fechado: sem sessão identificada, com erro de banco ou sem a tabela, responde `403 STEPUP_INDISPONIVEL`; quem não tem MFA recebe `403 MFA_NECESSARIO` fora de desenvolvimento (seção 4.15).
+
+### 7.6 Iscas do Pinguim (honeypots)
+
+Implementado em `backend/src/iscas.js`, montado em `server.js` logo depois do `express.json()`, antes das rotas reais. São caminhos que nenhuma pessoa legítima visita e que scanners e quem testa sem conhecer o sistema (black box) procuram primeiro, todos com o tema do Iceberg Lounge do Oswald Cobblepot:
+
+| Isca | O que devolve |
+| --- | --- |
+| `/robots.txt` | Lista `/iceberg-lounge/`, `/admin-oswald/`, `/backup/` e `/api/interno/` como proibidos (a pista). Ler o robots não grava nada |
+| `/iceberg-lounge`, `/admin-oswald` | Página falsa com formulário. O `POST /iceberg-lounge/entrar` responde sempre 401 |
+| `/.env`, `/.git/config`, `/.git/HEAD`, `/backup`, `/backup/pinguim.sql` | Arquivos inventados, com segredos de mentira e host `.invalid` (nunca resolve) |
+| `/phpmyadmin`, `/wp-login.php`, `/server-status`, `/actuator/env` | 403 com "Aqui só tem gelo" |
+| `/api/admin`, `/api/interno/*`, `/api/v1/oswald/contas` | 403 em JSON com tema do Pinguim |
+
+Regras que mantêm isso seguro (cada uma tem teste em `backend/test/iscas.test.js`, e cada uma foi quebrada de propósito para ver o teste falhar):
+- **Só conteúdo fixo e inventado.** Nada vem de `process.env`, do banco ou da requisição, e nada da requisição volta na resposta. O corpo dos formulários nunca é lido nem guardado.
+- **Cada acesso grava `isca_acessada`** na auditoria (caminho, método e agente curtos, já pelo filtro de `sanitizar`). É o valor real da isca: quem toca nela denuncia que está sondando. Para ler: `npm run auditoria:consultar -- --acao isca_acessada`.
+- **Teto por IP:** 20 acessos em 10 minutos. Passado o teto, a resposta é um 404 comum e nada mais é gravado, para ninguém encher o banco e o Blob. O contador fica em memória (mesma limitação do WB-08).
+- **Atraso leve** de 1,2 s por resposta, com no máximo 100 respostas em espera ao mesmo tempo, para não acumular timers.
+- **Só métodos GET, HEAD e POST**, e só caminhos que o app não usa (há teste que confere que as rotas e telas reais não são cobertas).
+- Falha ao gravar a auditoria nunca derruba a isca.
 
 ## 8. Configuração
 

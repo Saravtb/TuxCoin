@@ -662,3 +662,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Feito:** PR #103 mesclado, deploy concluído e migração 017 aplicada em produção pelo SSH (`Migracoes aplicadas: 017_mfa_troca_aplicativo.sql`).
 - **Validação:** a Sara trocou o aplicativo na própria conta com o MFA ativo; o app antigo deixou de valer e o novo abriu o login. Resolve o problema relatado de que o primeiro aplicativo ficava valendo para sempre.
 - **Falta:** o teste adversarial do WB-34 no pentest.
+
+### Iscas do Pinguim para o teste black box (15/10/2026)
+
+- **Ideia da Sara:** deixar caminhos falsos com tema do Pinguim do Batman para dar trabalho a quem testar sem conhecer o sistema.
+- **Feito:** `backend/src/iscas.js` com `/robots.txt` apontando para caminhos proibidos, `/.env`, `/.git/config` e backup de banco falsos, painel `/iceberg-lounge`, `/admin-oswald`, `/phpmyadmin`, `/wp-login.php` e rotas `/api/admin` e `/api/interno/*`. Tudo é texto fixo e inventado, sem nada real nem reflexo da requisição.
+- **O que dá valor de verdade:** cada acesso grava `isca_acessada` na auditoria, então a sondagem aparece para a equipe. Teto de 20 acessos por IP em 10 minutos para não encher os logs.
+- **Testes:** 10 novos (sem banco). Cinco quebras provocadas (env real vazando, sem teto, sem auditoria, reflexo da senha digitada, isca cobrindo rota real) foram pegas. Suíte completa: 363 testes, 362 passam, 1 pulado.
+- **Documentado:** `aplicacao.md` seção 7.6 e WB-35, marcado "não reportar como achado" para o white box.

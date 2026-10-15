@@ -69,6 +69,11 @@ const origensCors = (process.env.CORS_ORIGINS || 'http://localhost:3000')
 app.use(cors({ origin: origensCors }));
 app.use(express.json());
 
+// Iscas do Pinguim (backend/src/iscas.js): caminhos falsos que so quem esta
+// sondando o sistema visita. Ficam antes das rotas reais e so respondem
+// caminhos que o app nao usa.
+app.use(require('./src/iscas').criarIscas());
+
 // Defesa em profundidade contra CSRF: requisicoes que alteram dados vindas de
 // um navegador trazem o cabecalho Origin, e ele precisa ser o proprio site
 // (ou uma origem liberada em CORS_ORIGINS). Chamadas sem Origin (curl,
