@@ -1,5 +1,19 @@
 # Diário de bordo: Giovanni
 
+## Minha parte no projeto (de `docs/projeto/divisao-equipe.md` e `matriz-acesso.md`)
+
+### Responsabilidade
+
+- **Recurso:** App Service `tuxcoin-app`, com o papel Azure RBAC **Contribuidor do Site** (`Website Contributor`). Justificativa da matriz: deploy e configuração da página e da API. O recurso leva o rótulo `responsavel: giovanni`.
+- **Como o App Service foi montado** (criado em 19/09): Node 24 LTS, Linux, Brazil South, plano Básico B1 (o Free/Shared não suporta VNet Integration, necessária para alcançar o Postgres e o Storage privados; cerca de US$ 14,60 por mês). Integração de rede virtual de saída na sub-rede `app-service-outbound` (10.0.2.0/24). Autenticação básica de deploy desabilitada de propósito.
+- **Escopo técnico:** a API (`backend/`), o frontend em Next.js e o deploy. O código do App Service entra por pacote com `backend/` na raiz e o front exportado em `backend/public/`.
+- **Decisões do grupo que passam por mim:**
+  - O comprovante em PDF é responsabilidade do backend e é **síncrono**: gerado na hora da transferência, e o cliente já baixa em seguida.
+  - **Todas as ações do cliente geram log de auditoria**, gravado no Postgres e no container `logs-auditoria`.
+  - Qualquer uso novo do Blob Storage passa pelo backend (proxy `GET /api/media/:token`), nunca por link direto para o cliente.
+  - Reestruturação em monorepo `backend/` + `frontend/`, com o front em Next.js, TypeScript e shadcn/ui, no tema escuro com acento dourado.
+
+
 ## 06/10/2026: Ambiente local, monorepo e telas principais
 
 ### Objetivo
@@ -46,6 +60,7 @@ Fiquei responsável por escolher o framework e as bibliotecas do frontend. O que
    - **`GET /api/transacoes/resumo`**: quantidade, total enviado e total recebido, calculados no banco com `SUM ... FILTER`. Com o extrato paginado, o front não tem mais todas as transações para somar sozinho.
    - **Frontend**: página de Configurações com dados do cliente e troca de foto. Removi Relatórios e os links "esqueceu a senha" e "cadastre-se" do login, porque essas telas ainda não existiam.
 7. **Deploy automático**: workflow do GitHub Actions que, a cada push na `main`, builda o front, monta o pacote (backend na raiz e front estático em `public/`) e publica no `tuxcoin-app`.
+8. **Verificação de integridade no Azure**: no App Service `tuxcoin-app`, configurei o recurso **Verificação de integridade** (Health check) apontando para `/api/health` e o liguei. Motivo: o Azure passa a chamar essa rota sozinho e, se ela responder 503 (Postgres ou Blob fora), considera a instância não saudável, em vez de só olhar se o processo está de pé. É por isso que a rota checa as dependências de verdade.
 
 ### Problemas encontrados no caminho
 
@@ -57,6 +72,7 @@ Fiquei responsável por escolher o framework e as bibliotecas do frontend. O que
 - O rate limit é por processo. Com mais de uma instância do App Service, cada uma contaria separado.
 - O limite de login é por IP. Quem troca de IP ou várias pessoas atrás do mesmo IP (rede de escola, por exemplo) são tratadas diferente do que o desenho assume.
 - O cache do health check faz uma queda aparecer até 10 s depois.
+- Com a Verificação de integridade ligada, uma queda do Postgres ou do Blob deixa a instância "não saudável" e o Azure pode reiniciá-la. Como o App Service tem uma instância só, isso não troca tráfego para outra: serve para sinalizar e reiniciar, não para dar alta disponibilidade.
 
 ## 07/10/2026: Identidade visual
 
@@ -92,6 +108,7 @@ Deixar as páginas Transferir e Configurações no mesmo padrão visual das outr
 ### O que foi feito, passo a passo, com o motivo
 
 1. **Transferir**: cabeçalho com ícone no padrão das outras páginas; as três etapas lado a lado em tela larga, com a mesma largura e altura; etapa ainda não liberada aparece como caixa tracejada; painel de sucesso vira uma faixa na largura toda embaixo; atalhos de valor e botão Continuar ficam sempre visíveis, desabilitados depois do envio.
+   - **Comprovante**: o botão "Baixar comprovante em PDF" passou a ficar no painel de sucesso, na faixa de largura total embaixo das etapas. Ele usa a URL temporária (`comprovante_url_temporaria`) que a API devolve na transferência para o PDF do comprovante. A geração do PDF e a opção de comprovante no backend (`backend/src/comprovante.js` e a rota `GET /api/transacoes/:id/comprovante`) fui eu que implementei e adicionei. A primeira versão veio no commit inicial do projeto (19/09, `a9bddbb`) e o layout novo é o de 07/10.
 2. **Configurações**: cartão de perfil com faixa em degradê, foto sobreposta e a inicial do nome para quem não tem avatar; dados da conta em caixas com ícone, na largura toda.
 3. **Início e sidebar**: ajustes finos no dashboard, no `ClientLayout`, na sidebar e nos cartões de estatística.
 
