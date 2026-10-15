@@ -95,7 +95,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
   const ativo = !!status?.ativo;
 
   return (
-    <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
           <ShieldCheck size={18} className="text-[#e3a943]" />
@@ -130,7 +130,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
       )}
 
       {etapa.tipo === "senha" && (
-        <form onSubmit={iniciar} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={iniciar} className="flex flex-col gap-3">
           <p className="text-sm text-[#555]">Confirme sua senha para começar.</p>
           <Input type="password" autoComplete="current-password" value={senha}
             onChange={(e) => setSenha(e.target.value)} placeholder="Senha atual" />
@@ -142,7 +142,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
       )}
 
       {etapa.tipo === "codigo" && (
-        <form onSubmit={ativar} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={ativar} className="flex flex-col gap-3">
           <p className="text-sm text-[#555]">
             1. No aplicativo autenticador (Google Authenticator, Authy, 1Password…), escaneie o QR.
           </p>
@@ -167,7 +167,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
       )}
 
       {etapa.tipo === "recuperacao" && (
-        <div className="max-w-sm">
+        <div>
           <p className="text-sm font-semibold text-[#111]">{etapa.aviso}</p>
           <p className="mt-1 text-sm text-[#555]">
             Guarde estes códigos num lugar seguro. Cada um vale uma vez e serve se você perder o celular.
@@ -183,7 +183,7 @@ export function MfaCard({ obrigatorio = false, onConcluido }: { obrigatorio?: bo
       )}
 
       {etapa.tipo === "acao" && (
-        <form onSubmit={confirmarAcao} className="flex max-w-sm flex-col gap-3">
+        <form onSubmit={confirmarAcao} className="flex flex-col gap-3">
           <p className="text-sm text-[#555]">
             {etapa.acao === "desativar"
               ? "Para desativar, confirme a senha e um código."

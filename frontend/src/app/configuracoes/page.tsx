@@ -27,12 +27,21 @@ export default function ConfiguracoesPage() {
       </div>
 
       <ProfileCard cliente={cliente} onAvatarAtualizado={recarregar} />
-      <EmailCard emailAtual={cliente.email} onTrocado={recarregar} />
-      <ChavesPixCard />
-      <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
-      <MfaCard />
-      <DispositivosCard key={versao} />
-      <EncerrarContaCard />
+
+      {/* Grade de 2 colunas: os cartoes da mesma linha tem a mesma altura (h-full),
+          e os dois ultimos ocupam a linha inteira. Assim nao sobra espaco em branco. */}
+      <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <EmailCard emailAtual={cliente.email} onTrocado={recarregar} />
+        <ChavesPixCard />
+        <SenhaCard onTrocada={() => setVersao((v) => v + 1)} />
+        <MfaCard />
+        <div className="lg:col-span-2">
+          <DispositivosCard key={versao} />
+        </div>
+        <div className="lg:col-span-2">
+          <EncerrarContaCard />
+        </div>
+      </div>
     </>
   );
 }

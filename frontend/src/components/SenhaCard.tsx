@@ -43,7 +43,7 @@ export function SenhaCard({ onTrocada }: { onTrocada: () => void }) {
   }
 
   return (
-    <div className="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <div className="h-full rounded-2xl bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0a0a0a]">
           <KeyRound size={18} className="text-[#e3a943]" />
@@ -54,7 +54,7 @@ export function SenhaCard({ onTrocada }: { onTrocada: () => void }) {
         </div>
       </div>
 
-      <form onSubmit={enviar} className="flex max-w-sm flex-col gap-3">
+      <form onSubmit={enviar} className="flex flex-col gap-3">
         <Input type="password" autoComplete="current-password" value={atual}
           onChange={(e) => setAtual(e.target.value)} placeholder="Senha atual" />
         <Input type="password" autoComplete="new-password" value={nova}
