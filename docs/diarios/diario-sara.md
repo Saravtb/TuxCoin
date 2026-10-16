@@ -696,3 +696,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Só registrado (WB-38):** a posse do CPF e do celular não é provada, então quem cadastrar primeiro o CPF de outra pessoa fica com a chave Pix dele. A solução (SMS ou limitar as chaves) é decisão da Sara.
 - **Testes:** 6 novos em `revisaoSeguranca.test.js`. Seis quebras provocadas (e-mail de volta, sem validar id, mensagem antiga nas duas rotas de CPF, sem limite de pixels, erro cru no avatar) foram pegas.
 - **Efeito no deploy:** nenhuma migração. O merge na `main` publica sozinho.
+
+### Decisão sobre o WB-38 (15/10/2026)
+
+- **Decisão da Sara:** documentar como limitação conhecida, sem corrigir. O motivo é que o TuxCoin é um simulador, com CPF fictício, e a verificação por SMS teria custo e serviço externo.
+- **Feito:** WB-38 virou "limitação conhecida" na lista, com o que um banco real faria; a seção 11 de `aplicacao.md` e o backlog de melhorias foram atualizados.
+- **Para o pentest:** o time avisa que isso é conhecido. Só vale reportar se aparecer algo além de "o CPF e o celular não têm prova de posse".
