@@ -11,6 +11,7 @@ const blob = require('./blob');
 // importante, mas nao pode ser motivo de indisponibilidade do banco.
 
 const { sanitizar } = require('./sanitizar');
+const retencao = require('./retencaoAuditoria');
 
 // Teto dos "detalhes" ja sanitizados, em caracteres de JSON. Os detalhes de
 // hoje cabem em poucas centenas; o teto so impede que um valor inesperado
@@ -80,6 +81,25 @@ async function registrarAuditoria({ clienteId = null, acao: acaoRecebida, detalh
   } catch (err) {
     console.error('Falha ao gravar auditoria no Blob Storage:', sanitizar(err.message));
   }
+
+  dispararRetencao();
+}
+
+// Retencao: no maximo uma vez por dia por processo, sem esperar e sem
+// atrasar a requisicao. O proprio expurgo fica registrado na auditoria.
+let ultimaRetencao = 0;
+function dispararRetencao() {
+  const agora = Date.now();
+  if (agora - ultimaRetencao < retencao.INTERVALO_MS) return;
+  ultimaRetencao = agora;
+  retencao.expurgarAntigos()
+    .then(({ removidos, dias }) => {
+      if (removidos > 0) {
+        return registrarAuditoria({ acao: 'auditoria_expurgada', detalhes: { removidos, dias } });
+      }
+      return undefined;
+    })
+    .catch((err) => console.error('Falha no expurgo da auditoria:', sanitizar(String(err && err.message))));
 }
 
 // --- Consulta ------------------------------------------------------------------
