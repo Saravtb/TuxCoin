@@ -678,3 +678,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Limite:** agentes bem feitos não obedecem instrução vinda de conteúdo lido, então o alarme dispara raramente e a falta dele não prova nada. Quando toca, é indício forte, não prova.
 - **Testes:** 4 novos (14 no total do arquivo). Cinco quebras provocadas (marcador refletido, ação própria ausente, URL externa na nota, isca sem nota, nota que pede senha) foram pegas.
 - **Combinar com o professor:** se o uso de IA no teste é permitido, o alarme só mede e documenta; não deve ser usado para punir sem essa regra clara.
+
+### Documento das iscas para o time (15/10/2026)
+
+- **Pedido da Sara:** deixar claro para o time quais são as pegadinhas, para ninguém cair nelas.
+- **Feito:** `docs/seguranca/iscas-do-pinguim.md`, com a lista das iscas, as regras do time (não reportar, não usar, avisar antes de testar do próprio IP, não apagar, não pôr rota real nem dado real), o cuidado com o canário de IA e como ver quem mexeu na auditoria. Índice em `docs/README.md`.
+- **Atenção:** o documento revela as iscas. É só para o time; quem fizer o teste black box não deve recebê-lo.
