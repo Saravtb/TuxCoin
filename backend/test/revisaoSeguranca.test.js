@@ -142,3 +142,38 @@ test('avatar: erro interno nao vaza a mensagem para o cliente', { skip: pular },
     assert.ok(!texto.includes('SEGREDO-INTERNO') && !texto.includes('AccountKey'), texto);
   } finally { blob.subirArquivo = original; console.error = silencio; }
 });
+
+// A plataforma nao tem antivirus: a defesa do upload e nao guardar o que o
+// cliente mandou. O arquivo e reencodado, entao carga colada no fim do PNG ou
+// escondida em chunk de metadados nao chega ao Blob (WB-14).
+test('avatar: EICAR e script colados na imagem nao sobrevivem ao reencode', async () => {
+  const { validarEReencodarImagem } = require('../src/avatar');
+  const EICAR = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+  const carga = `<?php system($_GET[0]); ?><script>alert(1)</script>${EICAR}`;
+  const png = await sharp({ create: { width: 120, height: 90, channels: 3, background: '#3a8' } }).png().toBuffer();
+  const jpg = await sharp(png).jpeg().toBuffer();
+  const webp = await sharp(png).webp().toBuffer();
+  const crc = (b) => { let r = ~0; for (const x of b) { r ^= x; for (let k = 0; k < 8; k++) r = r & 1 ? 0xedb88320 ^ (r >>> 1) : r >>> 1; } return (~r) >>> 0; };
+  const chunkTexto = (() => {
+    const dados = Buffer.concat([Buffer.from('tEXt'), Buffer.from(`Comment\0${EICAR}`)]);
+    const len = Buffer.alloc(4); len.writeUInt32BE(dados.length - 4);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(dados));
+    return Buffer.concat([len, dados, c]);
+  })();
+  const casos = {
+    'png + carga no fim': Buffer.concat([png, Buffer.from(carga)]),
+    'png com chunk tEXt': Buffer.concat([png.subarray(0, png.length - 12), chunkTexto, png.subarray(png.length - 12)]),
+    'jpeg + carga no fim': Buffer.concat([jpg, Buffer.from(carga)]),
+    'webp + carga no fim': Buffer.concat([webp, Buffer.from(carga)]),
+  };
+  for (const [nome, entrada] of Object.entries(casos)) {
+    const r = await validarEReencodarImagem(entrada);
+    for (const saida of [r.buffer, r.bufferMiniatura]) {
+      assert.ok(!saida.includes('EICAR'), `${nome}: EICAR passou`);
+      assert.ok(!saida.includes('<?php') && !saida.includes('<script'), `${nome}: script passou`);
+    }
+  }
+  // Sem assinatura de imagem, nem chega ao reencode.
+  await assert.rejects(validarEReencodarImagem(Buffer.from(EICAR)), (e) => e.status === 400);
+  await assert.rejects(validarEReencodarImagem(Buffer.concat([png.subarray(0, 8), Buffer.from(EICAR)])), (e) => e.status === 400);
+});
