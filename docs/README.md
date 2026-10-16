@@ -13,7 +13,7 @@ planejamento e os diários.
 | `seguranca/` | Achados do pentest white box (WB-xx) e as pegadinhas para o teste black box | `pontos-pentest-whitebox.md`, `iscas-do-pinguim.md` |
 | `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `autenticacao-adaptativa.md`, `melhorias-futuras.md`, `cutover-saldo.md`, `sessoes-dispositivos.md`, `motor-risco.md`, `cadastro.md` |
 | `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
-| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `email-acs.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
+| `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `managed-identity-storage.md`, `email-acs.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
 
 ## Por onde começar
 

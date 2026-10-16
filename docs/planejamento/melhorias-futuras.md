@@ -212,6 +212,10 @@ antes do pentest; o resto é melhoria de produto/qualidade, pode vir depois.
 - [ ] **(segurança)** Refactor pra Managed Identity no Storage (plano de
       4 passos já detalhado em `docs/projeto/divisao-equipe.md`) — tira a
       dependência da connection string com chave de conta.
+      **Código pronto**: `src/blob.js` usa a identidade gerenciada quando
+      existe `AZURE_STORAGE_ACCOUNT_URL` e mantém a chave para o Azurite.
+      Falta aplicar no Azure (ligar a identidade, papel nos containers,
+      trocar a variável e desligar a chave): `docs/infra/managed-identity-storage.md`.
 - [x] Lifecycle policy no container `avatars`: hoje um avatar antigo fica
       pra sempre no Storage mesmo depois de trocado (`src/blob.js` não
       apaga o anterior ao subir um novo) — ou implementa a limpeza no

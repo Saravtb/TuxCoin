@@ -653,7 +653,9 @@ Variáveis lidas pelo código. Em produção ficam nas Application Settings do A
 | `DATABASE_URL` | sim | Conexão do Postgres usada pela aplicação. `sslmode=require` (ou `verify-ca`, `verify-full`) liga o TLS **com verificação do certificado** (`src/dbSsl.js`, WB-22). `sslmode=no-verify` é a escolha explícita de não verificar |
 | `DB_SSL_CA_FILE` | não | Caminho de um arquivo PEM com a(s) CA(s) de confiança do Postgres, para quando a raiz do servidor não estiver no repositório de certificados do Node. Hoje não é necessária |
 | `DATABASE_ADMIN_URL` | só nos scripts | Conexão administrativa para `migrar`, `papeis`, `risco:purgar`, `risco:relatorio`, `conta:remover`, `mfa:exigir`. Se ausente, os scripts usam `DATABASE_URL` |
-| `AZURE_STORAGE_CONNECTION_STRING` | sim em produção | Blob Storage. Sem ela, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
+| `AZURE_STORAGE_ACCOUNT_URL` | não | `https://<conta>.blob.core.windows.net`. Liga o acesso ao Blob pela identidade gerenciada do App Service, sem chave, e tem prioridade sobre a connection string (WB-18, `docs/infra/managed-identity-storage.md`) |
+| `AZURE_STORAGE_CLIENT_ID` | não | Client ID da identidade atribuída ao usuário, só se o App Service tiver mais de uma |
+| `AZURE_STORAGE_CONNECTION_STRING` | sem a URL acima | Blob Storage por chave da conta (Azurite local, ou produção até a troca). Sem ela e sem `AZURE_STORAGE_ACCOUNT_URL`, avatar, comprovante e espelho de auditoria falham, e o `/api/health` fica degradado. Em produção vem do segredo `app-storage-connection` do Key Vault |
 | `NODE_ENV` | não | `development` ou `test` liga os atalhos de desenvolvimento. Ausente vale produção |
 | `PORT` | não | Porta do Express |
 | `CORS_ORIGINS` | não | Origens extras, separadas por vírgula |

@@ -240,6 +240,12 @@ estavam no checklist (`docs/planejamento/melhorias-futuras.md`):
   4. Ajustar os testes locais com Azurite, que não suporta bem Entra ID
      (precisaria de lógica condicional: chave local, Managed Identity em
      produção).
+  Atualização: o passo 3 deixou de existir (o app não gera mais SAS desde
+  que avatar e comprovante passaram a ser servidos pelo próprio backend), e
+  os passos 2 e 4 estão no código: `src/blob.js` usa a identidade quando há
+  `AZURE_STORAGE_ACCOUNT_URL` e a chave quando só há a connection string
+  (Azurite). Falta o passo 1 e desligar a chave, no Azure:
+  `docs/infra/managed-identity-storage.md`.
   Ainda vale a pena mais pra frente (é a mesma linha de raciocínio do
   Managed Identity já planejado pro Postgres), mas fica registrado aqui
   como próximo passo concreto, não como parte deste provisionamento

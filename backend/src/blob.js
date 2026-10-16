@@ -10,7 +10,20 @@
 // dentro da VNet. O acesso de volta ao navegador (baixar comprovante,
 // mostrar avatar) e feito via proxy do proprio backend (ver
 // src/routes/media.js), nunca por uma URL publica direta ao Blob.
+//
+// Autenticacao (WB-18), em ordem de preferencia:
+//   1. AZURE_STORAGE_ACCOUNT_URL (ex.: https://conta.blob.core.windows.net):
+//      identidade gerenciada do App Service, sem chave nenhuma. As permissoes
+//      vem do papel RBAC dado a identidade no Storage. Em producao usa so a
+//      identidade gerenciada; em desenvolvimento usa DefaultAzureCredential
+//      (aceita "az login"). AZURE_STORAGE_CLIENT_ID e opcional: so e preciso
+//      se o App Service tiver mais de uma identidade atribuida ao usuario.
+//   2. AZURE_STORAGE_CONNECTION_STRING: chave da conta. Fica para o Azurite
+//      local (que nao aceita Entra ID) e para producao ate a troca.
+// Passo a passo da troca no Azure: docs/infra/managed-identity-storage.md.
 const { BlobServiceClient } = require('@azure/storage-blob');
+const { DefaultAzureCredential, ManagedIdentityCredential } = require('@azure/identity');
+const { emProducao } = require('./ambiente');
 
 const CONTAINERS = {
   COMPROVANTES: 'comprovantes',
@@ -18,16 +31,47 @@ const CONTAINERS = {
   LOGS: 'logs-auditoria',
 };
 
-const connectionString = process.env.AZURE_STORAGE_CONNECTION_STRING;
-if (!connectionString) {
-  console.warn(
-    'AVISO: AZURE_STORAGE_CONNECTION_STRING nao configurada. As rotas que usam Blob Storage vao falhar ate configurar.'
-  );
+// Decide como falar com o Storage a partir das variaveis de ambiente.
+// Devolve { modo, client } com modo 'identidade', 'chave' ou null (sem Blob).
+// Exportada para os testes; o app usa o resultado guardado em serviceClient.
+function criarServiceClient(env = process.env, { producao = emProducao() } = {}) {
+  const url = (env.AZURE_STORAGE_ACCOUNT_URL || '').trim();
+  const connectionString = env.AZURE_STORAGE_CONNECTION_STRING;
+
+  if (url) {
+    let alvo;
+    try { alvo = new URL(url); } catch { alvo = null; }
+    // So https: o token da identidade nao pode trafegar em texto puro.
+    if (!alvo || alvo.protocol !== 'https:') {
+      throw new Error('AZURE_STORAGE_ACCOUNT_URL invalida: use https://<conta>.blob.core.windows.net');
+    }
+    if (connectionString) {
+      console.warn(
+        'AVISO: AZURE_STORAGE_ACCOUNT_URL e AZURE_STORAGE_CONNECTION_STRING definidas. Usando a identidade gerenciada; remova a connection string.'
+      );
+    }
+    const clientId = (env.AZURE_STORAGE_CLIENT_ID || '').trim() || undefined;
+    const credencial = producao
+      ? new ManagedIdentityCredential(clientId ? { clientId } : {})
+      : new DefaultAzureCredential(clientId ? { managedIdentityClientId: clientId } : {});
+    return { modo: 'identidade', client: new BlobServiceClient(alvo.origin, credencial) };
+  }
+
+  if (connectionString) {
+    return { modo: 'chave', client: BlobServiceClient.fromConnectionString(connectionString) };
+  }
+
+  return { modo: null, client: null };
 }
 
-const serviceClient = connectionString
-  ? BlobServiceClient.fromConnectionString(connectionString)
-  : null;
+const { modo: modoAutenticacao, client: serviceClient } = criarServiceClient();
+if (!serviceClient) {
+  console.warn(
+    'AVISO: Blob Storage nao configurado (defina AZURE_STORAGE_ACCOUNT_URL ou AZURE_STORAGE_CONNECTION_STRING). As rotas que usam Blob Storage vao falhar ate configurar.'
+  );
+} else {
+  console.log(`Blob Storage: autenticacao por ${modoAutenticacao === 'identidade' ? 'identidade gerenciada' : 'chave da conta'}.`);
+}
 
 async function garantirContainers() {
   if (!serviceClient) return;
@@ -42,7 +86,7 @@ async function garantirContainers() {
 
 function clienteContainer(nomeContainer) {
   if (!serviceClient) {
-    throw new Error('Blob Storage nao configurado (AZURE_STORAGE_CONNECTION_STRING ausente).');
+    throw new Error('Blob Storage nao configurado (AZURE_STORAGE_ACCOUNT_URL ou AZURE_STORAGE_CONNECTION_STRING ausente).');
   }
   return serviceClient.getContainerClient(nomeContainer);
 }
@@ -122,6 +166,8 @@ async function verificarConexao() {
 
 module.exports = {
   CONTAINERS,
+  criarServiceClient,
+  modoAutenticacao,
   garantirContainers,
   verificarConexao,
   subirArquivo,
