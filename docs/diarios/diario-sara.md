@@ -714,3 +714,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Achado da revisão do livro-razão:** `moverSaldo` consultava o motor de risco antes de ver se a chave de idempotência já tinha resultado. Quem repetia uma transferência grande depois de um timeout podia receber pedido de confirmação ou recusa, mesmo com o dinheiro já enviado. Não duplicava nada, só confundia.
 - **Corrigido:** a repetição agora devolve o resultado gravado antes do risco. Chave nova continua passando pelo risco e chave igual com dados diferentes continua dando conflito.
 - **Testes:** 1 novo em `ledger.test.js`. Duas quebras provocadas (sem o atalho, sem o conflito) foram pegas; uma terceira era equivalente. Não entra como ponto do pentest.
+
+### Revisão geral (15/10/2026)
+
+- **Estado:** os PRs #112, #114, #115 e #117 foram mesclados. Nenhum PR de código ficou aberto antes desta revisão.
+- **Cifra do CPF e do MFA:** AES-256-GCM com IV aleatório, versão da chave no texto e id do cliente como dado associado. Sem chave em produção, falha fechado. Sem problema.
+- **Front:** o doc dizia que não havia `dangerouslySetInnerHTML`, mas o QR do MFA usa um. O conteúdo é só o SVG da biblioteca de QR (retângulos), sem texto do usuário; doc corrigido. Os dois `window.open` do comprovante passaram a usar `noopener,noreferrer`.

@@ -20,7 +20,7 @@ export function TransactionTable({ transacoes }: TransactionTableProps) {
   async function baixarComprovante(id: number) {
     try {
       const { url } = await api.getComprovante(id);
-      window.open(url, "_blank");
+      window.open(url, "_blank", "noopener,noreferrer");
     } catch {
       alert("Não foi possível obter o comprovante.");
     }
