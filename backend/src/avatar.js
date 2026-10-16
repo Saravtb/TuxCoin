@@ -72,8 +72,7 @@ async function validarEReencodarImagem(buffer) {
 
   // Reencodar via sharp descarta qualquer coisa que nao seja pixel de
   // imagem (metadados EXIF, payload escondido, script embutido etc.) e
-  // redimensiona para um tamanho maximo razoavel de avatar. A miniatura
-  // sai da mesma imagem original enviada, pelo mesmo processo de limpeza.
+  // redimensiona para um tamanho maximo razoavel de avatar.
   // Decodifica UMA vez (limite de pixels contra imagem-bomba: arquivo pequeno
   // que descomprime em dezenas de milhares de pixels por lado) e deriva a
   // miniatura da imagem principal ja reduzida.
