@@ -22,6 +22,13 @@ function formatarReais(centavos) {
   return (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+// Data e hora no horario de Brasilia. Sem o fuso fixo, sai no fuso do
+// servidor: o App Service roda em UTC, e uma transferencia feita as 21:57
+// aparecia no comprovante como 00:57 do dia seguinte.
+function dataHoraBrasilia(data) {
+  return new Date(data).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
 // Procura img/logo.(png|jpg|jpeg) na raiz do projeto (a extensao pode variar).
 function acharLogo() {
   const pasta = path.join(__dirname, '..', 'img');
@@ -249,7 +256,7 @@ function gerarComprovantePDF({ transacao, origem, destino }) {
     desenharLinhas(
       doc,
       [
-        { icone: iconeCalendario, rotulo: 'Data e hora', valor: new Date(transacao.criado_em).toLocaleString('pt-BR') },
+        { icone: iconeCalendario, rotulo: 'Data e hora', valor: dataHoraBrasilia(transacao.criado_em) },
         { icone: iconePessoa, rotulo: 'De', valor: `${origem.nome} (${origem.email})` },
         { icone: iconePessoa, rotulo: 'Para', valor: `${destino.nome} (${destino.email})` },
         { icone: iconeHashtag, rotulo: 'Identificador da transação', valor: `#${transacao.id}` },
@@ -263,4 +270,4 @@ function gerarComprovantePDF({ transacao, origem, destino }) {
   });
 }
 
-module.exports = { gerarComprovantePDF };
+module.exports = { gerarComprovantePDF, dataHoraBrasilia };
