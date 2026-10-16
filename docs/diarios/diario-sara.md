@@ -702,3 +702,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Decisão da Sara:** documentar como limitação conhecida, sem corrigir. O motivo é que o TuxCoin é um simulador, com CPF fictício, e a verificação por SMS teria custo e serviço externo.
 - **Feito:** WB-38 virou "limitação conhecida" na lista, com o que um banco real faria; a seção 11 de `aplicacao.md` e o backlog de melhorias foram atualizados.
 - **Para o pentest:** o time avisa que isso é conhecido. Só vale reportar se aparecer algo além de "o CPF e o celular não têm prova de posse".
+
+### Verificação do bloqueio de arquivos suspeitos (15/10/2026)
+
+- **Origem:** relatório de um teste anterior em que um PNG com glitch e a assinatura EICAR no fim foi aceito no avatar.
+- **Conclusão:** esperado. O sistema não tem antivírus; a proteção é reencodar a imagem e guardar só o resultado. Refiz o teste com EICAR e script no fim de PNG, JPEG e WebP e dentro de um chunk de metadados: nada disso aparece nas imagens salvas. Arquivo sem assinatura de imagem é recusado.
+- **Registrado:** WB-14 atualizado; teste novo com quebra provocada em `revisaoSeguranca.test.js`.
