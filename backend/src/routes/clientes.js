@@ -196,7 +196,10 @@ router.post(
         }
       }
 
-      res.status(err.status || 500).json({ erro: err.message || 'Erro ao processar avatar.' });
+      // So mensagens com status (erros nossos, de validacao) vao ao cliente;
+      // erro inesperado (sharp, Blob, banco) fica no log e sai generico.
+      if (err.status) return res.status(err.status).json({ erro: err.message });
+      res.status(500).json({ erro: 'Erro ao processar avatar.' });
     }
   }
 );

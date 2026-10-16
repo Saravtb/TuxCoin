@@ -181,7 +181,6 @@ export interface Transacao {
   descricao?: string;
   comprovante_url?: string;
   criado_em: string;
-  email_destino?: string;
 }
 
 export interface FiltroTransacoes {

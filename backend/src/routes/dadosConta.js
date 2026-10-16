@@ -35,7 +35,8 @@ router.get('/', exigirAutenticacao, async (req, res) => {
 router.post('/', exigirAutenticacao, limitarSensiveis, async (req, res) => {
   const b = req.body || {};
   const cpf = dp.normalizarCpf(b.cpf);
-  if (!cpf) return res.status(400).json({ erro: 'Informe um CPF válido.' });
+  // Mesma mensagem para CPF invalido e CPF ja usado (sem oraculo de CPF).
+  if (!cpf) return res.status(400).json({ erro: MSG_CPF });
   const nascimento = dp.normalizarNascimento(b.dataNascimento);
   if (!nascimento) return res.status(400).json({ erro: 'Informe uma data de nascimento válida. É preciso ter 18 anos ou mais.' });
   const telefone = dp.normalizarTelefone(b.telefone);

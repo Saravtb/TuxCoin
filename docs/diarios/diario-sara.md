@@ -684,3 +684,15 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Pedido da Sara:** deixar claro para o time quais são as pegadinhas, para ninguém cair nelas.
 - **Feito:** `docs/seguranca/iscas-do-pinguim.md`, com a lista das iscas, as regras do time (não reportar, não usar, avisar antes de testar do próprio IP, não apagar, não pôr rota real nem dado real), o cuidado com o canário de IA e como ver quem mexeu na auditoria. Índice em `docs/README.md`.
 - **Atenção:** o documento revela as iscas. É só para o time; quem fizer o teste black box não deve recebê-lo.
+
+### Revisão de segurança antes do pentest (15/10/2026)
+
+- **Pedido da Sara:** olhar o código atrás de mais vulnerabilidades. Li o código novo do dia, as rotas de transferência, Pix, mídia e avatar e testei o que dava localmente (path traversal no servidor de arquivos, `npm audit`, pixel flood no avatar). Não foi uma auditoria completa: login, sessão, recuperação de senha, troca de e-mail e livro-razão não foram relidos a fundo.
+- **Corrigido num PR só (WB-36, 37, 39, 40 e WB-14):**
+  - o extrato não devolve mais o e-mail da outra ponta;
+  - CPF inválido e CPF já cadastrado dão a mesma resposta no cadastro e nos dados da conta;
+  - avatar com limite de 25 megapixels e decodificado uma vez (um PNG de 758 KB com 256 MP era aceito, com pico de 218 MB), e erro interno sem mensagem crua;
+  - comprovante com id não numérico responde 404.
+- **Só registrado (WB-38):** a posse do CPF e do celular não é provada, então quem cadastrar primeiro o CPF de outra pessoa fica com a chave Pix dele. A solução (SMS ou limitar as chaves) é decisão da Sara.
+- **Testes:** 6 novos em `revisaoSeguranca.test.js`. Seis quebras provocadas (e-mail de volta, sem validar id, mensagem antiga nas duas rotas de CPF, sem limite de pixels, erro cru no avatar) foram pegas.
+- **Efeito no deploy:** nenhuma migração. O merge na `main` publica sozinho.
