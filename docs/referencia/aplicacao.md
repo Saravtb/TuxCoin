@@ -768,6 +768,7 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 - **Key Vault com endereço público**, fechado por firewall (sub-rede do app mais IP de operador) e por RBAC. Ponto de extremidade privado adiado por custo (`docs/infra/key-vault.md`, seção 8).
 - **Dispositivo reconhecido só pelo cookie.** Perder o cookie conta como dispositivo novo e, com o limite cheio, bloqueia o dono da conta. Plano em `docs/planejamento/sessoes-dispositivos.md`.
 - **Limites de requisição em memória** (WB-08, WB-30).
+- **Posse de CPF e celular não é provada.** Só o e-mail é verificado. Quem cadastrar primeiro o CPF ou o celular de outra pessoa fica com a chave Pix correspondente (WB-38). Decisão consciente: é um simulador, com CPF fictício e sem SMS.
 - **Enumeração de clientes** por busca e transferência (WB-07).
 - **Credenciais fracas no seed** (WB-01).
 - **Link de mídia é um bearer na URL** por 15 minutos (WB-13).
