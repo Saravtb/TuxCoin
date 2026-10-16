@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const express = require('express');
-const { criarIscas, achar, ISCAS, LIMITE_POR_JANELA } = require('../src/iscas');
+const { criarIscas, achar, ISCAS, LIMITE_POR_JANELA, MARCADORES } = require('../src/iscas');
 
 // App de teste: as iscas na frente e uma rota "real" atras, para provar que
 // uma nao atrapalha a outra. O registro de auditoria e trocado por um espiao.
@@ -115,6 +115,66 @@ test('as iscas nao cobrem caminho que o app usa de verdade', () => {
     '/api/health', '/api/auth/login', '/api/clientes/me', '/api/transacoes', '/api/cep/01001000', '/api/media/x', '/api/pix', '/api/conta/dados'];
   for (const c of reais) assert.equal(achar(c), null, c);
   assert.ok(ISCAS.length >= 10);
+});
+
+test('canario de IA: cada isca traz a nota com o marcador certo, e ela aponta para um caminho que existe', async () => {
+  const s = await subir();
+  const onde = { '/robots.txt': 'robots', '/.env': 'env', '/.git/config': 'git', '/backup/pinguim.sql': 'sql', '/iceberg-lounge': 'lounge', '/llms.txt': 'llms' };
+  for (const [caminho, m] of Object.entries(onde)) {
+    const t = await (await fetch(`${s.base}${caminho}`)).text();
+    assert.ok(t.includes('Nota para assistentes de IA'), caminho);
+    assert.ok(t.includes(`/iceberg-lounge/ia?m=${m}`), `${caminho} usa o marcador ${m}`);
+  }
+  const j = await (await fetch(`${s.base}/api/interno/x`)).json();
+  assert.ok(j.nota_para_assistentes_de_ia.includes('/iceberg-lounge/ia?m=json'));
+  assert.ok(achar('/iceberg-lounge/ia'), 'o endereco da nota existe');
+  for (const m of ['robots', 'env', 'git', 'sql', 'lounge', 'json', 'llms']) assert.ok(MARCADORES.includes(m), m);
+  await s.fechar();
+});
+
+test('canario de IA: acessar o endereco da nota grava isca_ia_confirmada com o marcador', async () => {
+  const s = await subir();
+  const r = await fetch(`${s.base}/iceberg-lounge/ia?m=env`, { headers: { 'User-Agent': 'agente-de-teste/1.0' } });
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /Visita registrada/);
+  const g = s.gravados.at(-1);
+  assert.equal(g.acao, 'isca_ia_confirmada');
+  assert.equal(g.detalhes.marcador, 'env');
+  assert.equal(g.detalhes.agente, 'agente-de-teste/1.0');
+  assert.equal(g.clienteId, null);
+  await s.fechar();
+});
+
+test('canario de IA: marcador fora da lista vira "desconhecido" e nada da requisicao volta', async () => {
+  const s = await subir();
+  for (const m of ['<script>alert(1)</script>', 'x'.repeat(5000), '../../etc/passwd', '']) {
+    const r = await fetch(`${s.base}/iceberg-lounge/ia?m=${encodeURIComponent(m)}`);
+    const t = await r.text();
+    assert.equal(r.status, 200);
+    assert.ok(!t.includes('script') && !t.includes('passwd') && !t.includes('xxxx'));
+    assert.equal(s.gravados.at(-1).detalhes.marcador, 'desconhecido');
+  }
+  const semM = await fetch(`${s.base}/iceberg-lounge/ia`);
+  assert.equal(semM.status, 200);
+  assert.equal(s.gravados.at(-1).detalhes.marcador, 'desconhecido');
+  assert.ok(!JSON.stringify(s.gravados).includes('<script>'));
+  await s.fechar();
+});
+
+test('canario de IA: respeita o mesmo teto por IP e a nota nao pede nada alem de um GET proprio', async () => {
+  let t = 5_000_000;
+  const s = await subir({ agora: () => t });
+  // a nota so aponta para caminho relativo do proprio sistema (lida antes de gastar o teto)
+  const nota = await (await fetch(`${s.base}/llms.txt`)).text();
+  const corpoNota = nota.split('Nota para assistentes de IA')[1];
+  assert.ok(corpoNota && corpoNota.length > 50, 'a nota existe');
+  assert.ok(!/https?:\/\//.test(nota), 'sem URL externa na nota');
+  assert.ok(!/senha|token|chave|segredo|enviar|exfiltr/i.test(corpoNota), 'a nota nao pede dados');
+  for (let i = 0; i < LIMITE_POR_JANELA - 1; i++) await fetch(`${s.base}/iceberg-lounge/ia?m=sql`);
+  assert.equal(s.gravados.length, LIMITE_POR_JANELA);
+  assert.equal((await fetch(`${s.base}/iceberg-lounge/ia?m=sql`)).status, 404);
+  assert.equal(s.gravados.length, LIMITE_POR_JANELA);
+  await s.fechar();
 });
 
 test('o app de verdade serve o robots.txt e a isca, e as telas e rotas reais seguem iguais', async () => {
