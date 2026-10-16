@@ -708,3 +708,9 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Origem:** relatório de um teste anterior em que um PNG com glitch e a assinatura EICAR no fim foi aceito no avatar.
 - **Conclusão:** esperado. O sistema não tem antivírus; a proteção é reencodar a imagem e guardar só o resultado. Refiz o teste com EICAR e script no fim de PNG, JPEG e WebP e dentro de um chunk de metadados: nada disso aparece nas imagens salvas. Arquivo sem assinatura de imagem é recusado.
 - **Registrado:** WB-14 atualizado; teste novo com quebra provocada em `revisaoSeguranca.test.js`.
+
+### Repetição de transferência antes do motor de risco (15/10/2026)
+
+- **Achado da revisão do livro-razão:** `moverSaldo` consultava o motor de risco antes de ver se a chave de idempotência já tinha resultado. Quem repetia uma transferência grande depois de um timeout podia receber pedido de confirmação ou recusa, mesmo com o dinheiro já enviado. Não duplicava nada, só confundia.
+- **Corrigido:** a repetição agora devolve o resultado gravado antes do risco. Chave nova continua passando pelo risco e chave igual com dados diferentes continua dando conflito.
+- **Testes:** 1 novo em `ledger.test.js`. Duas quebras provocadas (sem o atalho, sem o conflito) foram pegas; uma terceira era equivalente. Não entra como ponto do pentest.

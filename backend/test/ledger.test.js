@@ -108,6 +108,30 @@ test('idempotencia: repetir a mesma chave nao move de novo', { skip: pular }, as
   assert.equal(await saldo(b.contaId), 1000);
 });
 
+test('idempotencia: repeticao devolve o resultado mesmo que o risco agora negue ou peca step-up', { skip: pular }, async () => {
+  const a = await criar(10000); const b = await criar(0);
+  const k = chave();
+  const r1 = await mover(a, b, 1000, { chaveIdempotencia: k });
+  let consultas = 0;
+  for (const decisao of ['negar', 'stepup']) {
+    const risco = { avaliar: async () => { consultas += 1; return { decisao, motivos: ['teste'] }; } };
+    const r2 = await L.moverSaldo({ origemContaId: a.contaId, destinoContaId: b.contaId, valorCentavos: 1000,
+      tipo: 'transferencia', clienteId: a.clienteId, chaveIdempotencia: k }, { ...opts, risco });
+    assert.equal(r2.repetida, true);
+    assert.equal(r2.operacaoId, r1.operacaoId);
+  }
+  assert.equal(consultas, 0, 'a repeticao nao consulta o risco');
+  assert.equal(await saldo(b.contaId), 1000);
+  // O atalho nao abre brecha: chave nova continua passando pelo risco, e a mesma
+  // chave com outros dados continua sendo conflito.
+  const negar = { ...opts, risco: { avaliar: async () => ({ decisao: 'negar', motivos: ['teste'] }) } };
+  await assert.rejects(L.moverSaldo({ origemContaId: a.contaId, destinoContaId: b.contaId, valorCentavos: 1000,
+    tipo: 'transferencia', clienteId: a.clienteId, chaveIdempotencia: chave() }, negar), { codigo: 'RISCO_NEGADO' });
+  await assert.rejects(L.moverSaldo({ origemContaId: a.contaId, destinoContaId: b.contaId, valorCentavos: 2000,
+    tipo: 'transferencia', clienteId: a.clienteId, chaveIdempotencia: k }, negar), { codigo: 'IDEMPOTENCIA_CONFLITO' });
+  assert.equal(await saldo(b.contaId), 1000);
+});
+
 test('idempotencia: mesma chave com dados diferentes e erro', { skip: pular }, async () => {
   const a = await criar(10000); const b = await criar(0);
   const k = chave();

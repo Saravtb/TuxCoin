@@ -212,13 +212,13 @@ Telas `/transacoes` (transferir) e `/transferencias` (extrato).
 **No servidor** (`backend/src/routes/transacoes.js` e `backend/src/ledger/moverSaldo.js`):
 1. Valida o corpo: `tipoChave` (`cpf`, `email`, `telefone` ou `aleatoria`), `chave` (normalizada) e `valorCentavos` inteiro maior que zero. O corpo antigo com `emailDestino` responde `400`. A descrição, se houver, é texto simples de até 140 caracteres, sem caracteres de controle.
 2. Busca origem e, pelo HMAC da chave em `chaves_pix`, o destino. Chave inexistente ou de conta encerrada: `404`. Transferir para si mesmo: `400`.
-3. `moverSaldo` valida o valor (teto de R$ 5.000,00 por operação), o tipo e a chave de idempotência. Consulta o motor de risco. Abre **uma transação**, registra a operação (a idempotência é resolvida pelo índice único do banco, mesmo com pedidos simultâneos) e trava as duas contas em **ordem de id**, o que evita deadlock em transferências cruzadas.
+3. `moverSaldo` valida o valor (teto de R$ 5.000,00 por operação), o tipo e a chave de idempotência. Se a chave já tem resultado gravado, devolve esse resultado antes de qualquer outra coisa; senão consulta o motor de risco. Abre **uma transação**, registra a operação (a idempotência é resolvida pelo índice único do banco, mesmo com pedidos simultâneos) e trava as duas contas em **ordem de id**, o que evita deadlock em transferências cruzadas.
 4. Confere o dono da conta de origem, o saldo e o limite diário (R$ 10.000,00 por dia, no fuso de São Paulo, somando transferências e pagamentos de QR).
 5. Grava os dois lançamentos (débito e crédito), atualiza os dois saldos e, **na mesma transação**, as duas linhas do extrato (`transferencia_enviada` e `transferencia_recebida`).
 6. Depois do commit, gera o PDF do comprovante, sobe para o container `comprovantes` e grava o caminho. Se o PDF falhar, a transferência continua válida e a resposta vem sem o link.
 7. Grava a auditoria `transferencia` e responde `201` com `saldo_centavos`, `transacaoId` e `comprovante_url_temporaria`.
 
-**Repetição da mesma tentativa:** devolve `200` com `repetida: true` e o resultado já gravado, sem mover dinheiro de novo, sem outro comprovante e sem outra auditoria. A mesma chave com dados diferentes responde `409`.
+**Repetição da mesma tentativa:** devolve `200` com `repetida: true` e o resultado já gravado, sem mover dinheiro de novo, sem outro comprovante e sem outra auditoria. A repetição é resolvida antes do motor de risco (15/10/2026), então uma nova avaliação de risco não transforma uma transferência que já saiu em erro para quem tenta de novo depois de um timeout. A mesma chave com dados diferentes responde `409`.
 
 Erros do livro-razão traduzidos para HTTP: valor inválido (400), acima do limite por transferência (400), limite diário atingido (400), saldo insuficiente (400), chave de idempotência inválida (400), conflito de idempotência (409), conta inválida (404), confirmação adicional necessária (403) e operação não autorizada pelo risco (403).
 
