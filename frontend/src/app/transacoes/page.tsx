@@ -163,10 +163,13 @@ export default function TransferirPage() {
               value={tipoChave}
               onChange={(e) => { setTipoChave(e.target.value as TipoChavePix); setChave(""); setDestinatario(null); if (etapa !== "busca") setEtapa("busca"); setErroBusca(""); }}
               disabled={etapa === "sucesso"}
-              className={`w-full appearance-none bg-transparent pr-8 text-sm text-white focus:outline-none disabled:opacity-50 [&>option]:bg-[#141418]${travado}`}
+              // color-scheme escuro: no Windows a lista aberta do <select> e desenhada
+              // pelo sistema e ficava branca com texto branco.
+              style={{ colorScheme: "dark" }}
+              className={`w-full appearance-none bg-transparent pr-8 text-sm text-white focus:outline-none disabled:opacity-50${travado}`}
             >
               {(Object.keys(ROTULO_CHAVE) as TipoChavePix[]).map((t) => (
-                <option key={t} value={t}>{ROTULO_CHAVE[t]}</option>
+                <option key={t} value={t} className="bg-[#141418] text-white">{ROTULO_CHAVE[t]}</option>
               ))}
             </select>
             <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-[#c9c9cf] pointer-events-none" />
