@@ -337,3 +337,50 @@ Procurar vulnerabilidades na parte de logs, corrigir o que é da minha área e c
 - O teste do erro 500 prova que a **resposta HTTP** não vaza o erro, e não que o console fique limpo: um texto como `senha=segredo` não é um formato que o filtro reconhece.
 - O achado A e os outros itens da revisão vêm da leitura do código pelo Claude Code e **não foram reproduzidos por mim**. Os testes são locais, e nada foi verificado em produção.
 - Os dois PRs (`laura/endurecer-filtro` e o #100) não estão mesclados; os números de testes acima valem para as branches.
+
+## 15/10/2026 (noite): Travamento do teste da rota de auditoria e checagem de vulnerabilidades fáceis
+
+### Objetivo
+
+Verificar se a parte de logs tem alguma vulnerabilidade grave que um pentest iniciante encontraria com facilidade, e corrigir o travamento no `rotaAuditoria.test.js` que o time tinha apontado.
+
+### O que é cada peça
+
+- **`src/retencaoAuditoria.js`**: apaga em lotes de 5000 os registros mais antigos que o prazo (padrão 180 dias). O laço só para quando um lote volta com menos de 5000 linhas (`rowCount < LOTE`).
+- **`dispararRetencao()` em `src/auditoria.js`**: chama a retenção no fim de `registrarAuditoria`, no máximo uma vez por dia por processo, sem esperar o resultado.
+- **Banco falso do `rotaAuditoria.test.js`**: responde qualquer comando com as linhas de exemplo (`{ rows }`), sem `rowCount`.
+
+### O que foi feito, passo a passo, com o motivo
+
+1. **Procurei segredos no código e no histórico** (`grep` por `AccountKey`, `SharedAccessSignature`, `sig=` e `password=`, fora de `node_modules` e `.git`). Só apareceram valores de exemplo (`SUACONTA`/`SUACHAVE` no `.env.example` e no `backend/.env`) e uma chave inventada em `auditoria.test.js`. O `git log --all -- "*.env"` veio vazio (nenhum `.env` foi enviado ao GitHub) e o `git check-ignore` confirmou que o `backend/.env` é ignorado pelo `backend/.gitignore`.
+2. **Conferi o `trust proxy`**: o `server.js` usa `app.set('trust proxy', 1)`, então um cabeçalho `X-Forwarded-For` inventado não troca o IP gravado no log (considerando um único proxy na frente, como no App Service).
+3. **Revisei `routes/auditoria.js` e `auditoria.js`** pelos ataques básicos: sem login dá 401, quem não é auditor recebe 404, há step-up e limite de 20 consultas, os filtros são validados e vão como parâmetro do SQL, e o erro 500 não devolve a mensagem do banco. Não achei forma simples de contornar.
+4. **Reproduzi o travamento** com `timeout 60 node --test test/rotaAuditoria.test.js`: os 5 primeiros testes passam e o 6º ("devolve registros e proximoCursor...") nunca termina (código de saída 124). Na segunda execução o Node morreu com `JavaScript heap out of memory`.
+5. **Achei a causa:** o 6º teste é o primeiro que chega a gravar auditoria, então é o primeiro que dispara a retenção. O banco falso não devolve `rowCount`, e `undefined < 5000` é falso em JavaScript, então o laço nunca para. Cada volta guarda o comando na lista `banco.selects` do teste, até a memória acabar. No Postgres de verdade o `rowCount` sempre vem, então o servidor real não trava por isso.
+6. **Corrigi em dois pontos:**
+   - no teste, a retenção passou a ser substituída por uma versão falsa (`INTERVALO_MS: Infinity`, `expurgarAntigos` devolvendo zero removidos), como já era feito com o banco e o Blob;
+   - em `retencaoAuditoria.js`, `rowCount` vazio passa a valer zero (`Number(rowCount) || 0`), para o laço nunca ficar infinito.
+7. **Incluí a alteração que estava pendente (sem commit) no `sanitizar.js`:** objetos limitados a 50 propriedades (marcados com `[TRUNCADO]`) e chaves gravadas com `Object.defineProperty`, para que uma chave `__proto__` vinda do usuário não altere o objeto do log.
+8. **Testes:** os 9 da rota passaram (o 6º em cerca de 7 ms). Suíte completa: 354 testes, 143 passando, 2 falhas, 209 pulados (os de banco, sem `TEST_ADMIN_URL`). As 2 falhas são do `seedProducao.test.js`, a mesma causa já registrada neste diário (o `.env` local com `NODE_ENV=development`).
+9. **Branch `fix/seguranca-auditoria`, PR #113**, integrado à `main` pelo merge commit `00d5d94` (pais `da4e469` e `e8367ab`): 3 arquivos, +25 / −5 linhas. Feito com ajuda do Claude (chat).
+
+### Problemas encontrados no caminho
+
+- Colei trechos de JavaScript direto no terminal, o que só gera `syntax error`. As edições acabaram sendo feitas com `sed` pelo terminal e conferidas com `git diff` e pelos testes.
+- Pedi uma segunda opinião ao ChatGPT. Ele marcou como "alta" a falha silenciosa na gravação (se Postgres e Blob falharem, a ação continua sem log). Isso é uma decisão de projeto documentada no `auditoria.js` (log não derruba a requisição) e não é algo que um atacante comum consiga provocar. Fica como discussão: para transferências, gravar a auditoria dentro da mesma transação do banco (área do ledger, não minha).
+
+### Limitações (o que isso não prova)
+
+- **A retenção automática provavelmente não funciona em produção.** O `dispararRetencao` roda com o usuário da API (`tuxcoin_app`), que, como registrei em 13/10, não tem `DELETE` em `logs_auditoria`. O erro iria só para o `console.error`, sem ninguém perceber. Se o gatilho de append-only do achado E existir em produção, o `DELETE` também seria bloqueado. Não confirmei em produção.
+- Os prazos estão diferentes: 180 dias na retenção automática e 90 no padrão do `npm run auditoria:purgar`.
+- A revisão cobriu `routes/auditoria.js`, `auditoria.js`, `retencaoAuditoria.js` e a mudança no `sanitizar.js`. Não revisei o `blob.js` nem os scripts de `db/`, e não conferi no portal do Azure o nível de acesso do container `logs-auditoria`.
+- Os testes usam banco, Blob e retenção falsos. Nada foi verificado em produção.
+- O PR #113 foi mesclado por mim, sem revisão registrada no PR.
+
+### Próximos passos
+
+- Conferir no portal do Azure se o container `logs-auditoria` está com acesso **Privado**.
+- Decidir com o time a retenção: dar `DELETE` ao `tuxcoin_app` ou tirar o `dispararRetencao` do app e agendar o `auditoria:purgar` com credencial de administrador. Alinhar o prazo (180 ou 90 dias).
+- Revisar o `src/blob.js`.
+- Sugerir ao dono do ledger que a auditoria das transferências entre na mesma transação do banco.
+- Avisar a Sara de novo sobre a fragilidade do `seedProducao.test.js`.
