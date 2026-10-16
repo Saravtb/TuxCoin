@@ -290,7 +290,7 @@ Cartão "Verificação em duas etapas" em Configurações (`frontend/src/compone
 - **Ciclo de vida:** trocar o e-mail da conta apaga a chave de e-mail antiga (a pessoa cadastra de novo); encerrar a conta e `conta:remover` apagam todas as chaves e liberam os valores.
 - **Defesa contra varredura:** `resolver` tem limite de 20 consultas por 10 minutos por conta (conta toda chamada), e quem consulta só vê o nome. Auditoria: `pix_chave_criada`, `pix_chave_removida`, `pix_chave_recusada`.
 - **Falha fechado:** sem a chave do CPF (`DADOS_CPF_CHAVE_V1`) em produção, `resolver` e `POST /chaves` respondem 503.
-- **Mudança de comportamento:** a tela "Recentes" da transferência saiu (ela dependia do e-mail do destinatário no extrato). O extrato ainda devolve `email_destino` por compatibilidade.
+- **Mudança de comportamento:** a tela "Recentes" da transferência saiu (ela dependia do e-mail do destinatário no extrato). O extrato não devolve mais o e-mail da outra ponta (WB-36, 15/10/2026).
 
 ### 4.21 Dados pessoais no cadastro (CPF, nascimento, celular, endereço)
 
@@ -470,7 +470,7 @@ Erros: `400 CONFIRMACAO_INVALIDA`, `403 MFA_NECESSARIO`, `403 SENHA_INCORRETA`, 
 | `GET /me` | sim | não | nenhum | nenhum | `200` `{ id, nome, email, saldo_centavos, avatar_url, criado_em, avatar_url_temporaria, avatar_thumb_url_temporaria }` |
 | `POST /me/avatar` | sim | sim | 10 por 15 min por cliente | `multipart`, campo `avatar` | `200` `{ avatar_url_temporaria }` |
 
-Erros: `/me/avatar` responde `400` sem arquivo, com formato não suportado ou com arquivo acima de 3 MB.
+Erros: `/me/avatar` responde `400` sem arquivo, com formato não suportado, com arquivo acima de 3 MB ou com imagem acima de 25 megapixels (limite de decodificação). Erro interno do armazenamento sai como `500` genérico, sem o texto do erro.
 
 Observação: o Postgres devolve `BIGINT` como texto, então `saldo_centavos` em `/me` e `valor_centavos` e `saldo_apos_centavos` no extrato chegam como **string** no JSON. O front converte ao formatar. Já as respostas de `POST /transferir` trazem número.
 
@@ -487,9 +487,9 @@ Corpo de `POST /transferir`: `tipoChave` e `chave` (texto), `valorCentavos` (int
 
 Resposta `201`: `{ saldo_centavos, transacaoId, comprovante_url_temporaria }`. Resposta `200` de uma tentativa repetida: os mesmos campos mais `repetida: true`.
 
-Cada item do extrato tem `id`, `tipo`, `valor_centavos`, `saldo_apos_centavos`, `descricao`, `comprovante_url`, `criado_em` e `email_destino`.
+Cada item do extrato tem `id`, `tipo`, `valor_centavos`, `saldo_apos_centavos`, `descricao`, `comprovante_url` e `criado_em`. O e-mail da outra ponta não vai na resposta.
 
-Erros: `400` filtro de tipo ou data inválidos, corpo inválido, descrição inválida, valor acima de R$ 5.000,00, limite diário, saldo insuficiente, chave de idempotência ausente ou inválida, transferência para si mesmo; `404` destino inexistente ou comprovante inexistente; `409` chave de idempotência reutilizada com outros dados; `403` risco ou step-up; `429` limite.
+Erros: `400` filtro de tipo ou data inválidos, corpo inválido, descrição inválida, valor acima de R$ 5.000,00, limite diário, saldo insuficiente, chave de idempotência ausente ou inválida, transferência para si mesmo; `404` destino inexistente, comprovante inexistente ou id de comprovante que não é numérico; `409` chave de idempotência reutilizada com outros dados; `403` risco ou step-up; `429` limite.
 
 ### 5.5 Notificações (`/api/notificacoes`)
 

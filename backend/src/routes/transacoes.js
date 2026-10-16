@@ -78,10 +78,8 @@ router.get('/', exigirAutenticacao, async (req, res) => {
   try {
     const [itens, contagem] = await Promise.all([
       pool.query(
-        `SELECT t.id, t.tipo, t.valor_centavos, t.saldo_apos_centavos, t.descricao, t.comprovante_url, t.criado_em,
-                c.email AS email_destino
+        `SELECT t.id, t.tipo, t.valor_centavos, t.saldo_apos_centavos, t.descricao, t.comprovante_url, t.criado_em
          FROM transacoes t
-         LEFT JOIN clientes c ON c.id = t.cliente_destino_id
          WHERE ${where}
          ORDER BY t.criado_em DESC, t.id DESC
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -138,6 +136,10 @@ router.get('/resumo', exigirAutenticacao, async (req, res) => {
 // (o mesmo PDF gerado na hora da transferencia). Continua isolado por
 // cliente: so quem participou da transacao pode pedir o link.
 router.get('/:id/comprovante', exigirAutenticacao, async (req, res) => {
+  // id nao numerico vira 404 aqui, em vez de erro do banco (500).
+  if (!/^[0-9]{1,15}$/.test(req.params.id)) {
+    return res.status(404).json({ erro: 'Comprovante nao encontrado.' });
+  }
   try {
     const { rows } = await pool.query(
       'SELECT * FROM transacoes WHERE id = $1 AND cliente_id = $2',

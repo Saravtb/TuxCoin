@@ -28,6 +28,7 @@ const TAMANHO_MAXIMO_BYTES = 3 * 1024 * 1024; // 3 MB
 const FORMATOS_PERMITIDOS = new Set(['jpg', 'png', 'webp']);
 const TAMANHO_AVATAR = 512; // px, imagem principal
 const TAMANHO_MINIATURA = 96; // px, icone pequeno (cabecalho, listas)
+const MAX_PIXELS_ENTRADA = 25 * 1000 * 1000; // ~25 MP; foto de celular tem 12 a 50 MP, avatar nao precisa
 
 // multer.memoryStorage: o arquivo fica em memoria (buffer), nunca e escrito
 // em disco com o nome original do cliente - so decidimos o nome final
@@ -73,18 +74,26 @@ async function validarEReencodarImagem(buffer) {
   // imagem (metadados EXIF, payload escondido, script embutido etc.) e
   // redimensiona para um tamanho maximo razoavel de avatar. A miniatura
   // sai da mesma imagem original enviada, pelo mesmo processo de limpeza.
-  const [bufferLimpo, bufferMiniatura] = await Promise.all([
-    sharp(buffer)
+  // Decodifica UMA vez (limite de pixels contra imagem-bomba: arquivo pequeno
+  // que descomprime em dezenas de milhares de pixels por lado) e deriva a
+  // miniatura da imagem principal ja reduzida.
+  let bufferLimpo; let bufferMiniatura;
+  try {
+    bufferLimpo = await sharp(buffer, { limitInputPixels: MAX_PIXELS_ENTRADA })
       .rotate() // aplica a orientacao EXIF antes de descarta-la
       .resize(TAMANHO_AVATAR, TAMANHO_AVATAR, { fit: 'cover' })
       .webp({ quality: 85 })
-      .toBuffer(),
-    sharp(buffer)
-      .rotate()
+      .toBuffer();
+    bufferMiniatura = await sharp(bufferLimpo)
       .resize(TAMANHO_MINIATURA, TAMANHO_MINIATURA, { fit: 'cover' })
       .webp({ quality: 80 })
-      .toBuffer(),
-  ]);
+      .toBuffer();
+  } catch (e) {
+    console.error('Falha ao processar imagem do avatar:', e.message);
+    const erro = new Error('Nao foi possivel processar esta imagem. Envie outra (JPG, PNG ou WEBP).');
+    erro.status = 400;
+    throw erro;
+  }
 
   const nomeArquivo = `${uuidv4()}.webp`;
   return {
@@ -96,4 +105,4 @@ async function validarEReencodarImagem(buffer) {
   };
 }
 
-module.exports = { upload, limitarUploadsAvatar, validarEReencodarImagem, nomeMiniatura };
+module.exports = { MAX_PIXELS_ENTRADA, upload, limitarUploadsAvatar, validarEReencodarImagem, nomeMiniatura };

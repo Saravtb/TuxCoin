@@ -162,7 +162,9 @@ router.post('/concluir', limitarConclusao, async (req, res) => {
   if (problema) return res.status(400).json({ erro: problema });
   if (aceiteTermos !== true) return res.status(400).json({ erro: 'É preciso aceitar os termos para continuar.' });
   const cpf = dp.normalizarCpf(corpo.cpf);
-  if (!cpf) return res.status(400).json({ erro: 'Informe um CPF válido.' });
+  // Mesma mensagem para CPF invalido e CPF ja usado: so assim a resposta nao
+  // diz quais CPFs validos ja tem conta.
+  if (!cpf) return res.status(400).json({ erro: MSG_CPF });
   const nascimento = dp.normalizarNascimento(corpo.dataNascimento);
   if (!nascimento) return res.status(400).json({ erro: 'Informe uma data de nascimento válida. É preciso ter 18 anos ou mais.' });
   const telefone = dp.normalizarTelefone(corpo.telefone);
