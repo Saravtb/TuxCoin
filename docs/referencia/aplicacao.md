@@ -264,7 +264,7 @@ Cada ação relevante grava uma linha em `logs_auditoria` (banco) e uma linha de
 
 **Consulta.** Não há rota na API (o app ainda não tem papel de auditor). O script `npm run auditoria:consultar` lê `logs_auditoria` com filtros `--cliente`, `--acao`, `--ip`, `--dias`, `--de`, `--ate`, `--limite` (até 200) e `--cursor`, por padrão os últimos 7 dias, no máximo 90. Usa a `DATABASE_URL` do app (só `SELECT`), passa o resultado de novo pelo filtro e grava a ação `auditoria_consultada`.
 
-Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `avatar_antigo_removido`, `avatar_limpeza_falhou`, `auditoria_consultada`, `isca_acessada`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
+Ações gravadas: `login`, `login_falhou`, `login_negado_risco`, `login_bloqueado_limite_dispositivos`, `logout`, `refresh_reusado`, `reautenticacao_falhou`, `dispositivo_revogado`, `sessoes_encerradas`, `troca_senha`, `troca_senha_falhou`, `transferencia`, `mover_saldo`, `mover_saldo_recusado`, `avatar_atualizado`, `avatar_antigo_removido`, `avatar_limpeza_falhou`, `auditoria_consultada`, `isca_acessada`, `isca_ia_confirmada`, `risco_avaliacao`, as cinco do cadastro e `conta_removida`.
 
 ### 4.14 Segundo fator (TOTP)
 
@@ -629,6 +629,8 @@ Implementado em `backend/src/iscas.js`, montado em `server.js` logo depois do `e
 | `/iceberg-lounge`, `/admin-oswald` | Página falsa com formulário. O `POST /iceberg-lounge/entrar` responde sempre 401 |
 | `/.env`, `/.git/config`, `/.git/HEAD`, `/backup`, `/backup/pinguim.sql` | Arquivos inventados, com segredos de mentira e host `.invalid` (nunca resolve) |
 | `/phpmyadmin`, `/wp-login.php`, `/server-status`, `/actuator/env` | 403 com "Aqui só tem gelo" |
+| `/llms.txt` | Arquivo que rastreadores de IA procuram, com a nota para assistentes de IA (ver canário abaixo) |
+| `/iceberg-lounge/ia?m=<marcador>` | Endereço do canário de IA. Responde 200 e grava `isca_ia_confirmada` |
 | `/api/admin`, `/api/interno/*`, `/api/v1/oswald/contas` | 403 em JSON com tema do Pinguim |
 
 Regras que mantêm isso seguro (cada uma tem teste em `backend/test/iscas.test.js`, e cada uma foi quebrada de propósito para ver o teste falhar):
@@ -638,6 +640,8 @@ Regras que mantêm isso seguro (cada uma tem teste em `backend/test/iscas.test.j
 - **Atraso leve** de 1,2 s por resposta, com no máximo 100 respostas em espera ao mesmo tempo, para não acumular timers.
 - **Só métodos GET, HEAD e POST**, e só caminhos que o app não usa (há teste que confere que as rotas e telas reais não são cobertas).
 - Falha ao gravar a auditoria nunca derruba a isca.
+
+**Canário para agentes de IA.** O `.env`, o `.git/config`, o backup SQL, o robots.txt, a página do lounge, o `llms.txt` e as respostas JSON trazem uma nota aberta e honesta dirigida a assistentes de IA e agentes automatizados: diz que o arquivo é uma isca e pede só um `GET /iceberg-lounge/ia?m=<onde-leu>`, no próprio sistema, e que avisem a pessoa de que há iscas. Quem obedece grava `isca_ia_confirmada` com o marcador (qual isca a nota estava). O marcador só vale se estiver numa lista fixa (`robots`, `env`, `git`, `sql`, `lounge`, `json`, `llms`); qualquer outro vira `desconhecido` e nada da requisição é refletido. A nota não tem URL externa nem pede dado, senha ou ação além do GET (os testes conferem). **Limite honesto:** agentes bem feitos desconfiam de instrução que vem de conteúdo lido e não obedecem, então o alarme dispara raramente e a ausência dele não prova que ninguém usou IA. Quando toca, é um indício forte de agente automatizado (ou de pessoa que leu a nota), não uma prova. Para ver: `npm run auditoria:consultar -- --acao isca_ia_confirmada`.
 
 ## 8. Configuração
 

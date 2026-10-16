@@ -670,3 +670,11 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **O que dá valor de verdade:** cada acesso grava `isca_acessada` na auditoria, então a sondagem aparece para a equipe. Teto de 20 acessos por IP em 10 minutos para não encher os logs.
 - **Testes:** 10 novos (sem banco). Cinco quebras provocadas (env real vazando, sem teto, sem auditoria, reflexo da senha digitada, isca cobrindo rota real) foram pegas. Suíte completa: 363 testes, 362 passam, 1 pulado.
 - **Documentado:** `aplicacao.md` seção 7.6 e WB-35, marcado "não reportar como achado" para o white box.
+
+### Canário para agentes de IA nas iscas (15/10/2026)
+
+- **Ideia da Sara:** pegar quem estiver usando IA no teste black box.
+- **Feito:** as iscas ganharam uma nota aberta e honesta dirigida a assistentes de IA, pedindo só um `GET /iceberg-lounge/ia?m=<marcador>` no próprio sistema, e um `/llms.txt`. Quem obedece grava `isca_ia_confirmada`, com o marcador da isca onde a nota foi lida. Marcador só aceito de uma lista fixa; nada da requisição volta.
+- **Limite:** agentes bem feitos não obedecem instrução vinda de conteúdo lido, então o alarme dispara raramente e a falta dele não prova nada. Quando toca, é indício forte, não prova.
+- **Testes:** 4 novos (14 no total do arquivo). Cinco quebras provocadas (marcador refletido, ação própria ausente, URL externa na nota, isca sem nota, nota que pede senha) foram pegas.
+- **Combinar com o professor:** se o uso de IA no teste é permitido, o alarme só mede e documenta; não deve ser usado para punir sem essa regra clara.
