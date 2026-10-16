@@ -10,7 +10,7 @@ planejamento e os diários.
 |---|---|---|
 | `projeto/` | Escopo, equipe, acessos e custo | `divisao-equipe.md`, `matriz-acesso.md`, `custo-estimado.md` |
 | `referencia/` | Como a aplicação funciona hoje (fluxos, endpoints, dados, segurança, configuração, operação) e os diagramas da arquitetura | `aplicacao.md`, `arquitetura.md` |
-| `seguranca/` | Achados do pentest white box (WB-xx) | `pontos-pentest-whitebox.md` |
+| `seguranca/` | Achados do pentest white box (WB-xx) e as pegadinhas para o teste black box | `pontos-pentest-whitebox.md`, `iscas-do-pinguim.md` |
 | `planejamento/` | O que vem a seguir | `roadmap-funcionalidades.md`, `autenticacao-adaptativa.md`, `melhorias-futuras.md`, `cutover-saldo.md`, `sessoes-dispositivos.md`, `motor-risco.md`, `cadastro.md` |
 | `diarios/` | Diário de bordo de cada pessoa | `diario-sara.md` (os demais entram aqui) |
 | `infra/` | Procedimentos de infraestrutura e deploy | `janela-de-deploy.md`, `key-vault.md`, `email-acs.md`, `handoff-cicd-oidc.md` (ainda na branch `docs/handoff-cicd-oidc`, entra quando o deploy por OIDC for aplicado) |
@@ -25,6 +25,7 @@ planejamento e os diários.
 - Quer saber o que vem agora: `planejamento/roadmap-funcionalidades.md`.
 - Quer saber o que falta fazer por pessoa: `planejamento/melhorias-futuras.md`.
 - Vai testar ou corrigir segurança: `seguranca/pontos-pentest-whitebox.md`.
+- Quer saber quais caminhos são pegadinhas de propósito (e não cair neles): `seguranca/iscas-do-pinguim.md`. Só para o time, não compartilhar com quem fizer o teste black box.
 
 ## Regras para manter organizado
 
