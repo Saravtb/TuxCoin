@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { History, Monitor } from "lucide-react";
+import { Eye, EyeOff, History, Monitor } from "lucide-react";
 import { api, type Dispositivo } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ export function DispositivosCard() {
   const [itens, setItens] = useState<Dispositivo[] | null>(null);
   const [alvo, setAlvo] = useState<string | "todos" | null>(null);
   const [senha, setSenha] = useState("");
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [msg, setMsg] = useState<{ texto: string; tipo: "ok" | "erro" } | null>(null);
   const [carregando, setCarregando] = useState(false);
 
@@ -40,6 +41,7 @@ export function DispositivosCard() {
       }
       setAlvo(null);
       setSenha("");
+      setMostrarSenha(false);
       await carregar();
     } catch (e) {
       setMsg({ texto: (e as Error).message, tipo: "erro" });
@@ -74,7 +76,7 @@ export function DispositivosCard() {
               </div>
             </div>
             {!d.atual && (
-              <Button variant="contorno" size="sm" onClick={() => { setAlvo(d.id); setSenha(""); setMsg(null); }}>
+              <Button variant="contorno" size="sm" onClick={() => { setAlvo(d.id); setSenha(""); setMostrarSenha(false); setMsg(null); }}>
                 Encerrar
               </Button>
             )}
@@ -85,7 +87,7 @@ export function DispositivosCard() {
       {temOutros && alvo !== "todos" && (
         <button
           className="mt-4 text-sm font-semibold text-[#f0414b] hover:underline"
-          onClick={() => { setAlvo("todos"); setSenha(""); setMsg(null); }}
+          onClick={() => { setAlvo("todos"); setSenha(""); setMostrarSenha(false); setMsg(null); }}
         >
           Encerrar todas as outras sessões
         </button>
@@ -95,16 +97,26 @@ export function DispositivosCard() {
         <div className={`${ITEM_ESCURO} mt-4 p-4`}>
           <p className="mb-2 text-sm text-[#d0d0d6]">Confirme sua senha para continuar.</p>
           <div className="flex flex-wrap gap-2">
-            <Input
-              type="password"
-              autoComplete="current-password"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              placeholder="Sua senha"
-              className={`${CAMPO_ESCURO} min-w-0 flex-1 sm:max-w-xs`}
-            />
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <Input
+                type={mostrarSenha ? "text" : "password"}
+                autoComplete="current-password"
+                value={senha}
+                onChange={(e) => setSenha(e.target.value)}
+                placeholder="Sua senha"
+                className={`${CAMPO_ESCURO} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarSenha(!mostrarSenha)}
+                aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#c9c9cf] transition-colors hover:text-white"
+              >
+                {mostrarSenha ? <Eye size={18} /> : <EyeOff size={18} />}
+              </button>
+            </div>
             <Button onClick={confirmar} disabled={carregando || !senha}>Confirmar</Button>
-            <Button variant="fantasma" onClick={() => { setAlvo(null); setSenha(""); }}>Cancelar</Button>
+            <Button variant="fantasma" onClick={() => { setAlvo(null); setSenha(""); setMostrarSenha(false); }}>Cancelar</Button>
           </div>
         </div>
       )}
