@@ -3,7 +3,8 @@
 //
 // O que ela garante, nesta ordem:
 //  1. valida valor (inteiro positivo, com teto), tipo e chave de idempotencia;
-//  2. consulta o motor de risco (modo observacao nao bloqueia);
+//  2. se a chave de idempotencia ja tem resultado, devolve ele; senao consulta
+//     o motor de risco (modo observacao nao bloqueia);
 //  3. abre UMA transacao; registra a operacao (idempotencia resolvida pelo
 //     indice unico do banco, mesmo com pedidos simultaneos);
 //  4. trava as duas contas em ORDEM DE ID (sem deadlock em transferencias
@@ -69,6 +70,25 @@ async function moverSaldo(args, opts = {}) {
     validar(args);
     if (tipo === 'estorno' && (!opts.interno || !operacaoOriginalId)) {
       throw new ErroMover('TIPO_INVALIDO', 'Estorno so e feito pelo sistema, a partir de uma operacao.');
+    }
+
+    // Repeticao de uma tentativa que ja deu certo (clique duplo, nova tentativa
+    // depois de um timeout): devolve o resultado gravado ANTES de consultar o
+    // risco. Senao o proprio historico da operacao (ex.: valor perto do limite)
+    // poderia pedir confirmacao ou negar a repeticao, e a pessoa acharia que a
+    // transferencia falhou quando o dinheiro ja saiu.
+    if (clienteId != null && chaveIdempotencia) {
+      const { rows: [anterior] } = await pool.query(
+        `SELECT estado, hash_requisicao, resposta FROM operacoes
+          WHERE cliente_id = $1 AND chave_idempotencia = $2`, [clienteId, chaveIdempotencia]);
+      if (anterior) {
+        if (anterior.hash_requisicao !== hashRequisicao(args)) {
+          throw new ErroMover('IDEMPOTENCIA_CONFLITO', 'Esta chave ja foi usada com outros dados.');
+        }
+        if (anterior.estado === 'concluida' && anterior.resposta) {
+          return { ...anterior.resposta, repetida: true };
+        }
+      }
     }
 
     const avaliacao = await risco.avaliar({
