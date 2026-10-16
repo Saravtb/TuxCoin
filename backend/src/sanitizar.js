@@ -78,10 +78,28 @@ function sanitizar(valor, chave = '', profundidade = 0) {
   if (Array.isArray(valor)) return valor.slice(0, 50).map((v) => sanitizar(v, chave, profundidade + 1));
   if (valor instanceof Error) return limparTexto(valor.message);
   if (typeof valor === 'object') {
-    const saida = {};
-    for (const [kk, v] of Object.entries(valor)) saida[kk] = sanitizar(v, kk, profundidade + 1);
-    return saida;
+  const saida = {};
+  const MAX_PROPRIEDADES = 50;
+  let quantidade = 0;
+
+  for (const kk of Object.keys(valor)) {
+    if (quantidade >= MAX_PROPRIEDADES) {
+      saida['[TRUNCADO]'] = 'Limite de propriedades atingido';
+      break;
+    }
+
+    Object.defineProperty(saida, kk, {
+      value: sanitizar(valor[kk], kk, profundidade + 1),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+
+    quantidade++;
   }
+
+  return saida;
+}
   // Numero longo (11+ digitos) pode ser CPF ou celular gravado como numero:
   // passa pela mesma limpeza do texto. Se nada for redigido, fica numero.
   if ((typeof valor === 'number' || typeof valor === 'bigint')

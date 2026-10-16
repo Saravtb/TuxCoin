@@ -18,6 +18,7 @@ falso('../src/db', { pool: { query: async (sql, params) => {
   return { rows: banco.linhas };
 } } });
 falso('../src/blob', { anexarLog: async () => {} });
+falso('../src/retencaoAuditoria', { INTERVALO_MS: Infinity, expurgarAntigos: async () => ({ removidos: 0, dias: 180 }) });
 // Sessao falsa: o id do cliente vem no cabecalho X-Teste-Cliente.
 falso('../src/auth', { exigirAutenticacao: (req, res, next) => {
   const id = req.get('X-Teste-Cliente');

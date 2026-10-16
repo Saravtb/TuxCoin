@@ -28,8 +28,9 @@ async function expurgarAntigos({ banco = pool, agora = new Date() } = {}) {
         WHERE id IN (SELECT id FROM logs_auditoria WHERE criado_em < $1 ORDER BY id LIMIT $2)`,
       [corte, LOTE]
     );
-    removidos += rowCount;
-    if (rowCount < LOTE) break;
+    const n = Number(rowCount) || 0;
+    removidos += n;
+    if (n < LOTE) break;
   }
   return { removidos, dias, corte };
 }
