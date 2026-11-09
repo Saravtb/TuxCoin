@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Sessões e dispositivos (implementação do item 4.2)
+
+> Como funcionam a sessão, a renovação rotativa e o limite de dispositivos por conta.
 
 Branch: `feat/sessoes` (parte de `feat/fundacoes`, precisa das migrações 001).
 Desenho e decisões: `docs/planejamento/roadmap-funcionalidades.md`, item 4.2.
@@ -152,3 +156,7 @@ IP e navegador continuam sendo sinais de risco, nunca identidade.
   tela (`/notificacoes`). Falta ainda avisar na hora as sessões que estão
   abertas (hoje o selo do menu atualiza a cada minuto e ao trocar de página).
 - A troca de senha existe (`POST /api/auth/senha`) e encerra as outras sessões. Falta o fluxo de recuperação para quem esqueceu a senha (roadmap, 4.7).
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

@@ -1,9 +1,11 @@
+<sub>[Documentação](../README.md) / Infra</sub>
+
 # E-mail real com Azure Communication Services (ACS Email)
 
-Sem provedor de e-mail real, o cadastro (com `CADASTRO_DEMO=0`) e o "esqueci minha
-senha" ficam fechados em produção (503): ninguém recebe o código. Este passo a
-passo liga o envio real. O código fica atrás de configuração
-(`EMAIL_PROVIDER=acs`), então nada muda até as variáveis existirem.
+> Sem provedor de e-mail real, o cadastro (com `CADASTRO_DEMO=0`) e o "esqueci minha
+> senha" ficam fechados em produção (503): ninguém recebe o código. Este passo a
+> passo liga o envio real. O código fica atrás de configuração
+> (`EMAIL_PROVIDER=acs`), então nada muda até as variáveis existirem.
 
 **Custo e limites** (confirmar na calculadora e no Portal): o ACS Email cobra por
 mensagem enviada, na ordem de frações de centavo. O domínio gerenciado pelo Azure
@@ -107,3 +109,7 @@ voltam a responder 503 em produção. O segredo no cofre pode ficar.
 - O esquema do corpo do envio foi validado contra o serviço real em 14/10/2026: o
   `email:testar` retornou 202 e a mensagem chegou na caixa de entrada. O comando
   continua útil para diagnosticar mudanças de configuração.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

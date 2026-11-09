@@ -1,10 +1,12 @@
+<sub>[Documentação](../README.md) / Referência</sub>
+
 # TuxCoin: arquitetura
 
-Este documento mostra onde cada peça fica no Azure e quem fala com quem. Os
-fluxos da aplicação, os endpoints e a configuração estão em
-`docs/referencia/aplicacao.md`. A decisão por trás de cada recurso, com o
-passo a passo do Portal, está em `docs/projeto/divisao-equipe.md`. Os acessos
-por pessoa estão em `docs/projeto/matriz-acesso.md`.
+> Este documento mostra onde cada peça fica no Azure e quem fala com quem. Os
+> fluxos da aplicação, os endpoints e a configuração estão em
+> `docs/referencia/aplicacao.md`. A decisão por trás de cada recurso, com o
+> passo a passo do Portal, está em `docs/projeto/divisao-equipe.md`. Os acessos
+> por pessoa estão em `docs/projeto/matriz-acesso.md`.
 
 Os diagramas são Mermaid: o GitHub desenha direto na página. Se um deles
 aparecer como texto, abra o arquivo pelo site do GitHub e não pelo editor.
@@ -142,3 +144,7 @@ segundo alerta, de leitura de segredo por identidade inesperada
 - Plano de recuperação de desastre (`docs/planejamento/melhorias-futuras.md`).
 
 Quando um desses entrar no ar, atualize o diagrama no mesmo PR.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

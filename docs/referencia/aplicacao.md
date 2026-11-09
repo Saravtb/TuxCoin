@@ -1,6 +1,8 @@
+<sub>[Documentação](../README.md) / Referência</sub>
+
 # TuxCoin: referência da aplicação
 
-Este documento descreve a aplicação como ela está no código da branch `main`: o que existe, como cada fluxo funciona, todos os endpoints, os dados, as regras de segurança, a configuração e a operação. Ele foi escrito a partir da leitura do código. Onde o código e outro documento divergirem, vale o código.
+> Este documento descreve a aplicação como ela está no código da branch `main`: o que existe, como cada fluxo funciona, todos os endpoints, os dados, as regras de segurança, a configuração e a operação. Ele foi escrito a partir da leitura do código. Onde o código e outro documento divergirem, vale o código.
 
 Outros documentos tratam de assuntos específicos e são citados ao longo do texto:
 
@@ -822,3 +824,7 @@ O que a aplicação ainda **não** faz ou faz só em parte, com o ponto de segur
 | `SENHA_INCORRETA` | 403 | Reautenticação ou troca de senha com senha errada |
 | `SENHA_FRACA` | 400 | Nova senha fora da política |
 | `STEPUP_INDISPONIVEL` | 403 | Rota exige segundo fator, que ainda não existe |
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

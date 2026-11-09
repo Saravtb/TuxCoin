@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Projeto</sub>
+
 # Tux Coin — escopo e divisão da equipe (decisões)
+
+> Escopo da primeira versão, decisões de desenho e o deploy real no Azure, decisão por decisão.
 
 ## Escopo da v1 (decidido)
 - Banco digital **simples**: conta, saldo, depósito inicial, transferência
@@ -273,3 +277,7 @@ estavam no checklist (`docs/planejamento/melhorias-futuras.md`):
   resolve. O app funciona porque o Express serve o frontend na mesma origem,
   mas a lista de origens precisa ser trocada pelo domínio real. Dono:
   Giovanni (`backend/server.js`).
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

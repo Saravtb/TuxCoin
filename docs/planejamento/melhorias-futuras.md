@@ -1,10 +1,12 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Pontos de atenção pós-apresentação (consolidado, 08-09/10/2026)
 
-Feedback recebido do professor na apresentação do estado atual e do roadmap
-de segurança, mais ideias de produto do time, mais achados de uma revisão
-completa do código (`backend/` e `frontend/`) feita em conversa com IA antes
-de alterar o projeto. Três rodadas de revisão consolidadas aqui — nada
-abaixo foi implementado ainda, é o plano aprovado para as próximas sprints.
+> Feedback recebido do professor na apresentação do estado atual e do roadmap
+> de segurança, mais ideias de produto do time, mais achados de uma revisão
+> completa do código (`backend/` e `frontend/`) feita em conversa com IA antes
+> de alterar o projeto. Três rodadas de revisão consolidadas aqui — nada
+> abaixo foi implementado ainda, é o plano aprovado para as próximas sprints.
 
 Princípio geral acordado: segurança é sempre prioridade quando competir por
 tempo com um item de produto.
@@ -384,3 +386,7 @@ decidir quem puxa cada um.
       cru vindo direto da API.
 
 - [ ] Proteção de branch na `main` no GitHub (exigir PR, bloquear push direto). Em 12/10/2026 houve commits diretos na `main` que redeployaram sem revisão (regra 5 do `docs/README.md`).
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

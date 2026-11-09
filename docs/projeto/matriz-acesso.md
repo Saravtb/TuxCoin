@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Projeto</sub>
+
 # Matriz de acesso — Tux Coin
+
+> Quem acessa o quê no Azure e na aplicação, com o papel e o motivo de cada um.
 
 ## Operadores (equipe, acesso ao Azure)
 
@@ -77,3 +81,7 @@ Observação: os 5 clientes fictícios do app usam os mesmos nomes dos 5
 operadores da equipe só por conveniência de teste — são papéis diferentes
 (cliente do banco vs. operador do Azure) e não precisam corresponder ao
 uso real de cada pessoa.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

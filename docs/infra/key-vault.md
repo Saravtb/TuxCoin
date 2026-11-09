@@ -1,8 +1,10 @@
+<sub>[Documentação](../README.md) / Infra</sub>
+
 # Key Vault do TuxCoin
 
-Como o cofre de segredos foi montado, o que está dentro dele, como o app o lê,
-como mexer nele no dia a dia e o que ele ainda não resolve. Montado em
-11/10/2026. Atualizado em 12/10/2026 com a troca do banco do app.
+> Como o cofre de segredos foi montado, o que está dentro dele, como o app o lê,
+> como mexer nele no dia a dia e o que ele ainda não resolve. Montado em
+> 11/10/2026. Atualizado em 12/10/2026 com a troca do banco do app.
 
 Os valores dos segredos nunca entram neste documento, nem no chat, nem no
 repositório.
@@ -390,3 +392,7 @@ e senha do administrador trocada.
 4. Criar a chave de cifra do CPF (`dados-cpf-chave-v1`, seção 6.8) **antes** de subir o cadastro com dados pessoais; sem ela o cadastro fica fechado. A `dados-mfa-chave-v1` (seção 6.7) já existe.
 5. Exigir MFA nas contas com papel de dados.
 6. Reavaliar o ponto de extremidade privado.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

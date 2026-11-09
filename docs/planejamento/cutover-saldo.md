@@ -1,9 +1,11 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Cutover do saldo para o livro-razão
 
-Procedimento para trocar a transferência antiga (que mexe em
-`clientes.saldo_centavos`) pela função `moverSaldo` (livro-razão). Branch:
-`feat/cutover-saldo`. Decisões de desenho em
-`docs/planejamento/roadmap-funcionalidades.md`, item 4.4.
+> Procedimento para trocar a transferência antiga (que mexe em
+> `clientes.saldo_centavos`) pela função `moverSaldo` (livro-razão). Branch:
+> `feat/cutover-saldo`. Decisões de desenho em
+> `docs/planejamento/roadmap-funcionalidades.md`, item 4.4.
 
 ## O que muda
 
@@ -85,3 +87,7 @@ parado até a migração rodar.
 - 26 testes automatizados (`npm test`), incluindo concorrência.
 - Ainda não testado: comprovante em PDF com o Azurite (o Blob não estava
   disponível no ambiente de teste) e o fluxo completo no navegador.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

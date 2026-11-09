@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Cadastro básico (roadmap 4.1)
+
+> Fluxo de criação de conta com verificação de e-mail por código, passo a passo.
 
 Status: implementado em modo demonstração. A parte de CPF cifrado e MFA obrigatório espera o Key Vault.
 
@@ -68,3 +72,7 @@ Há provedor de e-mail real opcional (`EMAIL_PROVIDER=acs`, Azure Communication 
 ## Testes
 
 `backend/test/cadastro.test.js` (10 testes): fluxo completo, e-mail existente, 5 tentativas, expiração, reenvio, validações, 503 sem provedor, e-mail com maiúsculas. Passam com o usuário administrador e com `tuxcoin_app`.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

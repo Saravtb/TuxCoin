@@ -1,8 +1,10 @@
+<sub>[Documentação](../README.md) / Infra</sub>
+
 # Identidade gerenciada no Storage (WB-18)
 
-Como trocar o acesso do app ao Blob Storage da **chave da conta** para a
-**identidade gerenciada** do App Service, e depois desligar a chave. Fecha a
-parte principal do WB-18 (`docs/seguranca/pontos-pentest-whitebox.md`).
+> Como trocar o acesso do app ao Blob Storage da **chave da conta** para a
+> **identidade gerenciada** do App Service, e depois desligar a chave. Fecha a
+> parte principal do WB-18 (`docs/seguranca/pontos-pentest-whitebox.md`).
 
 Os valores de chaves e segredos nunca entram neste documento.
 
@@ -134,3 +136,7 @@ Nada muda para quem usa o Azurite: mantenha
   string com a chave nova, grave no segredo `app-storage-connection`, reative a
   referência `AZURE_STORAGE_CONNECTION_STRING` e remova
   `AZURE_STORAGE_ACCOUNT_URL`.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>
