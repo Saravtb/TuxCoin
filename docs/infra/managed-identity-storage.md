@@ -6,7 +6,8 @@
 > **identidade gerenciada** do App Service, e depois desligar a chave. Fecha a
 > parte principal do WB-18 (`docs/seguranca/pontos-pentest-whitebox.md`).
 
-Os valores de chaves e segredos nunca entram neste documento.
+> [!IMPORTANT]
+> Os valores de chaves e segredos nunca entram neste documento.
 
 ## 1. Por que
 

@@ -10,6 +10,16 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
+![Documentos](https://img.shields.io/badge/documentos-24-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
+
+<br>
+
+<img src="assets/tuxcoin-docs-tree.svg" alt="Estrutura da pasta docs em forma de terminal: referencia, seguranca, infra, planejamento, projeto e diarios, com quantos documentos cada uma tem" width="600">
+
+<br><br>
+
 [Por onde começar](#por-onde-começar) ·
 [Mapa](#mapa) ·
 [Regras](#regras-para-manter-organizado)
@@ -30,7 +40,11 @@ O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e 
 | Saber o que vem agora | [`planejamento/roadmap-funcionalidades.md`](planejamento/roadmap-funcionalidades.md) |
 | Saber o que falta fazer, por pessoa | [`planejamento/melhorias-futuras.md`](planejamento/melhorias-futuras.md) |
 | Testar ou corrigir segurança | [`seguranca/pontos-pentest-whitebox.md`](seguranca/pontos-pentest-whitebox.md) |
-| Saber quais caminhos são pegadinhas de propósito, e não cair neles | [`seguranca/iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md). Só para o time: não compartilhe com quem fizer o teste black box |
+| Saber quais caminhos são pegadinhas de propósito, e não cair neles | [`seguranca/iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) |
+
+> [!CAUTION]
+> O `iscas-do-pinguim.md` é só para o time. Não compartilhe com quem fizer o
+> teste black box, nem copie o conteúdo para lugar público.
 
 ## Mapa
 

@@ -6,8 +6,9 @@
 > como mexer nele no dia a dia e o que ele ainda não resolve. Montado em
 > 11/10/2026. Atualizado em 12/10/2026 com a troca do banco do app.
 
-Os valores dos segredos nunca entram neste documento, nem no chat, nem no
-repositório.
+> [!IMPORTANT]
+> Os valores dos segredos nunca entram neste documento, nem no chat, nem no
+> repositório.
 
 ## 1. O que existe
 
@@ -303,7 +304,8 @@ Mesmo procedimento da 6.7, com outro valor (**nunca reutilizar a chave do MFA**)
 3. App Service > Variáveis de ambiente > `DADOS_CPF_CHAVE_V1` = `@Microsoft.KeyVault(VaultName=kv-tuxcoin-sv01;SecretName=dados-cpf-chave-v1)`. Aplicar (reinicia).
 4. Em um console SSH **novo**: `node -e 'console.log(Buffer.from(process.env.DADOS_CPF_CHAVE_V1,"base64").length)'` deve dar `32`.
 
-**A v1 nunca sai do cofre:** o hash que garante um CPF por conta deriva dela. Rotação da cifra: criar `dados-cpf-chave-v2`, adicionar `DADOS_CPF_CHAVE_V2` (e `DADOS_CPF_CHAVE_ATUAL=2` se quiser); CPFs novos usam a v2 e os antigos continuam abrindo com a v1. **Perder a chave** = não conseguir mais ler os CPFs (o cadastro e o login continuam funcionando; o CPF só seria lido por tela futura).
+> [!CAUTION]
+> **A v1 nunca sai do cofre:** o hash que garante um CPF por conta deriva dela. Rotação da cifra: criar `dados-cpf-chave-v2`, adicionar `DADOS_CPF_CHAVE_V2` (e `DADOS_CPF_CHAVE_ATUAL=2` se quiser); CPFs novos usam a v2 e os antigos continuam abrindo com a v1. **Perder a chave** = não conseguir mais ler os CPFs (o cadastro e o login continuam funcionando; o CPF só seria lido por tela futura).
 
 ### 6.7 Criar a chave do MFA (`dados-mfa-chave-v1`)
 

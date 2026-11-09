@@ -1,7 +1,19 @@
-# TuxCoin: interface
+<div align="center">
 
-Telas do banco digital, feitas com Next.js 16, React 19, TypeScript e Tailwind 4.
-O projeto inteiro está descrito no [README da raiz](../README.md).
+<img src="public/logo.png" alt="Pinguim do TuxCoin" width="72">
+
+### TuxCoin: interface
+
+Telas do banco digital. O projeto inteiro está no [README da raiz](../README.md).
+
+![Next.js](https://img.shields.io/badge/Next.js-16-c08a1e?style=for-the-badge&labelColor=1f2328&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-c08a1e?style=for-the-badge&labelColor=1f2328&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-c08a1e?style=for-the-badge&labelColor=1f2328&logo=typescript&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-4-c08a1e?style=for-the-badge&labelColor=1f2328&logo=tailwindcss&logoColor=white)
+
+</div>
+
+---
 
 ## Como ele entra em produção
 
@@ -20,13 +32,14 @@ npm install
 npm run dev        # http://localhost:3000 (a API precisa estar de pé na 3001)
 ```
 
-Verificações antes de abrir um Pull Request:
-
-```bash
-npx tsc --noEmit
-npx eslint src
-npm run build
-```
+> [!TIP]
+> Antes de abrir um Pull Request, rode as três verificações:
+>
+> ```bash
+> npx tsc --noEmit
+> npx eslint src
+> npm run build
+> ```
 
 ## Telas
 
@@ -55,6 +68,8 @@ As chamadas, uma a uma, estão na seção 9 de
   trata como sinais fracos do motor de risco, nunca como identidade.
 - **Telas autenticadas** ficam dentro do `ClientLayout`, que confere a sessão,
   carrega o cliente e mostra o menu. `/` e `/cadastro` são públicas.
-- **Esta versão do Next muda convenções** em relação às anteriores. Leia o guia
-  em `node_modules/next/dist/docs/` antes de mexer em rotas, cache ou
-  configuração.
+
+> [!WARNING]
+> **Esta versão do Next muda convenções** em relação às anteriores. Leia o guia
+> em `node_modules/next/dist/docs/` antes de mexer em rotas, cache ou
+> configuração.

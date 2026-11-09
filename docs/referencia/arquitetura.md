@@ -14,6 +14,7 @@ aparecer como texto, abra o arquivo pelo site do GitHub e não pelo editor.
 ## 1. Visão geral
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     U["Navegador do cliente"]
 
@@ -79,6 +80,7 @@ VM (ver `docs/seguranca/pontos-pentest-whitebox.md`, WB-20).
 ## 3. Segredos e identidades
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     APP["tuxcoin-app<br/>(identidade gerenciada)"]
     KV["Key Vault"]
@@ -106,6 +108,7 @@ Criar, trocar e conferir cada um: `docs/infra/key-vault.md`.
 ## 4. Do commit ao ar
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     DEV["Pull Request aprovado<br/>e mesclado na main"] --> WF["deploy.yml<br/>(ignora commits só de docs)"]
     WF --> BUILD["Build do front (Next export)<br/>+ pacote: backend na raiz,<br/>front em public/"]
@@ -121,6 +124,7 @@ da raiz serve só para o desenvolvimento local. Janela e regras de deploy:
 ## 5. Observabilidade
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     KV["Key Vault<br/>Audit Logs"] -->|"diag-kv-auditoria"| LAW["Log Analytics<br/>log-tuxcoin<br/>tabela AzureDiagnostics"]
     LAW --> ALERT["Regra alerta-kv-acesso-recusado<br/>(a cada 15 min)"]
