@@ -1,261 +1,202 @@
-# TuxCoin — Sprint 1 (Projeto Integrador II)
+<div align="center">
 
-Banco digital simulado. Adaptado do briefing original "NuvemPay" depois de
-uma fase de desenho com a equipe: mudou o tema (banco, não pagamentos),
-saiu o catálogo de produtos, e o Azure Blob Storage voltou ao escopo — não
-para imagem de produto, mas para comprovante de transferência (PDF),
-avatar do cliente e logs de auditoria.
+<img src="frontend/public/logo.png" alt="Pinguim do TuxCoin, de cartola e monóculo" width="110">
 
-## Escopo (v1)
+# TuxCoin
 
-- Banco digital simples: conta, saldo, depósito inicial, transferência
-  entre os 5 clientes, extrato isolado por cliente.
-- Comprovante de transferência em **PDF**, gerado de forma síncrona na
-  hora da transferência, com a identidade visual do Tux Coin (pinguim Tux
-  + moeda).
-- Avatar de perfil **opcional**, enviado sob demanda pelo próprio cliente.
-- **Toda ação do cliente gera log de auditoria** (login, transferência,
-  troca de avatar), gravado em dois lugares: tabela `logs_auditoria` no
-  PostgreSQL e arquivo de texto no container `logs-auditoria` do Blob
-  Storage.
-- Sem catálogo/venda de produtos nesta fase.
+**Um banco digital simulado, construído para ser atacado e defendido.**
 
-O racional completo de cada decisão está em `docs/projeto/divisao-equipe.md`.
+Projeto Integrador II, SENAI-SP, Segurança Cibernética
 
-## Stack
+<br>
 
-O projeto virou um monorepo: `backend/` (API) + `frontend/` (interface).
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Azure](https://img.shields.io/badge/Azure-App%20Service-0078D4?style=flat-square&logo=microsoftazure&logoColor=white)
+![Dinheiro](https://img.shields.io/badge/dinheiro-100%25%20falso-c9a227?style=flat-square)
 
-- **Backend**: Node.js / Express (`backend/`)
-- **Frontend**: Next.js + TypeScript + shadcn/ui (`frontend/`) — substituiu
-  o front estático (HTML/CSS/JS puro) da v1
-- **Banco**: PostgreSQL (Azure Database for PostgreSQL — Flexible Server)
-- **Arquivos**: Azure Blob Storage, três containers privados:
-  - `comprovantes` — PDFs de transferência
-  - `avatars` — fotos de perfil
-  - `logs-auditoria` — espelho dos logs de auditoria
-- **Auth de cliente**: login com email/senha (bcrypt) + JWT; cada rota
-  filtra os dados pelo id do cliente do token; rate limit no login (10
-  tentativas falhas / 15min por IP) e na transferência (30 / 15min por
-  cliente) — ver `backend/src/rateLimit.js`
-- **PDF**: gerado com `pdfkit`, sem nenhuma imagem externa (o Tux e a
-  moeda são desenhados em vetor)
-- **Upload de avatar**: `multer` (memória) + validação por magic bytes
-  (`file-type`) + reencode com `sharp` (remove EXIF, neutraliza arquivos
-  "polyglot", descarta SVG) — ver seção de segurança abaixo
+[Visão geral](#visão-geral) ·
+[Arquitetura](#arquitetura) ·
+[Segurança](#segurança) ·
+[Rodar local](#rodar-local) ·
+[Operação](#operação) ·
+[Documentação](#documentação) ·
+[Equipe](#equipe)
 
-## Rodando localmente
+</div>
 
-O jeito mais rápido é subir Postgres + emulador Azurite com Docker Compose
-e rodar backend e frontend cada um no seu terminal:
+---
+
+## Visão geral
+
+O TuxCoin é um banco digital de mentira com preocupações de verdade. Não existe
+dinheiro real aqui. O que existe é um sistema completo de identidade, sessão,
+risco e auditoria, publicado na nuvem e testado de fora, para a equipe aprender
+fazendo o que uma instituição financeira precisa fazer.
+
+| Para o cliente | Por baixo do capô |
+| --- | --- |
+| Criar conta com verificação de e-mail | Dados pessoais cifrados, CPF com chave própria |
+| Ver saldo e extrato com filtros | Livro-razão de partidas dobradas, conferido pelo próprio banco |
+| Transferir por chave Pix | Idempotência, limites e decisão do motor de risco |
+| Baixar o comprovante em PDF | PDF gerado no servidor, entregue por proxy autenticado |
+| Ativar verificação em duas etapas | TOTP, códigos de recuperação e step-up em ações sensíveis |
+| Gerenciar dispositivos e sessões | Sessão em cookie HttpOnly, renovação rotativa, limite de 3 aparelhos |
+| Ler avisos de segurança | Notificações geradas pelo motor de risco |
+
+O detalhe de cada fluxo está em [`docs/referencia/aplicacao.md`](docs/referencia/aplicacao.md).
+
+## Arquitetura
+
+Front e API saem do mesmo host. O Next é compilado como site estático e servido
+pelo próprio Express, então não há CORS em produção e os cookies funcionam com
+`SameSite=Strict`. Banco e armazenamento não têm endereço público.
+
+```mermaid
+flowchart LR
+    U([Navegador]) -->|HTTPS| A
+
+    subgraph Azure
+      direction LR
+      A["App Service<br/>Express + Next estático"]
+      subgraph VNet["Rede privada (VNet)"]
+        direction TB
+        P[("PostgreSQL<br/>tuxcoin-db")]
+        B[("Blob Storage<br/>Private Endpoint")]
+      end
+      K{{"Key Vault<br/>segredos"}}
+      E["Communication Services<br/>e-mail"]
+      A --> P
+      A --> B
+      A -. identidade gerenciada .-> K
+      A --> E
+    end
+
+    G[GitHub Actions] -. "deploy por OIDC" .-> A
+```
+
+Os diagramas completos (rede, segredos, deploy, logs) estão em
+[`docs/referencia/arquitetura.md`](docs/referencia/arquitetura.md).
+
+| Camada | Tecnologia |
+| --- | --- |
+| Interface | Next.js 16, React 19, TypeScript, Tailwind 4 |
+| API | Node.js 24, Express, `pg`, `bcryptjs`, `helmet` |
+| Arquivos | `pdfkit`, `sharp`, `file-type`, `@azure/storage-blob` |
+| Banco | PostgreSQL, com dois usuários: um administrador para migrações e um `tuxcoin_app` sem DDL |
+| Entrega | GitHub Actions, push na `main` publica no App Service |
+
+## Segurança
+
+Este é o coração do projeto. A defesa é feita em camadas, e cada uma tem
+documento e teste próprios.
+
+- **Identidade e sessão.** Cookies HttpOnly, CSRF por token, refresh rotativo,
+  uma sessão por dispositivo e teto de dispositivos por conta.
+- **Segundo fator.** TOTP com código de recuperação, obrigatório em conta nova, e
+  confirmação extra (step-up) antes de transferir, trocar senha ou e-mail.
+- **Motor de risco.** Cada login e cada ação recebem uma pontuação a partir de
+  sinais como dispositivo novo, país novo, viagem impossível e falhas
+  recentes. O resultado decide entre permitir, pedir mais uma prova ou negar.
+  Hoje impõe a decisão nas transferências e observa no login.
+- **Anti-robô.** Prova de trabalho por IP e atraso crescente conforme o risco.
+- **Segredos.** Tudo no Key Vault, lido por identidade gerenciada. Nenhuma chave
+  de acesso fica guardada no repositório nem no pipeline.
+- **Auditoria.** Cada ação do cliente é gravada em duas cópias, no banco e no
+  Blob Storage, e a tabela só aceita inserção.
+- **Pentest.** O sistema passou por teste white box (mais de 50 pontos
+  registrados e tratados) e se prepara para um teste black box feito por outro
+  grupo da turma. Os achados ficam em
+  [`docs/seguranca/`](docs/seguranca/).
+
+## Rodar local
+
+Pré-requisitos: Node.js 24, Docker.
 
 ```bash
-docker compose up -d        # Postgres (porta 5433) + Azurite (porta 10000)
+# 1. Banco e emulador de armazenamento
+docker compose up -d            # Postgres 16 na 5433, Azurite na 10000
 
+# 2. API
 cd backend
 npm install
-cp ../.env.example .env
-# edite o .env — pra usar o docker-compose acima:
-#   DATABASE_URL=postgresql://postgres:tuxcoin@localhost:5433/tuxcoin
-#   AZURE_STORAGE_CONNECTION_STRING=<connection string padrao do Azurite,
-#     ver https://learn.microsoft.com/azure/storage/common/storage-use-azurite>
-npm run seed      # cria as tabelas e popula os 5 clientes
-npm start         # API em http://localhost:3001 (ou a PORT do .env)
-```
+cp ../.env.example .env         # edite: DATABASE_URL, JWT_SECRET, NODE_ENV=development
+npm run seed                    # cria o esquema e 5 clientes de demonstração
+npm start                       # http://localhost:3001
 
-Em outro terminal, o frontend:
-
-```bash
+# 3. Interface (outro terminal)
 cd frontend
 npm install
-npm run dev       # http://localhost:3000, consome a API em /api via proxy
+npm run dev                     # http://localhost:3000, com proxy para /api
 ```
 
-Login de teste (todos com senha `tuxcoin123`):
-`sara@tuxcoin.test`, `giovanni@tuxcoin.test`, `yasmin@tuxcoin.test`,
-`luiz@tuxcoin.test`, `laura@tuxcoin.test`.
+Contas de demonstração, só para uso local, todas com a senha `tuxcoin123`:
+`sara@`, `giovanni@`, `yasmin@`, `luiz@` e `laura@` seguidos de `tuxcoin.test`.
 
-## Implantação real no Azure (como foi feito de verdade)
+> O `npm run seed` se recusa a rodar em produção, justamente porque essas contas
+> têm senha fraca e pública.
 
-O passo a passo abaixo com `az` CLI **não é o que foi usado** — o tenant
-da escola tem o Azure Cloud Shell desabilitado e nenhuma máquina do time
-tinha CLI instalada, então a infra inteira foi provisionada manualmente
-pelo **Portal do Azure**, e a arquitetura ficou mais segura do que esse
-script simplificado sugeria (o script tinha, por exemplo, um firewall
-`0.0.0.0-255.255.255.255` no Postgres — identificado como inseguro e
-descartado). O passo a passo completo, decisão por decisão, com o motivo
-de cada escolha, está em **`docs/projeto/divisao-equipe.md`** (seção "Deploy real
-no Azure"). Os diagramas estão em **`docs/referencia/arquitetura.md`**. Resumo da arquitetura final:
+Testes: `cd backend && npm test`. Os que usam banco precisam de `TEST_ADMIN_URL`
+apontando para um Postgres descartável; sem ela, são pulados. O front é
+verificado com `npx tsc --noEmit` e `npx eslint src`.
 
-- **Rede**: uma única VNet (`rg-tuxcoin-vnet`) com três sub-redes —
-  Postgres, Private Endpoints (Storage) e saída do App Service. Postgres e
-  Storage **não têm acesso público** nenhum; só o App Service alcança os
-  dois, por estar integrado na mesma VNet.
-- **PostgreSQL Flexible Server** (`tuxcoin-db`): acesso privado (VNet),
-  sem firewall público aberto.
-- **Storage Account** (`tuxcoinstorage`): acesso público **desabilitado**,
-  só Private Endpoint. Por isso o avatar/comprovante **não** são servidos
-  por link direto do Blob (SAS) — o próprio backend faz o proxy do
-  arquivo (ver `backend/src/routes/media.js`), porque o navegador do cliente não
-  alcançaria a Storage Account de outro jeito.
-- **App Service** (`tuxcoin-app`): Node 24 LTS, Linux, plano Básico B1
-  (obrigatório porque o Free/Shared não suporta VNet Integration).
-  Autenticação básica de deploy **desabilitada** — deploy é feito via
-  Kudu (SCM) autenticado pela sessão Microsoft Entra ID de quem estiver
-  logado no Portal, não por usuário/senha.
+## Operação
 
-### Deploy de uma alteração de código (sem Azure CLI)
+**Deploy.** Todo push na `main` compila o front, monta o pacote e publica no
+App Service. Ninguém publica direto na `main`: toda mudança entra por Pull
+Request. Commits só de documentação levam `[skip ci]`. Regras e janela de deploy
+em [`docs/infra/janela-de-deploy.md`](docs/infra/janela-de-deploy.md).
 
-Desde a reestruturação em `backend/` + `frontend/`, o pacote que sobe pro
-Kudu precisa ter o **conteúdo de `backend/` na raiz do zip**, mais o
-**export estático do Next** (`frontend/out`, gerado por `npm run build`)
-dentro de uma pasta `public/`:
+**Depois de um deploy com migração**, no SSH do App Service:
 
-1. Builda o front e monta o pacote (a partir da raiz do projeto):
-   ```bash
-   cd frontend && npm install && npm run build && cd ..
-   mkdir pacote
-   cp -r backend/. pacote/
-   cp -r frontend/out pacote/public
-   cd pacote && zip -r ../tuxcoin.zip . -x ".env" -x "node_modules/*" -x "*.DS_Store"
-   cd ..
-   ```
-2. No Portal, entra no recurso `tuxcoin-app` → **"Ferramentas de
-   Desenvolvimento"** → **"Advanced Tools"** → **"Go"**. Isso abre o Kudu
-   já autenticado pela sua própria conta (contanto que você tenha o papel
-   `Contribuidor do Site` atribuído nesse recurso — ver
-   `docs/projeto/matriz-acesso.md`).
-3. No Kudu, menu **"Deployments"** (em "Environment") → **"New
-   Deployment"** → arrasta o zip na área de upload.
-4. Confere os **Deployment Logs** — se o build do Oryx falhar reclamando
-   que não detectou a versão do Node, o `engines.node` no `package.json`
-   já resolve isso (foi um problema real encontrado no primeiro deploy).
-
-### Deploy automático (GitHub Actions) — ⚠️ pendente de decisão
-
-Existe um workflow (`.github/workflows/deploy.yml`) que monta esse mesmo
-pacote e publica via `azure/webapps-deploy@v3`, usando um secret
-`AZURE_WEBAPP_PUBLISH_PROFILE`. **Ele ainda não funciona como está**: o
-Publish Profile usa a **autenticação básica do Kudu/SCM**, e essa
-autenticação foi **desabilitada de propósito** no `tuxcoin-app` (ver seção
-de deploy manual acima e `docs/projeto/divisao-equipe.md`) — justamente pra forçar
-todo deploy a passar pela sessão Microsoft Entra ID de quem está logado no
-Portal, sem senha nenhuma guardada como secret. Antes de ativar esse
-workflow, o time precisa decidir entre:
-
-- Reabilitar a autenticação básica de deploy só pra isso (volta a existir
-  uma credencial de senha, guardada como secret no GitHub — contraria a
-  decisão original); ou
-- Trocar pra **autenticação federada (OIDC)** do GitHub Actions com Entra
-  ID (`azure/login` com `client-id`/`tenant-id`/`subscription-id` e
-  federated credential, sem secret de senha) — mais trabalho de
-  configuração, mas mantém a mesma postura de segurança.
-
-Até essa decisão, o deploy continua sendo o manual via Kudu descrito
-acima.
-
-### Alterar variáveis de ambiente (Application Settings)
-
-Portal → `tuxcoin-app` → **"Configurações"** → **"Variáveis de
-ambiente"** (também chamado de "Configuração do aplicativo"). As chaves
-usadas: `DATABASE_URL`, `AZURE_STORAGE_CONNECTION_STRING`, `JWT_SECRET`
-(ver `.env.example` pro formato de cada uma). **Nunca cole esses valores
-no chat/ferramenta de IA** — copie da sua área de transferência local
-direto pro campo do Portal.
-
-### Rodar um comando único em produção (ex: `npm run seed`)
-
-Sem Azure CLI, use o **console SSH do próprio Kudu**: Portal →
-`tuxcoin-app` → Advanced Tools → Go → no Kudu, tem um terminal SSH
-embutido (ícone de terminal / "SSH"). Ele abre num container um pouco
-diferente do que roda o app de verdade, então antes de rodar comandos que
-dependem de dependências do projeto (como `npm run seed`), rode primeiro:
 ```bash
-cd /home/site/wwwroot
-npm install --omit=dev
-npm run seed
+cd /home/site/wwwroot && node db/migrar.js
 ```
-Em produção o seed se recusa a rodar (as contas dele têm senha fraca e pública).
-Só rode de propósito, com `SEED_PERMITIR_PRODUCAO=sim npm run seed`, e depois
-troque ou remova essas contas.
 
-### Comandos de manutenção em produção
+**Comandos de manutenção** (relatório do motor de risco, consulta de auditoria,
+atualização da base de geolocalização, liberação de dispositivos e outros) estão
+na tabela de [`docs/referencia/aplicacao.md`](docs/referencia/aplicacao.md),
+seção 10.4.
 
-O console usado hoje é o **SSH da aplicação** (Portal → `tuxcoin-app` → SSH),
-sempre a partir de `/home/site/wwwroot`. Se `/node_modules` estiver vazio,
-reinicie o app antes. Os scripts de banco usam o usuário administrador.
+**Segredos nunca vão para chat, ferramenta de IA ou commit.** Valores só circulam
+entre o Key Vault e o App Service.
 
-| Comando | Para que serve |
-|---|---|
-| `node db/migrar.js` | Aplica as migrações novas. Rodar depois de todo deploy que adiciona uma. |
-| `npm run risco:relatorio -- 7` | Resumo do motor de risco dos últimos 7 dias. |
-| `npm run risco:purgar` | Apaga eventos de risco com mais de 90 dias. |
-| `npm run conta:remover -- <email>` | Simula o encerramento de uma conta de teste do cadastro. Com `--confirmar`, aplica (apaga os dados e anonimiza o cliente). Ver `docs/planejamento/cadastro.md`. |
+## Documentação
 
-## Segurança do upload de avatar
+Tudo fica em [`docs/`](docs/README.md), organizado por assunto.
 
-Como o avatar é a única entrada de arquivo binário vinda direto do
-cliente, `backend/src/avatar.js` aplica, nessa ordem: limite de 3MB, detecção do
-tipo real do arquivo pelos magic bytes (ignora extensão/Content-Type do
-cliente), lista branca de jpg/png/webp (nunca SVG), reencode via `sharp`
-(remove EXIF e neutraliza payloads escondidos), nome de arquivo gerado no
-servidor (nunca o nome enviado pelo cliente), e rate limit de 10 uploads
-por 15 minutos por cliente. Os erros de upload (arquivo grande, tipo
-inválido) voltam como JSON limpo — nunca stack trace do servidor.
+| Pasta | Para que serve |
+| --- | --- |
+| [`referencia/`](docs/referencia/) | Como a aplicação funciona hoje, e os diagramas da arquitetura |
+| [`seguranca/`](docs/seguranca/) | Pontos do pentest white box e relatórios |
+| [`infra/`](docs/infra/) | Key Vault, identidade gerenciada, e-mail, janela de deploy |
+| [`planejamento/`](docs/planejamento/) | Roadmap, autenticação adaptativa, motor de risco |
+| [`projeto/`](docs/projeto/) | Escopo, divisão da equipe, matriz de acesso, custo |
+| [`diarios/`](docs/diarios/) | Diário de bordo de cada pessoa |
 
-## Quem mexe em quê
+Quem muda uma rota, uma tela, uma tabela ou uma variável de ambiente atualiza
+`docs/referencia/aplicacao.md` no mesmo Pull Request.
 
-Cada um tem acesso Azure só no próprio recurso (ver matriz abaixo), e
-também dá pra pensar o código da mesma forma — cada parte mexe
-principalmente numa área do projeto, mesmo sem restrição técnica de
-arquivo (isso não é enforced por Git, é só organização do time):
+## Equipe
 
-| Pessoa | Área no código | Área no Azure |
-|---|---|---|
-| Sara | Infra geral, `docs/`, `docker-compose.yml`, decisões de arquitetura | Grupo de recursos `rg-tuxcoin` inteiro |
-| Giovanni | `backend/server.js`, `backend/src/routes/*.js` (rotas da API), `backend/src/rateLimit.js`, deploy, `.github/workflows/deploy.yml` | App Service `tuxcoin-app` |
-| Yasmin | `backend/db/schema.sql`, `backend/db/seed.js`, `backend/src/db.js`, queries SQL | PostgreSQL `tuxcoin-db` |
-| Luiz | `backend/src/blob.js`, `backend/src/avatar.js`, `backend/src/comprovante.js`, `backend/src/routes/media.js` | Storage — containers `comprovantes` e `avatars` |
-| Laura | `backend/src/auditoria.js`, tudo que grava/lê o container `logs-auditoria` | Storage — container `logs-auditoria` (só leitura) |
-| — | `frontend/` (Next.js, interface) — ainda sem dono fixo na divisão acima | — (não tem recurso Azure próprio) |
+Cada pessoa cuida de uma área do código e do Azure. Não há trava técnica no Git,
+é combinação de time: antes de mexer na área de alguém, avise.
 
-Antes de mexer numa área que não é a sua (ex: Yasmin mudando uma rota da
-API), é só um cuidado a mais de avisar quem é dono daquele pedaço — não
-tem nada bloqueando tecnicamente, o RBAC do Azure é só sobre a
-**infraestrutura**, não sobre o código no GitHub.
+| Pessoa | Código | Azure |
+| --- | --- | --- |
+| Sara | Infra geral, documentação, decisões de arquitetura | Grupo de recursos `rg-tuxcoin` |
+| Giovanni | Rotas da API, limites de requisição, deploy | App Service `tuxcoin-app` |
+| Yasmin | Esquema do banco, seed e consultas | PostgreSQL `tuxcoin-db` |
+| Luiz | Blob, avatar, comprovante em PDF, mídia | Storage: `comprovantes` e `avatars` |
+| Laura | Auditoria e logs | Storage: `logs-auditoria` (leitura) |
 
-**Ideias de melhoria por pessoa**: ver `docs/planejamento/melhorias-futuras.md` — um
-checklist de próximos passos organizado pela mesma divisão acima, pra
-quem quiser contribuir além da sprint atual.
+A matriz de acesso completa, com os papéis e o motivo de cada um, está em
+[`docs/projeto/matriz-acesso.md`](docs/projeto/matriz-acesso.md).
 
-**Diário de bordo**: cada um mantém `docs/diarios/diario-<nome>.md` com um
-registro cronológico do que foi fazendo (decisões, problemas encontrados,
-como resolveu) — é o item de "ambiente documentado" do critério de
-aceite, e também é o jeito combinado de manter o resto do time
-atualizado sem precisar de reunião pra tudo. Atualiza o seu sempre que
-mexer em algo, mesmo que pequeno.
+---
 
-## Acesso dos 5 operadores (Microsoft Entra ID + Azure RBAC)
-
-Ver `docs/projeto/matriz-acesso.md` para a matriz completa. Resumo: cada um dos 5
-integrantes tem acesso a um recurso diferente (grupo de recursos, App
-Service, PostgreSQL, e dois escopos distintos dentro do mesmo Blob
-Storage — um container com leitura/escrita, outro só leitura), para que o
-RBAC demonstrado no aceite seja de least privilege de verdade, não um
-Owner genérico para todos.
-
-## Critérios de aceite (adaptados do enunciado original)
-
-- [x] Transferência gera comprovante em PDF (produto do Blob Storage
-      substituindo a imagem de produto do enunciado original) — testado
-      em produção em 19/09
-- [x] Transação persistida no PostgreSQL
-- [x] Histórico (extrato) isolado por cliente
-- [ ] Todas as ações do cliente aparecem nos logs de auditoria (Postgres e
-      Blob) — Postgres confirmado; falta conferir o espelho no Blob
-- [x] Acessos dos 5 operadores demonstrados via IAM do Azure, com escopos
-      diferentes por pessoa — atribuído em 19/09, falta cada um tirar o
-      print do próprio recurso
-- [ ] Ambiente documentado (este README + diário de bordo de cada um no
-      GitHub) — README pronto; diários individuais pendentes (cada um cria
-      o seu)
+<div align="center">
+<sub>Projeto de estudo. Nenhum dinheiro, dado ou cliente real.</sub>
+</div>
