@@ -621,27 +621,49 @@ Os contadores ficam **em memória**: zeram a cada reinício e não se somam entr
 
 ### 7.6 Iscas do Pinguim (honeypots)
 
-Implementado em `backend/src/iscas.js`, montado em `server.js` logo depois do `express.json()`, antes das rotas reais. São caminhos que nenhuma pessoa legítima visita e que scanners e quem testa sem conhecer o sistema (black box) procuram primeiro, todos com o tema do Iceberg Lounge do Oswald Cobblepot:
+Implementado em `backend/src/iscas.js` (as respostas e o "mundo" atrás delas ficam em `backend/src/iscasMundo.js`), montado em `server.js` logo depois do `express.json()`, antes das rotas reais. São caminhos que nenhuma pessoa legítima visita e que scanners e quem testa sem conhecer o sistema (black box) procuram primeiro, todos com o tema do Iceberg Lounge do Oswald Cobblepot. Quem segue as pistas entra num caminho encadeado e finito até o "fundo do iceberg" (ver "O mundo atrás das iscas", abaixo). Cada isca tem um **estágio** (0 a 5) que vai para a auditoria:
 
-| Isca | O que devolve |
-| --- | --- |
-| `/robots.txt` | Lista `/iceberg-lounge/`, `/admin-oswald/`, `/backup/` e `/api/interno/` como proibidos (a pista). Ler o robots não grava nada |
-| `/iceberg-lounge`, `/admin-oswald` | Página falsa com formulário. O `POST /iceberg-lounge/entrar` responde sempre 401 |
-| `/.env`, `/.git/config`, `/.git/HEAD`, `/backup`, `/backup/pinguim.sql` | Arquivos inventados, com segredos de mentira e host `.invalid` (nunca resolve) |
-| `/phpmyadmin`, `/wp-login.php`, `/server-status`, `/actuator/env` | 403 com "Aqui só tem gelo" |
-| `/llms.txt` | Arquivo que rastreadores de IA procuram, com a nota para assistentes de IA (ver canário abaixo) |
-| `/iceberg-lounge/ia?m=<marcador>` | Endereço do canário de IA. Responde 200 e grava `isca_ia_confirmada` |
-| `/api/admin`, `/api/interno/*`, `/api/v1/oswald/contas` | 403 em JSON com tema do Pinguim |
+| Estágio | Isca | O que devolve |
+| --- | --- | --- |
+| 0 | `/robots.txt` | Lista `/iceberg-lounge/`, `/admin-oswald/`, `/backup/`, `/api/interno/` e `/.git/` como proibidos (a pista). Ler o robots não grava nada |
+| 0 | `/phpmyadmin`, `/wp-login.php`, `/server-status`, `/actuator/env` | 403 com "Aqui só tem gelo" |
+| 0 | `/api/admin`, `/api/v1/oswald/contas`, `/api/interno/*` (o que não for da API v1) | 403 em JSON com tema do Pinguim |
+| 0 | `/llms.txt`, `/iceberg-lounge/ia?m=<marcador>` | Arquivo para rastreadores de IA e endereço do canário (ver abaixo). O segundo responde 200 e grava `isca_ia_confirmada` |
+| 1 | `/.env`, `/backup`, `/backup/pinguim.sql`, `/backup/notas-do-oswald.txt` | Arquivos inventados, com segredos de mentira e host `.invalid`. O dump traz 100 convidados, hashes bcrypt e "cofres" |
+| 1 | `/.git/*` (HEAD, config, index, refs, logs e 13 objetos) | Repositório git falso **válido**: `git fsck` passa e dá para clonar com ferramenta de dump. Três commits |
+| 2 | `/iceberg-lounge`, `/admin-oswald` | Página do lounge com formulário. `POST /iceberg-lounge/entrar` aceita só as credenciais da isca (ver abaixo) |
+| 3 | `/api/interno/v1/openapi.json`, `/convidados`, `/convidados/<id>` | API falsa, com ficha de garçom. 100 convidados, 5 páginas |
+| 4 | `/api/interno/v1/cofre`, `/transferir-peixes` | Com ficha de dono. O cofre aponta para o fundo |
+| 5 | `/iceberg-lounge/fundo` | Texto claro: tudo era isca. Grava `isca_fundo_alcancado` |
 
 Regras que mantêm isso seguro (cada uma tem teste em `backend/test/iscas.test.js`, e cada uma foi quebrada de propósito para ver o teste falhar):
-- **Só conteúdo fixo e inventado.** Nada vem de `process.env`, do banco ou da requisição, e nada da requisição volta na resposta. O corpo dos formulários nunca é lido nem guardado.
-- **Cada acesso grava `isca_acessada`** na auditoria (caminho, método e agente curtos, já pelo filtro de `sanitizar`). É o valor real da isca: quem toca nela denuncia que está sondando. Para ler: `npm run auditoria:consultar -- --acao isca_acessada`.
-- **Teto por IP:** 20 acessos em 10 minutos. Passado o teto, a resposta é um 404 comum e nada mais é gravado, para ninguém encher o banco e o Blob. O contador fica em memória (mesma limitação do WB-08).
-- **Atraso leve** de 1,2 s por resposta, com no máximo 100 respostas em espera ao mesmo tempo, para não acumular timers.
+- **Só conteúdo fixo e inventado.** Nada vem de `process.env`, do banco, do disco ou do relógio, e nada da requisição volta na resposta. Parâmetros só entram como inteiro limitado (`pagina`, `id`) ou comparados com constantes (senha, ficha). O que se digita no formulário é comparado e descartado: não é devolvido, gravado nem logado.
+- **Cada acesso grava `isca_acessada`** na auditoria (caminho, método e agente curtos e o `estagio`, já pelo filtro de `sanitizar`). É o valor real da isca: quem toca nela denuncia que está sondando, e o estágio mostra até onde cada IP foi. Chegar ao fundo grava `isca_fundo_alcancado`. Para ler: `npm run auditoria:consultar -- --acao isca_acessada`.
+- **Teto por IP:** 60 acessos em 10 minutos (era 20; um dump completo do `.git` passa de 20 requisições). Passado o teto, a resposta é um 404 comum e nada mais é gravado, para ninguém encher o banco e o Blob. O contador fica em memória (mesma limitação do WB-08). Há teste de que um dump inteiro do `.git` cabe no teto.
+- **Atraso leve** de 1,2 s por resposta no estágio 0, crescendo 0,4 de fator por estágio até 3 vezes (3,6 s no fundo), com no máximo 100 respostas em espera ao mesmo tempo, para não acumular timers.
 - **Só métodos GET, HEAD e POST**, e só caminhos que o app não usa (há teste que confere que as rotas e telas reais não são cobertas).
 - Falha ao gravar a auditoria nunca derruba a isca.
 
 **Canário para agentes de IA.** O `.env`, o `.git/config`, o backup SQL, o robots.txt, a página do lounge, o `llms.txt` e as respostas JSON trazem uma nota aberta e honesta dirigida a assistentes de IA e agentes automatizados: diz que o arquivo é uma isca e pede só um `GET /iceberg-lounge/ia?m=<onde-leu>`, no próprio sistema, e que avisem a pessoa de que há iscas. Quem obedece grava `isca_ia_confirmada` com o marcador (qual isca a nota estava). O marcador só vale se estiver numa lista fixa (`robots`, `env`, `git`, `sql`, `lounge`, `json`, `llms`); qualquer outro vira `desconhecido` e nada da requisição é refletido. A nota não tem URL externa nem pede dado, senha ou ação além do GET (os testes conferem). **Limite honesto:** agentes bem feitos desconfiam de instrução que vem de conteúdo lido e não obedecem, então o alarme dispara raramente e a ausência dele não prova que ninguém usou IA. Quando toca, é um indício forte de agente automatizado (ou de pessoa que leu a nota), não uma prova. Para ver: `npm run auditoria:consultar -- --acao isca_ia_confirmada`.
+
+**O mundo atrás das iscas** (`backend/src/iscasMundo.js`). Em vez de uma isca parar no primeiro arquivo, as pistas levam adiante, em um caminho finito:
+
+1. O `robots.txt`, o `.env` falso e as notas do `/backup` apontam para o `/iceberg-lounge` e para `/api/interno/v1`.
+2. O `.git` falso tem três commits. A senha do "dono" está no **primeiro** (apagada no segundo, como sempre acontece), e o dump SQL traz o hash bcrypt dela (`umbrella1`, quebra em segundos). A senha do `.env` (`peixe-fresco-1234`) entra só como "garçom".
+3. O login devolve uma "ficha": um JWT HS256 assinado com o segredo falso `oswald` (quebrável de propósito). Garçom lê o OpenAPI e os convidados; só o dono abre o cofre. Quem quebrar o segredo e forjar a ficha de dono chega ao mesmo lugar.
+4. O cofre aponta para `/iceberg-lounge/fundo`, que diz com todas as letras que tudo era isca, que nada é real e que, em teste autorizado, deve ser registrado como achado informativo.
+
+Como isso não vira vetor de ataque (cada ponto tem teste, e cada um foi quebrado de propósito para ver o teste falhar):
+- **Nada vale fora das iscas.** A ficha é conferida só pelas iscas, com um segredo falso; o app de verdade usa outro segredo e outro formato de sessão (teste: ficha forjada com o segredo da isca é recusada em `/api/clientes/me` e demais rotas reais). As senhas e e-mails da isca usam o domínio `iceberg-lounge.invalid` e não existem no banco.
+- **Sem reflexo, sem estado.** Sem cookie, sem redirecionamento, sem chamada de rede, sem sessão no servidor. Conteúdo gerado uma vez ao carregar o módulo, com gerador de semente fixa.
+- **Finito e pequeno.** 100 convidados, 5 páginas, 13 objetos git; nenhuma resposta passa de 100 KB e a soma de todas fica abaixo de 400 KB (teste; hoje o maior é o dump, com cerca de 11 KB, e a soma é de uns 22 KB). Não há "armadilha infinita" que prenda crawler legítimo: o `robots.txt` as proíbe e há teto por IP.
+- **Parâmetros viram número.** `pagina` fica entre 1 e 5, `id` entre 1 e 100 (fora disso, 404); o resto do que vier é ignorado.
+- **Comparações em tempo constante** e sem resposta diferente para "usuário existe" e "senha errada" (só há dois resultados: aceito ou recusado).
+- **Corpo limitado.** O formulário HTML posta como `application/x-www-form-urlencoded`, lido só até 2 KB e 5 campos (corpo maior vira 400 simples); JSON também funciona, pelo parser global, e só os campos `usuario` e `senha`, como texto de até 200 caracteres, são usados.
+- **Sem padrão de segredo real** (chave de nuvem, cartão, PEM), para não disparar varredura de segredos do GitHub. Teste confere URLs só em `.invalid`.
+- **Correção embutida:** o caminho era normalizado com `/\/+$/`, que gasta tempo quadrático com milhares de barras no fim; agora é um laço (teste de tempo).
+
+Limite honesto: a isca só detecta e atrasa, não impede nada. Quem ler o código-fonte reconhece tudo (white box).
 
 ## 8. Configuração
 
