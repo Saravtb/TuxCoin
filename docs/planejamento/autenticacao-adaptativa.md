@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Autenticação adaptativa no login (proposta de desenho)
+
+> Desenho do MFA adaptativo no login: reforçar ou dispensar o segundo fator conforme o risco, para a entrega final.
 
 Status: proposta, nada implementado. Escrita em 13/10/2026 para revisão antes de qualquer código.
 
@@ -116,3 +120,7 @@ Ainda em aberto:
 
 1. Prazo máximo de confiança (proposta: 30 dias, com código completo a cada 14).
 2. Se vale construir o pulo do código (fase 3) ou parar nas fases 1 e 2, que já entregam a adaptação sem afrouxar nada.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

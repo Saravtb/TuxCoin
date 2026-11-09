@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Infra</sub>
+
 # Janela de deploy: fundações, livro-razão e sessões
+
+> Roteiro do deploy que publicou de uma vez fundações, livro-razão e sessões, com as conferências de antes e depois.
 
 Publica de uma vez tudo que está nas branches empilhadas (PR #5, #6, #7 e
 #9). Como `feat/sessoes` já contém os commits das outras três, **um único
@@ -97,3 +101,7 @@ transferência), `docs/planejamento/sessoes-dispositivos.md` (sessões).
   OIDC federado e a primeira execução passou. Falta confirmar com ele se a Basic
   Auth do SCM já foi desligada no Azure.
 - Commit que muda só `docs/**` não dispara deploy (`paths-ignore`).
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

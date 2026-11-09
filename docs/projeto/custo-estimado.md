@@ -1,8 +1,10 @@
+<sub>[Documentação](../README.md) / Projeto</sub>
+
 # Custo estimado — Tux Coin (Azure, região Brazil South)
 
-Estimativa aproximada para os recursos usados neste sprint, em nível de
-dev/teste (não produção). Confirmem os valores atuais na calculadora oficial
-antes de apresentar: https://azure.microsoft.com/pricing/calculator/
+> Estimativa aproximada para os recursos usados neste sprint, em nível de
+> dev/teste (não produção). Confirmem os valores atuais na calculadora oficial
+> antes de apresentar: https://azure.microsoft.com/pricing/calculator/
 
 | Recurso | SKU sugerido | Estimativa mensal (USD) |
 |---|---|---|
@@ -26,3 +28,7 @@ Observações:
   para não gerar cobrança contínua.
 - Se a instituição fornecer créditos Azure for Students, esse custo pode
   ficar zerado dentro do crédito mensal.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

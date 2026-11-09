@@ -1,4 +1,8 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Motor de risco (roadmap 4.3, primeira parte)
+
+> Como o motor de risco pontua logins e ações, quais sinais usa e como calibrar os pesos.
 
 Estado: implementado em **modo observação** e validado em produção em
 11/10/2026 (migração 005 aplicada; login de janela anônima apareceu como
@@ -157,3 +161,7 @@ rever esse peso depois de alguns dias de uso real.
   navegador, valor perto do limite, regra dura, operação interna, falha do
   motor e integração HTTP (login e transferência geram evento; a negação não
   vaza pontuação). Passa com o usuário administrador e com `tuxcoin_app`.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

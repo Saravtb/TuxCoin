@@ -1,10 +1,12 @@
+<sub>[Documentação](../README.md) / Referência</sub>
+
 # TuxCoin: arquitetura
 
-Este documento mostra onde cada peça fica no Azure e quem fala com quem. Os
-fluxos da aplicação, os endpoints e a configuração estão em
-`docs/referencia/aplicacao.md`. A decisão por trás de cada recurso, com o
-passo a passo do Portal, está em `docs/projeto/divisao-equipe.md`. Os acessos
-por pessoa estão em `docs/projeto/matriz-acesso.md`.
+> Este documento mostra onde cada peça fica no Azure e quem fala com quem. Os
+> fluxos da aplicação, os endpoints e a configuração estão em
+> `docs/referencia/aplicacao.md`. A decisão por trás de cada recurso, com o
+> passo a passo do Portal, está em `docs/projeto/divisao-equipe.md`. Os acessos
+> por pessoa estão em `docs/projeto/matriz-acesso.md`.
 
 Os diagramas são Mermaid: o GitHub desenha direto na página. Se um deles
 aparecer como texto, abra o arquivo pelo site do GitHub e não pelo editor.
@@ -12,6 +14,7 @@ aparecer como texto, abra o arquivo pelo site do GitHub e não pelo editor.
 ## 1. Visão geral
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     U["Navegador do cliente"]
 
@@ -77,6 +80,7 @@ VM (ver `docs/seguranca/pontos-pentest-whitebox.md`, WB-20).
 ## 3. Segredos e identidades
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     APP["tuxcoin-app<br/>(identidade gerenciada)"]
     KV["Key Vault"]
@@ -104,6 +108,7 @@ Criar, trocar e conferir cada um: `docs/infra/key-vault.md`.
 ## 4. Do commit ao ar
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     DEV["Pull Request aprovado<br/>e mesclado na main"] --> WF["deploy.yml<br/>(ignora commits só de docs)"]
     WF --> BUILD["Build do front (Next export)<br/>+ pacote: backend na raiz,<br/>front em public/"]
@@ -119,6 +124,7 @@ da raiz serve só para o desenvolvimento local. Janela e regras de deploy:
 ## 5. Observabilidade
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fff8e6','primaryTextColor':'#1f2328','primaryBorderColor':'#c08a1e','lineColor':'#c08a1e','secondaryColor':'#f6f8fa','tertiaryColor':'#ffffff','clusterBkg':'#fffdf7','clusterBorder':'#c08a1e','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
     KV["Key Vault<br/>Audit Logs"] -->|"diag-kv-auditoria"| LAW["Log Analytics<br/>log-tuxcoin<br/>tabela AzureDiagnostics"]
     LAW --> ALERT["Regra alerta-kv-acesso-recusado<br/>(a cada 15 min)"]
@@ -142,3 +148,7 @@ segundo alerta, de leitura de segredo por identidade inesperada
 - Plano de recuperação de desastre (`docs/planejamento/melhorias-futuras.md`).
 
 Quando um desses entrar no ar, atualize o diagrama no mesmo PR.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>

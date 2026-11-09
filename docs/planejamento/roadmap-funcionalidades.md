@@ -1,10 +1,12 @@
+<sub>[Documentação](../README.md) / Planejamento</sub>
+
 # Roadmap de funcionalidades e segurança (TuxCoin)
 
-Documento vivo. Registra as funcionalidades novas decididas em 10/10/2026, o
-desenho de segurança de cada uma, a ordem de construção e uma divisão
-sugerida entre as cinco pessoas do grupo. Os valores numéricos são **pontos
-de partida**: ajustam-se depois de ver dados reais (ver "Modo de
-observação").
+> Documento vivo. Registra as funcionalidades novas decididas em 10/10/2026, o
+> desenho de segurança de cada uma, a ordem de construção e uma divisão
+> sugerida entre as cinco pessoas do grupo. Os valores numéricos são **pontos
+> de partida**: ajustam-se depois de ver dados reais (ver "Modo de
+> observação").
 
 Relacionados: `docs/seguranca/pontos-pentest-whitebox.md` (achados WB-xx),
 `docs/projeto/divisao-equipe.md`, `docs/projeto/matriz-acesso.md`,
@@ -441,3 +443,7 @@ simulada, IR e IOF nos investimentos, provedor real de e-mail, agendamento
   identidade gerenciada do app e referências para `JWT_SECRET` (valor novo) e
   `AZURE_STORAGE_CONNECTION_STRING`. Cadastro demo desligado. Limite de
   dispositivos trancou a conta de teste e gerou o plano de associação.
+
+---
+
+<sub>[Voltar ao índice da documentação](../README.md)</sub>
