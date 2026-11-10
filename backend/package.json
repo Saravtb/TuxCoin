@@ -22,6 +22,7 @@
     "dados:exigir": "node db/exigirDados.js",
     "gerar-cpf": "node db/gerarCpf.js",
     "dispositivos:liberar": "node db/liberarDispositivos.js",
+    "saldo:creditar": "node db/creditarTeste.js",
     "auditoria:alertas": "node db/alertasAuditoria.js",
     "email:testar": "node db/testarEmail.js",
     "test": "node --test \"test/*.test.js\""
