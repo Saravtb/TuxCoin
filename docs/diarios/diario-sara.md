@@ -720,3 +720,69 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Estado:** os PRs #112, #114, #115 e #117 foram mesclados. Nenhum PR de código ficou aberto antes desta revisão.
 - **Cifra do CPF e do MFA:** AES-256-GCM com IV aleatório, versão da chave no texto e id do cliente como dado associado. Sem chave em produção, falha fechado. Sem problema.
 - **Front:** o doc dizia que não havia `dangerouslySetInnerHTML`, mas o QR do MFA usa um. O conteúdo é só o SVG da biblioteca de QR (retângulos), sem texto do usuário; doc corrigido. Os dois `window.open` do comprovante passaram a usar `noopener,noreferrer`.
+
+## 09/11/2026: Preparação para o pentest black box da outra turma
+
+### Escopo do teste black box
+
+- **Pedido da Sara:** um documento de escopo para o grupo que vai testar o TuxCoin sem conhecer o sistema.
+- **Feito:** documento "Escopo do pentest blackbox TuxCoin", com o que o grupo recebe e não recebe, alvo, fora de escopo, regras de engajamento, limites de volume (10 requisições por segundo, 10 contas, 30 códigos por e-mail), confidencialidade, parada de emergência, severidade e aceite. Nada interno vaza: sem tecnologias, diagramas nem achados anteriores.
+- **Falta:** preencher endereço, janela, IPs de origem e contatos (campos "[a preencher]").
+
+### Iscas mais profundas (PR #124)
+
+- **Pedido da Sara:** iscas que façam o atacante perder mais tempo, mas que no fim deixem claro que eram iscas, sem abrir vetor novo.
+- **Feito:** caminho em cinco estágios. O `.env` falso entra no lounge como "garçom", o primeiro commit de um repositório git falso e válido tem a senha do "dono", a API interna falsa entrega uma "ficha" (JWT com segredo fraco de propósito) e o fundo diz, sem rodeio, que tudo era isca. Tudo é texto fixo; a ficha não vale em nenhuma rota real. Teto subiu para 60 acessos por IP em 10 minutos e a auditoria grava o estágio.
+- **Correção no caminho:** a normalização da barra final usava uma regex quadrática. Trocada por um laço.
+- **Testes:** 28 no arquivo das iscas, inclusive `git fsck` no repositório falso e a prova de que o app real recusa a ficha.
+- **Documentado:** `aplicacao.md` 7.6, WB-35 e `docs/seguranca/iscas-do-pinguim.md` (só para o time).
+
+### Base de geolocalização atualizada
+
+- **Feito pela Sara:** `npm run geo:atualizar` no SSH e o novo hash em `GEO_DB_SHA256`. O log mostrou "Base de geolocalizacao: carregada". Próxima atualização em dezembro.
+
+### MFA adaptativo: ordem decidida
+
+- **Decisão da Sara:** calibrar primeiro e depois fazer a fase 3 (pular o código em aparelho confiável).
+- **Calibração de 30 dias:** 32% dos logins em "alto", puxados por `dispositivo_novo` e `ip_faixa_nova`, quase tudo teste do próprio time. Base ruim para ajustar pesos.
+- **Decisão da Sara:** não ligar a imposição no login antes nem durante o pentest. Mudar a defesa no meio do teste invalida o resultado. O pentest vai gerar dado melhor; a imposição entra depois da janela, com reteste curto.
+
+### Repaginada visual da documentação (PR #125)
+
+- **Feito:** README da raiz com o logo em ASCII colorido (SVG claro e escuro), painel `tuxcoin --status`, diagramas no tema preto e dourado e linha do tempo. Índice dos docs com painel `tree docs` e mapa por seção. Os 18 documentos ganharam navegação, resumo e link de volta ao índice, sem mudar conteúdo. README do front reescrito.
+- **Merge com `[skip ci]`:** o workflow só ignora `docs/**`, e o README da raiz fica fora.
+
+### Comando `saldo:creditar` (PR #126)
+
+- **Pedido da Sara:** dar saldo alto a uma conta do grupo testador, para incentivar valores grandes no motor de risco.
+- **Feito:** `npm run saldo:creditar -- <reais> <email> [--acima-do-limite] [--confirmar]`. Credita pela `moverSaldo` (Tesouraria para a conta, com lançamentos, extrato e auditoria), nunca por `UPDATE` direto. Acima de R$ 5.000 exige `--acima-do-limite`, que sobe o teto só no processo do comando.
+- **Testes:** 6 novos; suíte com 408 passando. Ponta a ponta local com o motor em imposição e reconciliação sem divergência.
+- **Usado:** R$ 1.000.000 numa conta do grupo. Conferido em produção: reconciliação `ok`, sem divergência.
+
+### O deploy das iscas tinha falhado
+
+- **Achado:** o deploy do PR #124 compilou, mas o job de publicação nem foi criado e o GitHub não registrou motivo. O site ficou com as iscas antigas até o deploy do PR #126, às 22h11, que publicou a `main` inteira.
+- **Conferido depois:** health `ok` (Postgres e Blob), `robots.txt` da versão nova, cabeçalhos de segurança ativos, `JWT_SECRET` resolvido do cofre.
+- **Lição:** conferir o resultado do deploy no Actions depois de cada merge, não só o build.
+
+## 15/11/2026: Monitoramento do pentest black box
+
+### Como foi feito
+
+- Dois scripts avulsos, só de leitura (transação `READ ONLY`), rodados no SSH a partir de `/home`, sem deploy: um perfil por IP e um relatório que compara a auditoria com o escopo. E-mails mascarados na saída. Os scripts foram apagados depois.
+- O grupo não informou os IPs; eles foram identificados pelas contas criadas e pelo comportamento.
+
+### Resultado
+
+- **Dentro do escopo:** 6 contas de teste (limite 10), 12 códigos por e-mail (limite 30), transferências só entre contas do grupo, pico de 3 eventos por segundo na auditoria.
+- **Conta de uma pessoa do time acessada de um IP do grupo:** era a própria dona, na aula, e ela confirmou.
+- **Pendente:** uma pessoa não identificada, em dois IPs, rodou `gobuster`, enumerou e-mails e tentou SQL injection no login, sem tocar conta nenhuma. Falta o grupo confirmar se é deles e conferir no portal se o `gobuster` passou de 10 requisições por segundo.
+- **Iscas:** cerca de 100 acessos; ninguém passou do estágio 2. Houve tentativa de usar a credencial falsa da isca no login real. O canário de IA disparou nos dois IPs do grupo (indício, não prova; depende da regra do professor).
+- **Defesas que agiram:** limite de dispositivos (14 logins barrados), movimentações recusadas (saldo insuficiente, chave inválida, step-up), falhas de MFA e reautenticação.
+
+### Leitura para o MFA adaptativo
+
+- **Login com uso real:** 56% normal, 40% suspeito, 4% alto, 0 muito alto. O "alto" caiu de 32% para 4%; ligar a imposição incomodaria pouco.
+- **Fase 3 tem base:** 14 de 16 clientes ativos com MFA, e 7 de 8 clientes com 3 ou mais logins voltaram no mesmo aparelho.
+- **Falta dado de ataque:** as tentativas do pentest pararam antes do motor (e-mail inexistente). Depois da janela, simular ataques numa conta de teste (senha certa por VPN de outro país, login depois de várias falhas) para ver "alto" e "muito alto" na prática; só então ligar `RISCO_MODO_LOGIN=imposicao`.
+- **Saldo alto não foi usado:** nenhuma transferência do grupo passou de R$ 23.
