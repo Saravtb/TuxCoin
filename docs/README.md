@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-27-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-29-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -67,6 +67,8 @@ O que foi testado, o que foi achado e o que foi corrigido.
 | [`pentest-blackbox-nuvempay.md`](seguranca/pentest-blackbox-nuvempay.md) | Pentest black box que a Sara fez no NuvemPay, de outro grupo (09 a 16/11/2026) |
 | [`relatorio-nuvempay.pdf`](seguranca/relatorio-nuvempay.pdf) | Relatório consolidado do Giovanni sobre o NuvemPay (10/11/2026) |
 | [`relatorio-nuvempay2.pdf`](seguranca/relatorio-nuvempay2.pdf) | Segundo relatório do Giovanni sobre o NuvemPay (16/11/2026) |
+| [`relatorio-pentest-nuvempay-laura.md`](seguranca/relatorio-pentest-nuvempay-laura.md) | Relatório da Laura sobre o NuvemPay, com evidências do Burp Suite (11/11/2026) |
+| [`relatorio-pentest-nuvempay-yasmin.md`](seguranca/relatorio-pentest-nuvempay-yasmin.md) | Relatório da Yasmin sobre o NuvemPay, documento vivo do teste em andamento |
 | [`iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) | As pegadinhas para o teste black box. Só para o time |
 
 ### Infra
