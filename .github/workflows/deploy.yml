@@ -11,9 +11,13 @@ name: Deploy no Azure App Service
 on:
   push:
     branches: [main]
-    # Commit que muda so documentacao nao dispara build nem deploy.
+    # Commit que muda so documentacao nao dispara build nem deploy: a pasta
+    # docs/ e qualquer arquivo .md, onde estiver (um relatorio salvo fora de
+    # docs/ ja disparou deploy). Se o commit mexer em outro arquivo junto,
+    # o deploy roda normalmente.
     paths-ignore:
       - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 # Um deploy por vez; um push novo espera o anterior terminar.
@@ -56,6 +60,10 @@ jobs:
           name: pacote
           path: pacote.zip
           if-no-files-found: error
+          # O pacote so serve para passar do build ao deploy. Guardado por 90
+          # dias (o padrao), estourou a cota de artefatos do repositorio e
+          # derrubou deploys em 09/11 e 19/11.
+          retention-days: 1
 
   deploy:
     needs: build
