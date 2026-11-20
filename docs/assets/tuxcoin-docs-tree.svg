@@ -7,11 +7,11 @@
 <text x="26" y="64.6" font-size="15" xml:space="preserve" textLength="144.0" lengthAdjust="spacing"><tspan class="p">$ </tspan><tspan class="t">tree docs -L 1</tspan></text>
 <text x="26" y="111.1" font-size="15" xml:space="preserve" textLength="45.0" lengthAdjust="spacing"><tspan class="g">docs/</tspan></text>
 <text x="26" y="134.3" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">referencia/    </tspan><tspan class="t">como a aplicação funciona hoje   </tspan><tspan class="d">2 docs</tspan></text>
-<text x="26" y="157.6" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">seguranca/     </tspan><tspan class="t">pentest e defesas                </tspan><tspan class="d">9 docs</tspan></text>
+<text x="26" y="157.6" font-size="15" xml:space="preserve" textLength="531.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">seguranca/     </tspan><tspan class="t">pentest e defesas                </tspan><tspan class="d">11 docs</tspan></text>
 <text x="26" y="180.8" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">infra/         </tspan><tspan class="t">cofre, identidade e deploy       </tspan><tspan class="d">4 docs</tspan></text>
 <text x="26" y="204.1" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">planejamento/  </tspan><tspan class="t">o que vem a seguir               </tspan><tspan class="d">7 docs</tspan></text>
 <text x="26" y="227.3" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">|-- </tspan><tspan class="g">projeto/       </tspan><tspan class="t">escopo, equipe e custo           </tspan><tspan class="d">3 docs</tspan></text>
 <text x="26" y="250.6" font-size="15" xml:space="preserve" textLength="522.0" lengthAdjust="spacing"><tspan class="d">`-- </tspan><tspan class="g">diarios/       </tspan><tspan class="t">um diário por pessoa             </tspan><tspan class="d">5 docs</tspan></text>
-<text x="26" y="297.1" font-size="15" xml:space="preserve" textLength="243.0" lengthAdjust="spacing"><tspan class="d">6 diretórios, 30 documentos</tspan></text>
+<text x="26" y="297.1" font-size="15" xml:space="preserve" textLength="243.0" lengthAdjust="spacing"><tspan class="d">6 diretórios, 32 documentos</tspan></text>
 <text x="26" y="343.6" font-size="15" xml:space="preserve"><tspan class="p">$ </tspan><tspan class="g">_<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.5;0.5;1" dur="1.1s" repeatCount="indefinite"/></tspan></text>
 </svg>
