@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-24-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-27-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -40,6 +40,7 @@ O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e 
 | Saber o que vem agora | [`planejamento/roadmap-funcionalidades.md`](planejamento/roadmap-funcionalidades.md) |
 | Saber o que falta fazer, por pessoa | [`planejamento/melhorias-futuras.md`](planejamento/melhorias-futuras.md) |
 | Testar ou corrigir segurança | [`seguranca/pontos-pentest-whitebox.md`](seguranca/pontos-pentest-whitebox.md) |
+| Ver o pentest que fizemos no NuvemPay, de outro grupo | [`seguranca/pentest-blackbox-nuvempay.md`](seguranca/pentest-blackbox-nuvempay.md) |
 | Saber quais caminhos são pegadinhas de propósito, e não cair neles | [`seguranca/iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) |
 
 > [!CAUTION]
@@ -62,7 +63,10 @@ O que foi testado, o que foi achado e o que foi corrigido.
 | Documento | Do que trata |
 | --- | --- |
 | [`pontos-pentest-whitebox.md`](seguranca/pontos-pentest-whitebox.md) | Pontos achados com acesso ao código (WB-xx), com como testar e corrigir |
-| [`relatorio-pentest-blackbox.md`](seguranca/relatorio-pentest-blackbox.md) | Relatório do teste black box de 16 e 17/10/2026 |
+| [`relatorio-pentest-blackbox.md`](seguranca/relatorio-pentest-blackbox.md) | Teste black box no TuxCoin, de 16 e 17/10/2026 |
+| [`pentest-blackbox-nuvempay.md`](seguranca/pentest-blackbox-nuvempay.md) | Pentest black box que a Sara fez no NuvemPay, de outro grupo (09 a 16/11/2026) |
+| [`relatorio-nuvempay.pdf`](seguranca/relatorio-nuvempay.pdf) | Relatório consolidado do Giovanni sobre o NuvemPay (10/11/2026) |
+| [`relatorio-nuvempay2.pdf`](seguranca/relatorio-nuvempay2.pdf) | Segundo relatório do Giovanni sobre o NuvemPay (16/11/2026) |
 | [`iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) | As pegadinhas para o teste black box. Só para o time |
 
 ### Infra
