@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-30-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-32-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -40,7 +40,7 @@ O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e 
 | Saber o que vem agora | [`planejamento/roadmap-funcionalidades.md`](planejamento/roadmap-funcionalidades.md) |
 | Saber o que falta fazer, por pessoa | [`planejamento/melhorias-futuras.md`](planejamento/melhorias-futuras.md) |
 | Testar ou corrigir segurança | [`seguranca/pontos-pentest-whitebox.md`](seguranca/pontos-pentest-whitebox.md) |
-| Ver o pentest que fizemos no NuvemPay, de outro grupo | [`seguranca/pentest-blackbox-nuvempay.md`](seguranca/pentest-blackbox-nuvempay.md) |
+| Ver o pentest que fizemos no NuvemPay, de outro grupo | [`seguranca/pentest-nuvempay/`](seguranca/pentest-nuvempay/README.md), começando pela triagem |
 | Saber quais caminhos são pegadinhas de propósito, e não cair neles | [`seguranca/iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) |
 
 > [!CAUTION]
@@ -58,19 +58,32 @@ Como a aplicação funciona hoje. Estes dois acompanham o código.
 | [`arquitetura.md`](referencia/arquitetura.md) | Onde cada peça fica no Azure e quem fala com quem, em diagramas |
 
 ### Segurança
-O que foi testado, o que foi achado e o que foi corrigido.
+O que foi testado, o que foi achado e o que foi corrigido. Uma pasta por pentest, com um relatório por pessoa.
+
+**Defesas do TuxCoin**
 
 | Documento | Do que trata |
 | --- | --- |
 | [`pontos-pentest-whitebox.md`](seguranca/pontos-pentest-whitebox.md) | Pontos achados com acesso ao código (WB-xx), com como testar e corrigir |
-| [`relatorio-pentest-blackbox.md`](seguranca/relatorio-pentest-blackbox.md) | Teste black box no TuxCoin, de 16 e 17/10/2026 |
-| [`pentest-blackbox-nuvempay.md`](seguranca/pentest-blackbox-nuvempay.md) | Pentest black box que a Sara fez no NuvemPay, de outro grupo (09 a 16/11/2026) |
-| [`relatorio-nuvempay.pdf`](seguranca/relatorio-nuvempay.pdf) | Relatório consolidado do Giovanni sobre o NuvemPay (10/11/2026) |
-| [`relatorio-nuvempay2.pdf`](seguranca/relatorio-nuvempay2.pdf) | Segundo relatório do Giovanni sobre o NuvemPay (16/11/2026) |
-| [`relatorio-pentest-nuvempay-laura.md`](seguranca/relatorio-pentest-nuvempay-laura.md) | Relatório da Laura sobre o NuvemPay, com evidências do Burp Suite (11/11/2026) |
-| [`relatorio-pentest-nuvempay-yasmin.md`](seguranca/relatorio-pentest-nuvempay-yasmin.md) | Relatório da Yasmin sobre o NuvemPay, documento vivo do teste em andamento |
-| [`pentest-luiz-nuvempay.md`](seguranca/pentest-luiz-nuvempay.md) | Relatório do Luiz sobre o NuvemPay, com figuras (10/11/2026, reverificado em 19/11) |
 | [`iscas-do-pinguim.md`](seguranca/iscas-do-pinguim.md) | As pegadinhas para o teste black box. Só para o time |
+
+**Pentest no TuxCoin** (`seguranca/pentest-tuxcoin/`)
+
+| Documento | Do que trata |
+| --- | --- |
+| [`blackbox-2026-10.md`](seguranca/pentest-tuxcoin/blackbox-2026-10.md) | Teste black box no TuxCoin, de 16 e 17/10/2026 |
+
+**Pentest no NuvemPay, de outro grupo** (`seguranca/pentest-nuvempay/`)
+
+| Documento | Do que trata |
+| --- | --- |
+| [`README.md`](seguranca/pentest-nuvempay/README.md) | Alvo, autorização, quem testou e por onde ler |
+| [`triagem-unificada.md`](seguranca/pentest-nuvempay/triagem-unificada.md) | O resultado do time: cruza os relatórios e separa confirmado, suspeita, refutado e pendente |
+| [`sara.md`](seguranca/pentest-nuvempay/sara.md) | Relatório da Sara, referência da triagem (09 a 16/11) |
+| [`giovanni-1.pdf`](seguranca/pentest-nuvempay/giovanni-1.pdf) e [`giovanni-2.pdf`](seguranca/pentest-nuvempay/giovanni-2.pdf) | Relatórios do Giovanni (10/11 e 16/11) |
+| [`luiz.md`](seguranca/pentest-nuvempay/luiz.md) | Relatório do Luiz, com figuras (10/11, reverificado em 19/11) |
+| [`laura.md`](seguranca/pentest-nuvempay/laura.md) | Relatório da Laura, com evidências do Burp Suite (10 e 11/11) |
+| [`yasmin.md`](seguranca/pentest-nuvempay/yasmin.md) | Relatório da Yasmin, em andamento |
 
 ### Infra
 Procedimentos de infraestrutura e deploy.
@@ -141,3 +154,7 @@ Cada pessoa registra o que fez, os problemas que encontrou e como resolveu.
    `<sub>[Documentação](../README.md) / Seção</sub>` acima do título, um
    resumo em destaque (`>`) logo abaixo dele, e o link de volta ao índice no
    fim. Também entra na tabela da seção dele neste arquivo.
+10. Relatório de pentest vai na pasta do alvo, com o nome da pessoa:
+    `seguranca/pentest-<alvo>/<nome>.md` (ou `.pdf`), figuras em
+    `seguranca/pentest-<alvo>/img/<nome>/`. Cada pasta tem um `README.md`
+    com a lista dos relatórios.
