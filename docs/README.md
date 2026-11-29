@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-35-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-36-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -84,7 +84,7 @@ O que foi testado, o que foi achado e o que foi corrigido. Uma pasta por pentest
 | [`luiz.md`](seguranca/pentest-nuvempay/luiz.md) | Relatório do Luiz, com figuras (10/11, reverificado em 19/11) |
 | [`laura.md`](seguranca/pentest-nuvempay/laura.md) | Relatório da Laura, com evidências do Burp Suite (10 e 11/11, atualizado em 24/11) |
 | [`yasmin.md`](seguranca/pentest-nuvempay/yasmin.md) | Relatório da Yasmin, em andamento |
-| [`validacoes/`](seguranca/pentest-nuvempay/validacoes/) | Revalidação ao vivo de cada relatório por outra pessoa do time (`laura-por-giovanni`, `luiz-por-giovanni`, `sara-por-luiz`) |
+| [`validacoes/`](seguranca/pentest-nuvempay/validacoes/) | Revalidação ao vivo de cada relatório por outra pessoa do time (`giovanni-por-luiz`, `laura-por-giovanni`, `luiz-por-giovanni`, `sara-por-luiz`) |
 
 ### Infra
 Procedimentos de infraestrutura e deploy.
