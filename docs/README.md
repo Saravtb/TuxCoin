@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-32-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-35-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -80,10 +80,11 @@ O que foi testado, o que foi achado e o que foi corrigido. Uma pasta por pentest
 | [`README.md`](seguranca/pentest-nuvempay/README.md) | Alvo, autorização, quem testou e por onde ler |
 | [`triagem-unificada.md`](seguranca/pentest-nuvempay/triagem-unificada.md) | O resultado do time: cruza os relatórios e separa confirmado, suspeita, refutado e pendente |
 | [`sara.md`](seguranca/pentest-nuvempay/sara.md) | Relatório da Sara, referência da triagem (09 a 16/11) |
-| [`giovanni-1.pdf`](seguranca/pentest-nuvempay/giovanni-1.pdf) e [`giovanni-2.pdf`](seguranca/pentest-nuvempay/giovanni-2.pdf) | Relatórios do Giovanni (10/11 e 16/11) |
+| [`giovanni-1.md`](seguranca/pentest-nuvempay/giovanni-1.md) e [`giovanni-2.md`](seguranca/pentest-nuvempay/giovanni-2.md) | Relatórios do Giovanni (10/11 e 16/11) |
 | [`luiz.md`](seguranca/pentest-nuvempay/luiz.md) | Relatório do Luiz, com figuras (10/11, reverificado em 19/11) |
-| [`laura.md`](seguranca/pentest-nuvempay/laura.md) | Relatório da Laura, com evidências do Burp Suite (10 e 11/11) |
+| [`laura.md`](seguranca/pentest-nuvempay/laura.md) | Relatório da Laura, com evidências do Burp Suite (10 e 11/11, atualizado em 24/11) |
 | [`yasmin.md`](seguranca/pentest-nuvempay/yasmin.md) | Relatório da Yasmin, em andamento |
+| [`validacoes/`](seguranca/pentest-nuvempay/validacoes/) | Revalidação ao vivo de cada relatório por outra pessoa do time (`laura-por-giovanni`, `luiz-por-giovanni`, `sara-por-luiz`) |
 
 ### Infra
 Procedimentos de infraestrutura e deploy.
@@ -156,5 +157,6 @@ Cada pessoa registra o que fez, os problemas que encontrou e como resolveu.
    fim. Também entra na tabela da seção dele neste arquivo.
 10. Relatório de pentest vai na pasta do alvo, com o nome da pessoa:
     `seguranca/pentest-<alvo>/<nome>.md` (ou `.pdf`), figuras em
-    `seguranca/pentest-<alvo>/img/<nome>/`. Cada pasta tem um `README.md`
-    com a lista dos relatórios.
+    `seguranca/pentest-<alvo>/img/<nome>/`, validação de relatório de outra
+    pessoa em `seguranca/pentest-<alvo>/validacoes/<relatório>-por-<quem
+    validou>.md`. Cada pasta tem um `README.md` com a lista dos relatórios.
