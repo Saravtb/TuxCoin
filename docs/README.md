@@ -10,7 +10,7 @@
 As decisões, a segurança, o planejamento e os diários do projeto.<br>
 O [README da raiz](../README.md) explica o que é o TuxCoin, como rodar local e como funciona o deploy.
 
-![Documentos](https://img.shields.io/badge/documentos-36-c08a1e?style=for-the-badge&labelColor=1f2328)
+![Documentos](https://img.shields.io/badge/documentos-37-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Seções](https://img.shields.io/badge/seções-6-c08a1e?style=for-the-badge&labelColor=1f2328)
 ![Idioma](https://img.shields.io/badge/idioma-português-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -95,6 +95,7 @@ Procedimentos de infraestrutura e deploy.
 | [`managed-identity-storage.md`](infra/managed-identity-storage.md) | Acesso ao Blob Storage pela identidade gerenciada, sem chave |
 | [`email-acs.md`](infra/email-acs.md) | Envio real de e-mail pelo Azure Communication Services |
 | [`janela-de-deploy.md`](infra/janela-de-deploy.md) | Roteiro do deploy de fundações, livro-razão e sessões |
+| [`iac-bicep.md`](infra/iac-bicep.md) | A infra do `rg-tuxcoin` em Bicep (pasta `infra/`): o que cobre, o que falta conferir e como adotar sem quebrar o que está no ar |
 
 `handoff-cicd-oidc.md` ainda está na branch `docs/handoff-cicd-oidc` e entra aqui quando o deploy por OIDC for aplicado.
 

@@ -1,0 +1,37 @@
+name: Validação da infra (Bicep)
+
+# Compila e passa o linter nos templates de infra/. Não faz login no Azure e
+# não aplica nada: só confere se os templates estão corretos.
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra-validacao.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar o Bicep
+        run: az bicep install && az bicep version
+
+      - name: Compilar
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
+
+      - name: Compilar os parâmetros
+        run: az bicep build-params --file infra/main.bicepparam --stdout > /dev/null
+
+      - name: Linter
+        run: |
+          az bicep lint --file infra/main.bicep
+          for f in infra/modulos/*.bicep; do az bicep lint --file "$f"; done

@@ -147,7 +147,8 @@ segundo alerta, de leitura de segredo por identidade inesperada
   (`docs/projeto/custo-estimado.md`).
 - Plano de recuperação de desastre (`docs/planejamento/melhorias-futuras.md`).
 
-Quando um desses entrar no ar, atualize o diagrama no mesmo PR.
+Quando um desses entrar no ar, atualize o diagrama no mesmo PR, e o template
+correspondente em `infra/` (`docs/infra/iac-bicep.md`).
 
 ---
 

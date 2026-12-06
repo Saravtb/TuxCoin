@@ -786,3 +786,18 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 - **Fase 3 tem base:** 14 de 16 clientes ativos com MFA, e 7 de 8 clientes com 3 ou mais logins voltaram no mesmo aparelho.
 - **Falta dado de ataque:** as tentativas do pentest pararam antes do motor (e-mail inexistente). Depois da janela, simular ataques numa conta de teste (senha certa por VPN de outro país, login depois de várias falhas) para ver "alto" e "muito alto" na prática; só então ligar `RISCO_MODO_LOGIN=imposicao`.
 - **Saldo alto não foi usado:** nenhuma transferência do grupo passou de R$ 23.
+
+## 06/12/2026: A infra em Bicep
+
+### O que foi feito
+
+- **Pasta `infra/`:** a infra do `rg-tuxcoin`, montada à mão pelo Portal, escrita em Bicep, um módulo por parte: rede, banco, armazenamento, app, cofre, acessos, deploy pelo GitHub, monitoramento, e-mail e orçamento. Cada módulo explica no comentário por que o recurso é assim (banco sem endereço público, NSG com a regra 4000, cofre com RBAC e firewall por sub-rede, FTP e SCM desligados, deploy por OIDC).
+- **Nada foi aplicado no Azure.** Os templates descrevem a infra; o que pode mexer no que está no ar começa desligado (`criarAtribuicoes`, `storagePorIdentidade`, `gerenciarConfiguracoes`). Nenhum segredo entra no template, e a senha do administrador do Postgres fica vazia.
+- **Validação:** `bicep build` e `bicep lint` sem erro nem aviso. Workflow novo, `infra-validacao.yml`, que compila e passa o linter em todo PR que mexe em `infra/`, sem login no Azure.
+- **Deploy do app protegido:** `infra/` entrou no `paths-ignore` do `deploy.yml`, para uma mudança só de template não publicar o app.
+- **Documento:** `docs/infra/iac-bicep.md`, com o que fica de fora, os interruptores, os valores ainda não conferidos e o caminho de adoção.
+
+### Falta
+
+- Conferir os valores marcados com CONFERIR, de preferência pelo "Exportar modelo" do `rg-tuxcoin` no Portal.
+- Rodar um what-if, que precisa de alguém com a CLI do Azure ou de um papel de Leitor para a identidade de deploy. Só aplicar depois da entrega de 10/12 e com o what-if limpo.
