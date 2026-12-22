@@ -15,9 +15,13 @@ on:
     # docs/ e qualquer arquivo .md, onde estiver (um relatorio salvo fora de
     # docs/ ja disparou deploy). Se o commit mexer em outro arquivo junto,
     # o deploy roda normalmente.
+    # A pasta infra/ (templates Bicep) também não dispara: ela tem a própria
+    # validação em infra-validacao.yml e não muda o app.
     paths-ignore:
       - 'docs/**'
       - '**.md'
+      - 'infra/**'
+      - '.github/workflows/infra-validacao.yml'
   workflow_dispatch:
 
 # Um deploy por vez; um push novo espera o anterior terminar.

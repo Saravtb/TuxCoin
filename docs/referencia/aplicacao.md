@@ -118,7 +118,8 @@ frontend/
                          StepUpHost.tsx e a janela que pede o codigo no step-up
   src/lib/api.ts         cliente HTTP da API
 docs/                    documentacao
-.github/workflows/       deploy.yml
+infra/                   a infra do Azure em Bicep (docs/infra/iac-bicep.md); nao e aplicada pelo deploy
+.github/workflows/       deploy.yml (app) e infra-validacao.yml (compila e passa o linter no Bicep)
 docker-compose.yml       Postgres 16 e Azurite para desenvolvimento local
 ```
 

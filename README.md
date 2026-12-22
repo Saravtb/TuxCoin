@@ -13,7 +13,7 @@ Projeto Integrador II, SENAI-SP, Segurança Cibernética
 
 ![Node.js](https://img.shields.io/badge/Node.js-24-c08a1e?style=for-the-badge&labelColor=1f2328&logo=nodedotjs&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-c08a1e?style=for-the-badge&labelColor=1f2328&logo=nextdotjs&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-c08a1e?style=for-the-badge&labelColor=1f2328&logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-c08a1e?style=for-the-badge&labelColor=1f2328&logo=postgresql&logoColor=white)
 ![Azure](https://img.shields.io/badge/Azure-App%20Service-c08a1e?style=for-the-badge&labelColor=1f2328&logo=microsoftazure&logoColor=white)
 ![Dinheiro](https://img.shields.io/badge/dinheiro-100%25%20falso-c08a1e?style=for-the-badge&labelColor=1f2328)
 
@@ -35,6 +35,12 @@ Projeto Integrador II, SENAI-SP, Segurança Cibernética
 </div>
 
 ---
+
+> [!NOTE]
+> O ambiente no Azure foi desativado em 22/12/2026, ao fim do projeto. O
+> código, a documentação e os relatórios ficam aqui como registro, e a pasta
+> `infra/` descreve a infra em Bicep para recriá-la
+> ([`docs/infra/iac-bicep.md`](docs/infra/iac-bicep.md)).
 
 ## Visão geral
 
@@ -148,6 +154,8 @@ timeline
                   : Key Vault e motor de risco em observação (11/10)
                   : Primeiro pentest black box (16 e 17/10)
     Novembro 2026 : Pentest black box feito por outro grupo da turma
+    Dezembro 2026 : Apresentação final (10/12)
+                  : Infra descrita em Bicep e ambiente desativado (22/12)
     Dezembro 2026 : Entrega final com MFA adaptativo (10/12)
 ```
 
@@ -190,7 +198,7 @@ verificado com `npx tsc --noEmit` e `npx eslint src`.
 
 ## Operação
 
-**Deploy.** Todo push na `main` compila o front, monta o pacote e publica no
+**Deploy** (até a desativação, em 22/12/2026; o workflow está desligado). Todo push na `main` compila o front, monta o pacote e publica no
 App Service. Ninguém publica direto na `main`: toda mudança entra por Pull
 Request. Commits só de documentação levam `[skip ci]`. Regras e janela de deploy
 em [`docs/infra/janela-de-deploy.md`](docs/infra/janela-de-deploy.md).
