@@ -21,8 +21,8 @@ param repositorio string = 'Saravtb/TuxCoin'
 @description('Só esta branch consegue o token.')
 param branch string = 'main'
 
-@description('Cria a atribuição de papel. As do Portal têm nome aleatório; ver "Adoção" em docs/infra/iac-bicep.md.')
-param criarAtribuicao bool = false
+@description('Cria a atribuição de papel que deixa a identidade publicar no app.')
+param criarAtribuicao bool = true
 
 var papelContribuidorSite = 'de139f84-1756-47ae-9be6-808fbbe84772'
 

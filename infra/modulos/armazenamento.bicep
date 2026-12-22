@@ -3,15 +3,16 @@
 // pep-tuxcoinstorage-blob, na sub-rede private-endpoints.
 //
 // O navegador nunca fala com o Blob: avatar e comprovante passam pelo backend,
-// em /api/media/:token.
+// em /api/media/:token. O app entra pela identidade gerenciada, com um papel
+// por container (modulos/acessos.bicep), sem chave da conta.
 
 param local string
 param tags object
 
 param nomeConta string = 'tuxcoinstorage'
 
-@description('Acesso por chave da conta. Fica true enquanto o app usar a connection string; vira false depois da troca para identidade gerenciada (WB-18).')
-param permitirChaveDaConta bool = true
+@description('Acesso por chave da conta. Desligado: o app acessa o Blob pela identidade gerenciada (WB-18). Só volta a true se o app voltar a usar connection string.')
+param permitirChaveDaConta bool = false
 
 param subnetPrivateEndpointsId string
 param vnetId string
@@ -40,7 +41,9 @@ resource conta 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     allowCrossTenantReplication: false
     networkAcls: {
       defaultAction: 'Deny'
-      bypass: 'None'
+      // Era assim em produção. Com o acesso público desligado, a exceção
+      // só vale para serviços confiáveis do Azure com identidade própria.
+      bypass: 'AzureServices'
     }
     encryption: {
       // Criptografia de infraestrutura (dupla camada). Só pode ser escolhida

@@ -8,6 +8,10 @@
 > passo a passo do Portal, está em `docs/projeto/divisao-equipe.md`. Os acessos
 > por pessoa estão em `docs/projeto/matriz-acesso.md`.
 
+> [!NOTE]
+> O ambiente foi desativado em 22/12/2026. Este documento descreve como ele
+> era; a mesma infra está em Bicep na pasta `infra/` (`docs/infra/iac-bicep.md`).
+
 Os diagramas são Mermaid: o GitHub desenha direto na página. Se um deles
 aparecer como texto, abra o arquivo pelo site do GitHub e não pelo editor.
 

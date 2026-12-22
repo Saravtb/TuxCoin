@@ -5,9 +5,7 @@
 // o template validar sem ninguém preencher identificador de colega.
 //
 // Os nomes das atribuições são determinísticos (guid de escopo, pessoa e
-// papel). As atribuições feitas no Portal têm nomes aleatórios, então aplicar
-// este módulo sobre elas dá RoleAssignmentExists: ver "Adoção" em
-// docs/infra/iac-bicep.md.
+// papel), então aplicar o template de novo não duplica nenhuma.
 
 param nomeApp string
 param principalIdApp string

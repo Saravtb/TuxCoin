@@ -1,32 +1,27 @@
-// Parâmetros da infra que está no ar hoje (rg-tuxcoin, Brazil South).
+// Parâmetros para recriar o ambiente do TuxCoin (Brazil South).
 //
-// Nenhum segredo entra aqui. A senha do administrador do Postgres fica vazia
-// de propósito: vazia, o template não mexe nela.
-//
-// Os valores marcados com CONFERIR ainda não foram comparados com o Portal.
-// Confira antes de rodar qualquer what-if (docs/infra/iac-bicep.md, seção 4).
+// Os valores foram conferidos no export do rg-tuxcoin de 22/12/2026, dia em
+// que o ambiente foi desativado. Nenhum segredo entra aqui: a senha do
+// administrador do Postgres vai na linha de comando, como parâmetro seguro.
 
 using 'main.bicep'
 
 param local = 'brazilsouth'
 
-// CONFERIR: App Service > tuxcoin-app > Visão geral > Plano do Serviço de Aplicativo.
-param nomePlano = 'ASP-rgtuxcoin'
+param nomePlano = 'ASP-rgtuxcoin-9643'
+param versaoPostgres = '18'
 
-// CONFERIR: tuxcoin-db > Visão geral > Versão do PostgreSQL.
-param versaoPostgres = '16'
+// O kv-tuxcoin-sv01 ficou em "Cofres excluídos" com proteção contra limpeza:
+// o nome só volta a ficar livre por volta de 22/03/2027. Até lá, outro nome.
+param nomeCofre = 'kv-tuxcoin-sv02'
 
-param senhaAdminPostgres = ''
-
-// O que pode mexer no que está no ar fica desligado.
-param storagePorIdentidade = false
-param permitirChaveDaConta = true
-param criarAtribuicoes = false
+param storagePorIdentidade = true
+param permitirChaveDaConta = false
+param criarAtribuicoes = true
 param gerenciarConfiguracoes = false
 
 param incluirEmail = true
 param incluirOrcamento = false
 
-// Preencher com o e-mail do grupo de ação ag-tuxcoin-seguranca na hora de
-// usar. Fica vazio no repositório.
+// Preencher na hora de usar. Fica vazio no repositório.
 param emailsAlerta = []

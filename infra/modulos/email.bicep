@@ -10,7 +10,7 @@ param tags object
 param nomeServicoEmail string = 'email-tuxcoin'
 param nomeComunicacao string = 'acs-tuxcoin'
 
-@description('Onde os dados ficam guardados. CONFERIR no Portal: é escolhido na criação e não muda depois.')
+@description('Onde os dados ficam guardados. Escolhido na criação, não muda depois. Era Brazil em produção.')
 param localDosDados string = 'Brazil'
 
 resource servicoEmail 'Microsoft.Communication/emailServices@2023-04-01' = {

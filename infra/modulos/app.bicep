@@ -14,10 +14,10 @@ param nomeApp string = 'tuxcoin-app'
 
 param subnetSaidaAppId string
 
-@description('Always On. O B1 permite; deixe como estiver no Portal.')
+@description('Always On. Ficava desligado em produção.')
 param sempreLigado bool = false
 
-@description('Gerencia as Application Settings por aqui. ATENÇÃO: o deploy de appsettings substitui a lista inteira; qualquer variável que não estiver em configuracoes some. Fica false até a lista estar conferida contra o Portal.')
+@description('Gerencia as Application Settings por aqui. ATENÇÃO: o deploy de appsettings substitui a lista inteira; qualquer variável que não estiver em configuracoes some. Fica false: as variáveis vão à mão, depois do deploy (docs/infra/iac-bicep.md).')
 param gerenciarConfiguracoes bool = false
 
 @description('Application Settings, quando gerenciarConfiguracoes for true. Segredos entram só como referência ao Key Vault, nunca o valor.')

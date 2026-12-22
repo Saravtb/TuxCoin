@@ -10,14 +10,14 @@ param tags object
 
 param nomeServidor string = 'tuxcoin-db'
 
-@description('Versão principal do PostgreSQL. CONFERIR no Portal antes de qualquer deploy: mudar a versão num servidor existente não é permitido.')
-param versao string = '16'
+@description('Versão principal do PostgreSQL. A de produção era a 18 (conferida no export de 22/12/2026).')
+param versao string = '18'
 
 @description('Usuário administrador do Postgres (usado só em migrações e scripts; o app usa tuxcoin_app, sem DDL).')
 param usuarioAdmin string = 'tuxcoinadmin'
 
 @secure()
-@description('Senha do administrador. Deixe vazia para não mexer na senha atual. Preencher só ao criar o servidor do zero; num servidor existente, um valor aqui troca a senha.')
+@description('Senha do administrador. Obrigatória ao criar o servidor. Num servidor que já existe, vazia não mexe na senha atual.')
 param senhaAdmin string = ''
 
 @description('Administrador Entra ID do Postgres. objectId vazio pula a atribuição.')
@@ -68,7 +68,7 @@ resource servidor 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       autoGrow: 'Disabled'
     }
     backup: {
-      backupRetentionDays: 7
+      backupRetentionDays: 14
       geoRedundantBackup: 'Disabled'
     }
     highAvailability: {
@@ -88,6 +88,17 @@ resource servidor 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
   dependsOn: [
     linkZonaDns
   ]
+}
+
+// O banco da aplicação. As tabelas vêm de `npm run migrar`, e o usuário
+// tuxcoin_app, de `npm run papeis`: são objetos de dentro do Postgres.
+resource bancoApp 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+  parent: servidor
+  name: 'tuxcoin'
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
 }
 
 resource adminEntraId 'Microsoft.DBforPostgreSQL/flexibleServers/administrators@2024-08-01' = if (!empty(adminEntra.objectId)) {

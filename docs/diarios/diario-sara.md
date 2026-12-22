@@ -801,3 +801,12 @@ Mostrar ao cliente os avisos que o sistema já gravava no banco (senha alterada,
 
 - Conferir os valores marcados com CONFERIR, de preferência pelo "Exportar modelo" do `rg-tuxcoin` no Portal.
 - Rodar um what-if, que precisa de alguém com a CLI do Azure ou de um papel de Leitor para a identidade de deploy. Só aplicar depois da entrega de 10/12 e com o what-if limpo.
+
+## 22/12/2026: Ambiente desativado e Bicep conferido
+
+### O que foi feito
+
+- **Export do grupo de recursos:** antes de apagar, exportei o modelo do `rg-tuxcoin` pelo Portal (Automação > Exportar modelo). O aviso de erro do export listou tipos que ele não lê (extensões e certificados do App Service, chaves do cofre, fontes de dados do workspace); nenhum era usado no projeto.
+- **Ambiente desativado:** grupo de recursos excluído, workflow de deploy desligado no GitHub e secrets `AZURE_*` apagados. O Key Vault ficou em "Cofres excluídos" por 90 dias, por causa da proteção contra limpeza. Não guardei cópia do banco: tinha dados pessoais de colegas.
+- **Bicep conferido com o export:** plano `ASP-rgtuxcoin-9643`, Postgres 18 com 14 dias de backup, banco `tuxcoin` declarado, Storage sem acesso por chave (o WB-18 já estava aplicado) e exceção de rede para serviços confiáveis. Os interruptores passaram a refletir o ambiente real, e o `main.bicepparam` usa `kv-tuxcoin-sv02`, porque o nome antigo do cofre fica reservado até março de 2027.
+- **Documentação:** `docs/infra/iac-bicep.md` virou o guia de recriação, com as etapas manuais que o template não faz. README e arquitetura avisam que o ambiente foi desativado.

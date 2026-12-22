@@ -1,10 +1,10 @@
 // TuxCoin: a infraestrutura do grupo de recursos rg-tuxcoin em Bicep.
 //
-// Descreve o que foi montado à mão pelo Portal entre 19/09 e 16/10/2026, do
-// jeito que está hoje. Não é aplicado por nenhum pipeline: o deploy do app
-// continua sendo o deploy.yml. Antes de qualquer `az deployment group create`,
-// o what-if tem que mostrar zero mudanças nos recursos que já existem
-// (docs/infra/iac-bicep.md).
+// Descreve o ambiente montado à mão pelo Portal entre 19/09 e 16/10/2026,
+// com os valores conferidos no export do grupo de recursos (22/12/2026). O
+// ambiente foi desativado nesse dia, ao fim do projeto: este template é o
+// jeito de recriá-lo. Passo a passo e etapas manuais em
+// docs/infra/iac-bicep.md.
 //
 // Escopo: o grupo de recursos. Região: Brazil South.
 
@@ -23,8 +23,8 @@ param tags object = {
 
 param nomeApp string = 'tuxcoin-app'
 
-@description('Nome do plano do App Service. CONFERIR no Portal: o nome padrão leva um sufixo aleatório.')
-param nomePlano string = 'ASP-rgtuxcoin'
+@description('Nome do plano do App Service. O de produção levava o sufixo que o Portal gera.')
+param nomePlano string = 'ASP-rgtuxcoin-9643'
 
 param nomeCofre string = 'kv-tuxcoin-sv01'
 param nomeConta string = 'tuxcoinstorage'
@@ -32,11 +32,11 @@ param nomeServidorBanco string = 'tuxcoin-db'
 
 // ---------- Banco ----------
 
-@description('Versão principal do Postgres. CONFERIR no Portal.')
-param versaoPostgres string = '16'
+@description('Versão principal do Postgres.')
+param versaoPostgres string = '18'
 
 @secure()
-@description('Senha do administrador do Postgres. Vazia não mexe na senha atual.')
+@description('Senha do administrador do Postgres. Obrigatória ao criar o servidor; vai na linha de comando, nunca no repositório.')
 param senhaAdminPostgres string = ''
 
 param adminEntraPostgres object = {
@@ -46,16 +46,15 @@ param adminEntraPostgres object = {
 }
 
 // ---------- Interruptores ----------
-// Tudo que pode quebrar o que está no ar começa desligado.
 
-@description('WB-18: app no Blob por identidade gerenciada. Ligar junto com AZURE_STORAGE_ACCOUNT_URL no app e, depois de conferido, permitirChaveDaConta = false.')
-param storagePorIdentidade bool = false
+@description('WB-18: o app acessa o Blob pela identidade gerenciada, com um papel por container. Era assim em produção.')
+param storagePorIdentidade bool = true
 
-@description('Acesso por chave da conta de armazenamento. true enquanto o app usar a connection string.')
-param permitirChaveDaConta bool = true
+@description('Acesso por chave da conta de armazenamento. Desligado, como em produção.')
+param permitirChaveDaConta bool = false
 
-@description('Cria as atribuições de papel (app, equipe e GitHub). As do Portal têm nomes aleatórios e dariam RoleAssignmentExists: ver "Adoção" em docs/infra/iac-bicep.md.')
-param criarAtribuicoes bool = false
+@description('Cria as atribuições de papel: o app no cofre e no Blob, a equipe e o deploy do GitHub.')
+param criarAtribuicoes bool = true
 
 @description('objectId de cada pessoa no Entra ID, para as atribuições de papel. Vazio pula.')
 param equipe object = {

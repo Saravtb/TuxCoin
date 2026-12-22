@@ -95,7 +95,7 @@ Procedimentos de infraestrutura e deploy.
 | [`managed-identity-storage.md`](infra/managed-identity-storage.md) | Acesso ao Blob Storage pela identidade gerenciada, sem chave |
 | [`email-acs.md`](infra/email-acs.md) | Envio real de e-mail pelo Azure Communication Services |
 | [`janela-de-deploy.md`](infra/janela-de-deploy.md) | Roteiro do deploy de fundações, livro-razão e sessões |
-| [`iac-bicep.md`](infra/iac-bicep.md) | A infra do `rg-tuxcoin` em Bicep (pasta `infra/`): o que cobre, o que falta conferir e como adotar sem quebrar o que está no ar |
+| [`iac-bicep.md`](infra/iac-bicep.md) | A infra do `rg-tuxcoin` em Bicep (pasta `infra/`), conferida no export do dia da desativação, e como recriar o ambiente |
 
 `handoff-cicd-oidc.md` ainda está na branch `docs/handoff-cicd-oidc` e entra aqui quando o deploy por OIDC for aplicado.
 
